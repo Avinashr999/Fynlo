@@ -38,9 +38,14 @@ class TransactionDelegate(
     }
 
     fun updateTransaction(transaction: Transaction) {
-        ctx.runMoneyAction { ctx.repository.insertTransaction(transaction.copy(projectId = ctx.currentProjectId())) }
+        ctx.runMoneyAction {
+            val previous = requireNotNull(ctx.repository.dao.getTransactionById(transaction.id)) {
+                "This entry is no longer available."
+            }
+            ctx.repository.editTransaction(previous, transaction)
+        }
     }
-    
+
     fun editTransaction(old: Transaction, new: Transaction) {
         ctx.runMoneyAction { ctx.repository.editTransaction(old, new) }
     }
@@ -54,7 +59,7 @@ class TransactionDelegate(
     }
     
     fun executeFlow(result: FlowResult) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             val id = Ids.newId()
             when (result.eventType) {
                 "Received" -> {

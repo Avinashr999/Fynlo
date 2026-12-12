@@ -8,8 +8,11 @@ import kotlinx.coroutines.launch
 
 class InvestmentDelegate(private val ctx: ViewModelContext) {
 
-    fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String) {
-        ctx.runMoneyAction { ctx.repository.withdrawFromInvestment(investment, amount, toAccount) }
+    fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String, accountId: String) {
+        ctx.runMoneyAction {
+            ctx.repository.withdrawFromInvestment(investment, amount, toAccount, accountId)
+            ctx.showFeedback("Withdrawal recorded")
+        }
     }
     
     fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") {
@@ -65,20 +68,32 @@ class InvestmentDelegate(private val ctx: ViewModelContext) {
     }
 
     fun addValuation(v: InvestmentValuation) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.addValuation(v) }
+        ctx.runMoneyAction {
+            ctx.repository.addValuation(v)
+            ctx.showFeedback("Valuation saved")
+        }
     }
 
     fun getValuationsForInvestment(invId: String) = ctx.repository.getValuationsForInvestment(invId)
 
     fun deleteInvestment(investment: Investment) {
-        ctx.runMoneyAction { ctx.repository.deleteInvestmentOnly(investment) }
+        ctx.runMoneyAction {
+            ctx.repository.deleteInvestmentOnly(investment)
+            ctx.showFeedback("Investment deleted")
+        }
     }
     
     fun deleteInvestmentAndReverseAccount(investment: Investment) {
-        ctx.runMoneyAction { ctx.repository.deleteInvestmentAndReverseAccount(investment) }
+        ctx.runMoneyAction {
+            ctx.repository.deleteInvestmentAndReverseAccount(investment)
+            ctx.showFeedback("Investment removed. Check the account statement for the return.")
+        }
     }
     
     fun deleteInvestmentAndLinkedLoan(investment: Investment) {
-        ctx.runMoneyAction { ctx.repository.deleteInvestmentAndLinkedLoan(investment) }
+        ctx.runMoneyAction {
+            ctx.repository.deleteInvestmentAndLinkedLoan(investment)
+            ctx.showFeedback("Investment and linked loan deleted")
+        }
     }
 }

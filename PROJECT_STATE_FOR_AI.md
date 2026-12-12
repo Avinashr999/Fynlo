@@ -1,3 +1,16 @@
+## 2026-12-12 - Personal 3.3.26 / 266 installed and verified
+
+- Supersedes the deployment and installation status in the initial review below. Live Firestore rules matched the prior committed version before deployment. Firestore-only deployment and readback matched the reviewed rules. Both debug flavors updated in place from 265 to 266.
+- Production smoke passed. Dashboard, net worth history, loans, debts, holdings, startup sync and cold restart were checked. Same-day history changed because an expense was saved after the previous snapshot. No money edit was made by the tester. Startup filled a missing account ID on an existing repayment without changing the amount. Read-only comparison of the 16 live collections matched the local ledger after sync.
+- Developer app remained local only. Guest home/history/loans and EMI checks passed. No live deletion, offline conflict injection or destructive restore. See docs/audits/2026-12-12-ledger-review.md. Never stage private device snapshots.
+
+## 2026-12-12 - Personal ledger audit, 3.3.26 / 266
+
+- See docs/audits/2026-12-12-ledger-review.md for the issue list and safe verification steps. Code only, no live data access or changes, no waiver edits, no installation, commit, push, Firebase deployment or store release. Preserve the 3.3.13 personal-use direction.
+- Hardened posting and reversal, project/account ID matching, investment withdrawal cost and reporting, dated valuations, guest startup, sync status, cloud snapshot/conflict handling, reset/replacement, and backup coverage. Removed dummy-data controls from the personal app. Room remains 33. Export format 4 includes valuations and audit history.
+- 628 unit tests pass per prodDebug/devDebug, including 21 new cases, plus 18 local Firestore emulator checks. Lint before final cleanup: 0 errors, 43 warnings (39 version notices and 4 Compose issues since edited).
+- Before phone adoption compare live rules and verify owner-only monthly_closes/proof_attachments access. Old rules may prevent initial sync completing. Exercise reconnect, separate test-account sign-out and backup/restore on disposable records first. Multi-batch replacement is not atomic. Never test destructive flows with the personal ledger.
+
 ## 2026-10-04 - History Recovery and Provenance, 3.3.25 / 265
 
 - Follow-up: owner authorized commit and push of this verified change set. Rechecked the production unit-test task and whitespace validation successfully; no runtime changes since phone verification. Private phone backups, database dumps and attachments are excluded from the commit.

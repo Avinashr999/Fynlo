@@ -27,6 +27,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface FynloDao {
+    @Query("""SELECT (SELECT COUNT(*) FROM people) + (SELECT COUNT(*) FROM budgets)
+        + (SELECT COUNT(*) FROM goals) + (SELECT COUNT(*) FROM payments)
+        + (SELECT COUNT(*) FROM debt_payments) + (SELECT COUNT(*) FROM recurring_transactions)
+        + (SELECT COUNT(*) FROM investment_valuations) + (SELECT COUNT(*) FROM proof_attachments)
+        + (SELECT COUNT(*) FROM monthly_closes) + (SELECT COUNT(*) FROM audit_events)
+        + (SELECT COUNT(*) FROM projects WHERE id NOT IN ('', 'personal'))""")
+    suspend fun countOtherCloudRecords(): Int
+
+    @Query("SELECT updatedAt FROM people WHERE id = :id")
+    suspend fun personTimestamp(id: String): Long?
+
+    @Query("SELECT updatedAt FROM goals WHERE id = :id")
+    suspend fun goalTimestamp(id: String): Long?
+
+    @Query("SELECT updatedAt FROM budgets WHERE category = :id")
+    suspend fun budgetTimestamp(id: String): Long?
+
+    @Query("SELECT updatedAt FROM investment_valuations WHERE id = :id")
+    suspend fun valuationTimestamp(id: String): Long?
+
 
     // ─── Borrowers ────────────────────────────────────────────────────────────
 
@@ -203,8 +223,8 @@ interface FynloDao {
      * `toAcctId` is still empty (orphan from before Stage #1a's resolver
      * could populate it).
      */
-    @Query("UPDATE accounts SET balance = balance + :amount WHERE id = :id")
-    suspend fun updateAccountBalanceById(id: String, amount: Double)
+    @Query("UPDATE accounts SET balance = balance + :amount, updatedAt = MAX(updatedAt + 1, :now) WHERE id = :id")
+    suspend fun updateAccountBalanceById(id: String, amount: Double, now: Long = System.currentTimeMillis()): Int
 
     // ─── Transactions ─────────────────────────────────────────────────────────
 
@@ -228,6 +248,9 @@ interface FynloDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDeletedRemoteDoc(doc: DeletedRemoteDoc)
+
+    @Query("DELETE FROM deleted_remote_docs WHERE collection = :collection AND id = :id")
+    suspend fun clearDeletionMarker(collection: String, id: String)
 
     @Query("SELECT EXISTS(SELECT 1 FROM deleted_remote_docs WHERE collection = :collection AND id = :id)")
     suspend fun isRemoteDocDeleted(collection: String, id: String): Boolean
@@ -528,6 +551,15 @@ interface FynloDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMonthlyClose(close: MonthlyClose)
+
+    @Query("SELECT updatedAt FROM monthly_closes WHERE id = :id")
+    suspend fun monthlyCloseTimestamp(id: String): Long?
+
+    @Query("SELECT updatedAt FROM proof_attachments WHERE id = :id")
+    suspend fun proofTimestamp(id: String): Long?
+
+    @Query("SELECT * FROM recurring_transactions WHERE id = :id")
+    suspend fun recurringById(id: String): app.fynlo.data.model.RecurringTransaction?
 
     @Query("DELETE FROM monthly_closes WHERE id = :id")
     suspend fun deleteMonthlyCloseById(id: String)

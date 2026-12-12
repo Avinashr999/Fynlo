@@ -7,6 +7,9 @@ fun Transaction.isGeneratedJournalEntry(): Boolean =
         .map { it.trim().lowercase() }
         .any { it == "journal_only" }
 
+fun Transaction.isLinkedFunding(): Boolean =
+    ref.isNotBlank() && category in setOf("Investment", "Investment Returns", "Lending", "Debt Received")
+
 fun Transaction.isLinkedRepayment(): Boolean =
     ref.isNotBlank() && category in setOf("Loan Repayment", "Debt Repayment")
 

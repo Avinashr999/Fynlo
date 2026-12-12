@@ -1066,7 +1066,7 @@ fun SettingsScreen(
                                 android.widget.Toast.makeText(
                                     context,
                                     if (ok) "Cloud backup replaced. Reopen the app to check it."
-                                    else "Cloud backup was not replaced. Check your network and try again.",
+                                    else "Cloud replacement did not finish. Check your records before retrying.",
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
                             }
@@ -1419,41 +1419,6 @@ fun SettingsScreen(
                 expanded = showDeveloperTools,
                 onToggle = { showDeveloperTools = !showDeveloperTools },
             ) {
-                var showSeedConfirm    by remember { mutableStateOf(false) }
-                var showCleanupConfirm by remember { mutableStateOf(false) }
-                var showRestoreConfirm by remember { mutableStateOf(false) }
-                var showWipeConfirm    by remember { mutableStateOf(false) }
-                if (showSeedConfirm) FynloConfirmDialog(
-                    title = "Load Test Data-",
-                    message = "This will delete all existing data and replace it with QA test data.",
-                    confirmText = "Load",
-                    destructive = true,
-                    onDismiss = { showSeedConfirm = false },
-                    onConfirm = { viewModel.loadDummyData(); showSeedConfirm = false },
-                )
-                if (showCleanupConfirm) FynloConfirmDialog(
-                    title = "Cleanup Seeder Data-",
-                    message = "Removes all QA test data from the app and Firestore.",
-                    confirmText = "Cleanup",
-                    destructive = true,
-                    onDismiss = { showCleanupConfirm = false },
-                    onConfirm = { viewModel.cleanupSeeederData(); showCleanupConfirm = false },
-                )
-                if (showRestoreConfirm) FynloConfirmDialog(
-                    title = "Restore Real Data-",
-                    message = "Clears all transactions and restores Personal Cash INR 3,962 plus HDFC Bank INR 1,22,500.",
-                    confirmText = "Restore",
-                    onDismiss = { showRestoreConfirm = false },
-                    onConfirm = { viewModel.restoreRealData(); showRestoreConfirm = false },
-                )
-                if (showWipeConfirm) FynloConfirmDialog(
-                    title = "Wipe ALL Data-",
-                    message = "Permanent destruction: this will delete everything from this phone and Google Cloud. This cannot be undone.",
-                    confirmText = "WIPE EVERYTHING",
-                    destructive = true,
-                    onDismiss = { showWipeConfirm = false },
-                    onConfirm = { viewModel.wipeAllData(); showWipeConfirm = false },
-                )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SettingsActionRow(Icons.Default.BugReport, Red, "Test Crash (Crashlytics)",
                         "Triggers a fatal crash for Firebase verification") {
@@ -1466,18 +1431,6 @@ fun SettingsScreen(
                             .recordException(RuntimeException("Fynlo non-fatal test - verify in Firebase"))
                         android.widget.Toast.makeText(context, "Non-fatal sent to Crashlytics", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    SettingsDivider()
-                    SettingsActionRow(Icons.Default.Science, Amber, "Load Test Data (QA)",
-                        "Seeds fake data for testing") { showSeedConfirm = true }
-                    SettingsDivider()
-                    SettingsActionRow(Icons.Default.CleaningServices, Red, "Cleanup Seeder Data",
-                        "Remove QA data from app + Firestore") { showCleanupConfirm = true }
-                    SettingsDivider()
-                    SettingsActionRow(Icons.Default.Restore, Blue, "Restore Real Data",
-                        "Reset to real account balances") { showRestoreConfirm = true }
-                    SettingsDivider()
-                    SettingsActionRow(Icons.Default.DeleteForever, Red, "Wipe ALL Data",
-                        "Delete all local and cloud records") { showWipeConfirm = true }
                 }
             }
         }
@@ -1552,8 +1505,12 @@ fun SettingsScreen(
                     isResetting = true
                     val authManager =
                         (context.applicationContext as app.fynlo.FynloApplication).authManager
-                    viewModel.resetAllData(context, authManager) {
-                        app.fynlo.util.AppRestarter.restart(context)
+                    viewModel.resetAllData(context, authManager) { succeeded ->
+                        if (succeeded) app.fynlo.util.AppRestarter.restart(context)
+                        else {
+                            isResetting = false
+                            viewModel.showFeedback("Reset incomplete. Your local records were kept. Check your connection before retrying.")
+                        }
                     }
                 },
             )

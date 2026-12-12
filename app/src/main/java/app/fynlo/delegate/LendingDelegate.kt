@@ -2,8 +2,6 @@ package app.fynlo.delegate
 
 import app.fynlo.data.model.Borrower
 import app.fynlo.data.model.Payment
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class LendingDelegate(private val ctx: ViewModelContext) {
 
@@ -24,15 +22,15 @@ class LendingDelegate(private val ctx: ViewModelContext) {
     }
     
     fun restoreBorrowerToActive(borrower: Borrower) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.restoreBorrowerToActive(borrower) }
+        ctx.runMoneyAction { ctx.repository.restoreBorrowerToActive(borrower) }
     }
     
     fun markBorrowerDefaulted(borrower: Borrower) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.markBorrowerDefaulted(borrower) }
+        ctx.runMoneyAction { ctx.repository.markBorrowerDefaulted(borrower) }
     }
     
     fun writeOffBorrower(borrower: Borrower) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.writeOffBorrower(borrower) }
+        ctx.runMoneyAction { ctx.repository.writeOffBorrower(borrower) }
     }
     
     fun collectLoanPayment(payment: Payment, destination: String) {
@@ -40,7 +38,7 @@ class LendingDelegate(private val ctx: ViewModelContext) {
     }
     
     fun waiveBorrowerInterest(borrower: Borrower, amount: Double, reason: String) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             ctx.repository.waiveBorrowerInterest(borrower.copy(projectId = ctx.currentProjectId()), amount, reason)
             ctx.showFeedback("Loan interest waived")
         }

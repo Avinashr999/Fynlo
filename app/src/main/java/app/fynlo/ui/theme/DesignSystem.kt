@@ -71,7 +71,7 @@ fun PremiumSoftGlassPanel(
 
 @Composable
 fun PremiumSkeletonBlock(
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     height: Dp,
     radius: Dp = TemplateCardRadius,
 ) {
@@ -87,6 +87,7 @@ fun PremiumSkeletonBlock(
     )
     Surface(
         modifier = modifier
+            .fillMaxWidth()
             .height(height)
             .alpha(pulse),
         shape = RoundedCornerShape(radius),

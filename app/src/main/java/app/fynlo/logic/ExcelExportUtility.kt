@@ -239,7 +239,7 @@ object ExcelExportUtility {
                     add(listOf(t("Name"), t("Type"), t("Invested"), t("Current Value"),
                         t("Growth"), t("Growth %"), t("Date")))
                     investments.forEach { i ->
-                        val growth = i.currentVal - i.invested
+                        val growth = i.totalGain
                         val pct = if (i.invested > 0) growth / i.invested * 100 else 0.0
                         add(listOf(
                             t(i.name), t(i.type),

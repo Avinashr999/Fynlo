@@ -819,7 +819,7 @@ object ExportUtility {
             val usable = PAGE_W - MARGIN * 2
             val iw = listOf(usable*.26f, usable*.13f, usable*.16f, usable*.16f, usable*.14f, usable*.15f)
             val rows = investments.map { inv ->
-                val growth = inv.currentVal - inv.invested
+                val growth = inv.totalGain
                 TableRowSpec(
                     listOf(inv.name, inv.type, fmt(inv.invested, currencyCode), fmt(inv.currentVal, currencyCode), fmt(growth, currencyCode), DateUtils.format(inv.date, DateUtils.Style.Compact, dateFormat)),
                     colors = listOf(COLOR_BLACK, COLOR_GRAY, COLOR_BLACK, COLOR_BLACK, if(growth>=0) COLOR_GREEN else COLOR_RED, COLOR_GRAY)
@@ -1061,7 +1061,7 @@ object ExportUtility {
         sb.append("\n--- INVESTMENTS ---\n")
         sb.append("Name,Type,Invested,Current Value,Growth,Date,Notes\n")
         investments.forEach {
-            sb.append("${esc(it.name)},${esc(it.type)},${it.invested},${it.currentVal},${it.currentVal - it.invested},${esc(it.date)},${esc(it.notes)}\n")
+            sb.append("${esc(it.name)},${esc(it.type)},${it.invested},${it.currentVal},${it.totalGain},${esc(it.date)},${esc(it.notes)}\n")
         }
 
         return sb.toString()
@@ -1123,7 +1123,7 @@ object ExportUtility {
             sb.append("--- INVESTMENTS ---\n")
             sb.append("Name,Type,Invested,Current Value,Growth,Date,Notes\n")
             investments.sortedBy { it.name }.forEach {
-                sb.append("${esc(it.name)},${esc(it.type)},${it.invested},${it.currentVal},${it.currentVal - it.invested},${esc(it.date)},${esc(it.notes)}\n")
+                sb.append("${esc(it.name)},${esc(it.type)},${it.invested},${it.currentVal},${it.totalGain},${esc(it.date)},${esc(it.notes)}\n")
             }
             sb.append('\n')
         }
@@ -1226,7 +1226,7 @@ object ExportUtility {
             "Investments",
             listOf(listOf("Name", "Type", "Invested", "Current", "Growth")) +
                 investments.sortedBy { it.name }.map {
-                    listOf(it.name, it.type, fmt(it.invested, currencyCode), fmt(it.currentVal, currencyCode), fmt(it.currentVal - it.invested, currencyCode))
+                    listOf(it.name, it.type, fmt(it.invested, currencyCode), fmt(it.currentVal, currencyCode), fmt(it.totalGain, currencyCode))
                 },
             listOf(130f, 85f, 100f, 100f, 100f),
         )

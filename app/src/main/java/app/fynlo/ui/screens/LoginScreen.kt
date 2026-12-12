@@ -263,6 +263,8 @@ fun LoginScreen(onSignedIn: () -> Unit) {
 private fun friendlyGoogleSignInError(error: Throwable): String {
     return when {
         error is GetCredentialCancellationException -> ""
+        error is androidx.credentials.exceptions.NoCredentialException ->
+            "No Google account is available. Add one in your phone settings and try again."
         error.message?.contains("10:", ignoreCase = true) == true -> loginGoogleSetupMissingMessage()
         error.message?.contains("developer console", ignoreCase = true) == true -> loginGoogleSetupMissingMessage()
         else -> "Google sign-in failed. Please try again."

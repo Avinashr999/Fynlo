@@ -32,11 +32,11 @@ import app.fynlo.data.model.ProofAttachment
 
 @Composable
 fun ProofAttachmentSection(
-    title: String = "Proof",
     attachments: List<ProofAttachment>,
     onAddProof: (displayName: String, mimeType: String, localUri: String) -> Unit,
     onDeleteProof: (String) -> Unit,
     modifier: Modifier = Modifier,
+    title: String = "Proof",
 ) {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

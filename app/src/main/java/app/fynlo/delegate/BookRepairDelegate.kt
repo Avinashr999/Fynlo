@@ -69,17 +69,17 @@ class BookRepairDelegate(
     }
 
     fun undoLastMoneyAction() {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             val undone = ctx.repository.undoLastMoneyAction()
             ctx.showFeedback(if (undone) "Last action undone" else "No recent action to undo")
         }
     }
 
     fun resolveSyncConflict(id: String, resolution: String) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             ctx.repository.resolveSyncConflict(id, resolution)
             val message = when (resolution) {
-                "KeepPhone" -> "Phone copy kept and synced"
+                "KeepPhone" -> "Phone copy kept"
                 "KeepCloud" -> "Cloud copy applied to this phone"
                 else -> "Conflict marked as reviewed"
             }

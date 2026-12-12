@@ -188,6 +188,26 @@ service cloud.firestore {
         allow delete: if isOwner(userId);
       }
 
+      match /monthly_closes/{closeId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && hasFields(['month', 'status', 'projectId', 'updatedAt'])
+          && request.resource.data.month is string
+          && request.resource.data.status in ['Closed', 'Reopened']
+          && request.resource.data.projectId is string
+          && request.resource.data.updatedAt is number;
+      }
+
+      match /proof_attachments/{attachmentId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && hasFields(['ownerType', 'ownerId', 'displayName', 'updatedAt'])
+          && request.resource.data.ownerType is string
+          && request.resource.data.ownerId is string
+          && request.resource.data.displayName is string
+          && request.resource.data.updatedAt is number;
+      }
+
       // Audit trail (owner-only ledger diagnostics)
       match /audit_events/{eventId} {
         allow read: if isOwner(userId);

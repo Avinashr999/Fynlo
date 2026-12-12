@@ -1,3 +1,12 @@
+## 2026-12-12 - Personal phone verification, 3.3.26 / 266
+
+- Follow-up to the audit below. Firestore rules deployed and verified by readback. Both debug APKs installed in place. Production financial totals, startup cloud status, local/cloud comparison and cold restart passed. Developer guest mode and EMI tested locally. No store distribution or destructive test. Details in docs/audits/2026-12-12-ledger-review.md.
+
+## 2026-12-12 - Personal audit, 3.3.26 / 266
+
+- Personal-only maintenance. No AAB, public distribution, live cloud deployment, database change on the phone or installation. See docs/audits/2026-12-12-ledger-review.md.
+- Both debug suites passed (628 tests per variant) and demo Firestore rules passed (18 checks). Format 4 exports include audit and valuation history. Check live monthly close and proof access rules, then test sign-out, reconnect and interrupted cloud replacement on a disposable account before adopting. Preserve dated backups.
+
 ## 2026-10-04 - Personal History Recovery, 3.3.25 / 265
 
 - Two evidence-backed past totals reconstructed/imported: September 27 = 17,771,508.31; October 2 = 17,786,625.03. October 4 = 17,794,055.28 remains the normal complete capture. Originals preserved; 26 other legacy points remain unverified, excluded from trends. Missing dates are unavailable, not estimated. The assessment-only limitation below is superseded within this evidence scope.

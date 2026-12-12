@@ -76,12 +76,12 @@ class FinancialAnalyticsDelegate(
         val invTypeMap = invs.groupBy { it.type }
             .mapValues { it.value.sumOf { inv -> inv.currentVal } }
 
-        val interestBrwMap = activeBrws.filter { it.rate > 0 }.associate { b ->
-            b.name to borrowerSnapshot(b).totalReceivable
+        val interestBrwMap = activeBrws.filter { it.rate > 0 }.groupBy { it.name }.mapValues { (_, rows) ->
+            rows.sumOf { borrowerSnapshot(it).totalReceivable }
         }
 
-        val handBrwMap = activeBrws.filter { it.rate <= 0 }.associate { b ->
-            b.name to borrowerSnapshot(b).principalOutstanding
+        val handBrwMap = activeBrws.filter { it.rate <= 0 }.groupBy { it.name }.mapValues { (_, rows) ->
+            rows.sumOf { borrowerSnapshot(it).principalOutstanding }
         }
 
         val totalAssets = balanceSheet.totalAssets
@@ -91,15 +91,15 @@ class FinancialAnalyticsDelegate(
         val totalExpenses = cashTrans.filter { it.type.lowercase() == "expense" }.sumOf { it.amount }
         val totalIncome   = cashTrans.filter { it.type.lowercase() == "income"  }.sumOf { it.amount }
         val totalBadDebtWriteOffs = trans.filter { it.category == "Bad Debt" }.sumOf { it.amount }
-        val totalInterestExpense  = trans.filter { it.category == "Interest Expense" }.sumOf { it.amount }
+        val totalInterestExpense  = debtPaymentRows.sumOf { InterestPolicy.debtPaymentInterestAmount(it) }
         val totalInterestIncome   = loanPayments.sumOf { InterestPolicy.paymentInterestAmount(it) }
-        val invGrowth      = invs.sumOf { it.currentVal - (it.invested - it.withdrawn) }
+        val invGrowth      = invs.sumOf { it.totalGain }
 
         val interestBearing = activeBrws.filter { it.rate > 0 }
         val avgYield       = if (interestBearing.isNotEmpty()) interestBearing.map { it.rate }.average() else 0.0
 
         val net = balanceSheet.netWorth
-        val accountsMap    = accts.associate { it.name to it.balance }
+        val accountsMap    = accts.groupBy { it.name }.mapValues { (_, rows) -> rows.sumOf { it.balance } }
 
         val todayDate = LocalDate.now()
         val todayStr = todayDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))

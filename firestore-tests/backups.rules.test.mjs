@@ -11,7 +11,7 @@
 // or from this directory: npm test
 
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, deleteDoc, updateDoc } from "firebase/firestore";
 import { readFileSync } from "node:fs";
 
 const rules = readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
@@ -66,6 +66,19 @@ await check(
   assertFails(updateDoc(doc(owner, "users/u1/backups/2026-01-01/accounts/a1"), { name: "X" }))
 );
 
+for (const [collection, record] of Object.entries({
+  monthly_closes: { month: "2026-11", status: "Closed", projectId: "personal", updatedAt: 1 },
+  proof_attachments: { ownerType: "loan", ownerId: "a", displayName: "proof", updatedAt: 1 }
+})) {
+  const path = "users/u1/" + collection + "/example";
+  await check(collection + " rejects incomplete writes", assertFails(setDoc(doc(owner, path), {})));
+  await check(collection + " accepts owner write", assertSucceeds(setDoc(doc(owner, path), record)));
+  await check(collection + " accepts owner read", assertSucceeds(getDoc(doc(owner, path))));
+  await check(collection + " denies other read", assertFails(getDoc(doc(other, path))));
+  await check(collection + " denies other write", assertFails(setDoc(doc(other, path), record)));
+  await check(collection + " denies other delete", assertFails(deleteDoc(doc(other, path))));
+  await check(collection + " accepts owner delete", assertSucceeds(deleteDoc(doc(owner, path))));
+}
 await testEnv.cleanup();
 
 if (failures > 0) {

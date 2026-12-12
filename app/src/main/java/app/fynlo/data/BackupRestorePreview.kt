@@ -56,6 +56,11 @@ object BackupRestorePreviewer {
             "Budgets" to raw.budgets.size,
             "Goals" to raw.goals.size,
             "Recurring" to raw.recurringTransactions.size,
+            "Valuations" to raw.valuations.size,
+            "Audit history" to raw.auditEvents.size,
+            "Net worth history" to raw.netWorthSnapshots.size,
+            "Monthly closes" to raw.monthlyCloses.size,
+            "Proof references" to raw.proofAttachments.size,
         )
 
         return BackupRestorePreview(
@@ -67,6 +72,9 @@ object BackupRestorePreviewer {
 
     private fun validate(data: BackupData): List<String> {
         val warnings = mutableListOf<String>()
+        if (data.schemaVersion < 4) {
+            warnings += "This older backup omits valuation and audit history. Restoring replaces that history. Export a current backup first."
+        }
         val projectIds = data.projects.map { it.id }.toSet() + "personal"
         val accountIds = data.accounts.map { it.id }.filter { it.isNotBlank() }.toSet()
         val accountNames = data.accounts.map { it.name }.filter { it.isNotBlank() }.toSet()
@@ -132,8 +140,11 @@ object BackupRestorePreviewer {
         return warnings
     }
 
+    internal fun hasRecords(data: BackupData) = data.totalItemCount() > 0
+
     private fun BackupData.totalItemCount(): Int =
         accounts.size + transactions.size + borrowers.size + investments.size + debts.size +
             people.size + projects.size + payments.size + debtPayments.size + budgets.size +
-            goals.size + recurringTransactions.size
+            goals.size + recurringTransactions.size + valuations.size + auditEvents.size +
+            netWorthSnapshots.size + monthlyCloses.size + proofAttachments.size
 }

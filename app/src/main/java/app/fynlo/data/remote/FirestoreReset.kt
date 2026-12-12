@@ -12,7 +12,7 @@ val USER_FIRESTORE_COLLECTIONS = listOf(
     "accounts", "transactions", "borrowers", "investments", "debts",
     "people", "payments", "debt_payments", "budgets", "goals",
     "projects", "recurring_transactions", "backup_meta", "backups",
-    "net_worth_snapshots", "investment_valuations", "audit_events"
+    "net_worth_snapshots", "investment_valuations", "audit_events", "monthly_closes", "proof_attachments"
 )
 
 /**
@@ -26,35 +26,29 @@ val LEGACY_BACKUP_SUBCOLLECTIONS = listOf("accounts", "borrowers")
 /**
  * Deletes the entire `users/{uid}` Firestore tree: every document in each known
  * subcollection (plus the legacy nested snapshots under each `backups` doc),
- * then the user root document. Per-collection failures are logged and skipped so
- * one failure never aborts the rest. The caller must still be authenticated as
+ * then the user root document. Propagate failures so the caller keeps the local ledger. The caller must still be authenticated as
  * [uid] for the deletes to be permitted by the production rules.
  */
 suspend fun deleteFirestoreUserTree(fs: FirebaseFirestore, uid: String) {
     if (uid.isBlank()) return
     val userDoc = fs.collection("users").document(uid)
-    USER_FIRESTORE_COLLECTIONS.forEach { colName ->
-        try {
-            val snapshot = userDoc.collection(colName).get().await()
-            snapshot.documents.forEach { doc ->
-                // Older app versions snapshotted accounts/borrowers under each
-                // daily backups/{date} doc. The client SDK can't list
-                // subcollections, so clear the known legacy ones by name first —
-                // otherwise they would be orphaned when the parent doc is deleted.
-                if (colName == "backups") {
-                    LEGACY_BACKUP_SUBCOLLECTIONS.forEach { sub ->
-                        runCatching {
-                            doc.reference.collection(sub).get().await()
-                                .documents.forEach { it.reference.delete().await() }
-                        }
-                    }
+    // Verify read access to the complete tree before deleting anything.
+    val refs = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+    val server = com.google.firebase.firestore.Source.SERVER
+    for (name in USER_FIRESTORE_COLLECTIONS) {
+        for (doc in userDoc.collection(name).get(server).await().documents) {
+            if (name == "backups") {
+                for (nested in LEGACY_BACKUP_SUBCOLLECTIONS) {
+                    doc.reference.collection(nested).get(server).await().documents.mapTo(refs) { it.reference }
                 }
-                doc.reference.delete().await()
             }
-        } catch (e: Exception) {
-            android.util.Log.e("Reset", "Failed to wipe Firestore $colName: ${e.message}")
+            refs += doc.reference
         }
     }
-    // Best-effort: drop the user root document too.
-    runCatching { userDoc.delete().await() }
+    refs += userDoc
+    for (chunk in refs.chunked(450)) {
+        val batch = fs.batch()
+        chunk.forEach { batch.delete(it) }
+        batch.commit().await()
+    }
 }

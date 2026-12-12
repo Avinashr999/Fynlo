@@ -510,7 +510,7 @@ fun ProfileScreen(
                         if (fullyDeleted) {
                             android.widget.Toast.makeText(context, "Account deleted", android.widget.Toast.LENGTH_LONG).show()
                         } else {
-                            android.widget.Toast.makeText(context, "Data wiped. Please sign in again to finish deleting your account.", android.widget.Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(context, "Deletion did not finish. Sign in again and check your records before retrying.", android.widget.Toast.LENGTH_LONG).show()
                         }
                         app.authManager.signOut()
                         onLogout()
@@ -528,6 +528,8 @@ private fun profileSignInError(error: Throwable?): String {
     val message = error?.message.orEmpty()
     return when {
         error is GetCredentialCancellationException -> ""
+        error is androidx.credentials.exceptions.NoCredentialException ->
+            "No Google account is available. Add one in your phone settings and try again."
         message.contains("10:", ignoreCase = true) ||
             message.contains("developer console", ignoreCase = true) ||
             message.contains("configuration", ignoreCase = true) ->

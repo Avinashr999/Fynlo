@@ -9,9 +9,10 @@ data class LocalLedgerSummary(
     val borrowers: Int,
     val debts: Int,
     val investments: Int,
+    val otherRecords: Int = 0,
 ) {
     val totalRecords: Int
-        get() = accounts + transactions + borrowers + debts + investments
+        get() = accounts + transactions + borrowers + debts + investments + otherRecords
 
     val hasUserData: Boolean
         get() = totalRecords > 0
@@ -24,5 +25,6 @@ suspend fun FynloDao.localLedgerSummary(): LocalLedgerSummary {
         borrowers = getAllBorrowers().first().size,
         debts = getAllDebts().first().size,
         investments = getAllInvestments().first().size,
+        otherRecords = countOtherCloudRecords(),
     )
 }

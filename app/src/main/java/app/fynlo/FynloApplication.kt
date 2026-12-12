@@ -31,7 +31,7 @@ class FynloApplication : Application() {
 
     val authManager: AuthManager by lazy { AuthManager() }
 
-    lateinit var syncManager: SyncManager
+    @Volatile lateinit var syncManager: SyncManager
 
     private val appScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
@@ -63,6 +63,11 @@ class FynloApplication : Application() {
 
         syncManager = SyncManager("", dao)
         repository.updateRemote(FirestoreRepository(""), syncManager)
+        com.google.firebase.auth.FirebaseAuth.getInstance().addAuthStateListener { auth ->
+            if (syncManager.userId.isNotBlank() && auth.currentUser?.uid != syncManager.userId) {
+                disconnectRemote()
+            }
+        }
 
         appScope.launch {
             try { repository.repairLegacyInterestReviewRows() } catch (e: Exception) {
@@ -111,8 +116,20 @@ class FynloApplication : Application() {
         }
     }
 
+    private var startupSync: kotlinx.coroutines.Job? = null
+
+    @Synchronized
+    private fun disconnectRemote() {
+        startupSync?.cancel()
+        syncManager.stopListening()
+        syncManager = SyncManager("", dao)
+        repository.updateRemote(FirestoreRepository(""), syncManager)
+    }
+
+    @Synchronized
     fun initRemote(uid: String) {
-        if (uid.isBlank()) return
+        if (uid.isBlank() || uid != authManager.userId || !authManager.isSignedIn) return
+        startupSync?.cancel()
         try {
             if (::syncManager.isInitialized && syncManager.userId.isNotEmpty()) {
                 syncManager.stopListening()
@@ -127,19 +144,12 @@ class FynloApplication : Application() {
             return
         }
 
-        appScope.launch {
+        val manager = syncManager
+        startupSync = appScope.launch {
             try {
-                try {
-                    repository.pushAllLocalToFirestore()
-                } catch (e: Exception) {
-                    Log.e("FynloApp", "pushAllLocal failed (non-fatal): ${e.message}")
-                }
-
-                var waited = 0
-                while (dao.getAllAccounts().first().isEmpty() && waited < 20000) {
-                    kotlinx.coroutines.delay(500)
-                    waited += 500
-                }
+                // A cached snapshot is not a safe basis for overwriting server records.
+                manager.awaitInitialRead()
+                if (manager !== syncManager || authManager.userId != uid) return@launch
 
                 try {
                     val allProjects = dao.getAllProjects().first()
@@ -159,25 +169,29 @@ class FynloApplication : Application() {
                             currency  = "INR",
                             createdAt = ""
                         )
-                        dao.insertProject(recoveryProject)
+                        repository.insertProject(recoveryProject)
                         Log.e("FynloApp", "Recovered missing project record: ${recoveryProject.id}")
-                    } else if (firstProject != null && firstProject.id != "personal") {
+                    } else if (allProjects.size == 1 && firstProject != null && firstProject.id != "personal") {
                         val accounts = dao.getAllAccounts().first()
                         if (accounts.isNotEmpty()) {
                             repository.normalizeLegacyProjectIds(firstProject.id)
-                            repository.pushNormalizedProjectIds()
                         }
                     }
                 } catch (e: Exception) {
                     Log.e("FynloApp", "normalization failed (non-fatal): ${e.message}", e)
                 }
 
+                if (manager !== syncManager || authManager.userId != uid) return@launch
+                repository.pushAllLocalToFirestore()
+                if (manager !== syncManager || authManager.userId != uid) return@launch
                 try {
                     repository.takeBackupIfNeeded(uid)
                 } catch (e: Exception) {
                     Log.e("FynloApp", "backup failed (non-fatal): ${e.message}", e)
                 }
 
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("FynloApp", "initRemote coroutine failed: ${e.message}", e)
                 FirebaseCrashlytics.getInstance().recordException(e)

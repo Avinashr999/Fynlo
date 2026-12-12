@@ -87,19 +87,16 @@ class FinanceViewModel @Inject constructor(
     fun togglePrivacyMode() = projectSyncDelegate.togglePrivacyMode()
     val currentProjectId = projectSyncDelegate.currentProjectId
     val projects = projectSyncDelegate.projects
-    val isSyncReady = projectSyncDelegate.isSyncReady
+    val isSyncReady = combine(localDataReady, projectSyncDelegate.isSyncReady) { local, cloud ->
+        local && (cloud || (context.applicationContext as? FynloApplication)?.authManager?.isSignedIn == false)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val currentProject = projectSyncDelegate.currentProject
     fun switchProject(projectId: String) = projectSyncDelegate.switchProject(projectId)
     fun createProject(project: Project) = projectSyncDelegate.createProject(project)
     fun deleteProject(project: Project) = projectSyncDelegate.deleteProject(project)
-    fun restoreRealData() = projectSyncDelegate.restoreRealData()
-    fun cleanupSeeederData() = projectSyncDelegate.cleanupSeeederData()
-    fun loadDummyData() = projectSyncDelegate.loadDummyData()
-    fun populateDummyData() = projectSyncDelegate.populateDummyData()
     fun refresh(onComplete: () -> Unit) = projectSyncDelegate.refresh(onComplete)
-    fun wipeAllData() = projectSyncDelegate.wipeAllData()
     fun resetCloudSyncToLocal(onComplete: (Boolean) -> Unit) = projectSyncDelegate.resetCloudSyncToLocal(onComplete)
-    fun resetAllData(context: android.content.Context, authManager: app.fynlo.data.AuthManager, onComplete: () -> Unit) = projectSyncDelegate.resetAllData(context, authManager, onComplete)
+    fun resetAllData(context: android.content.Context, authManager: app.fynlo.data.AuthManager, onComplete: (Boolean) -> Unit) = projectSyncDelegate.resetAllData(context, authManager, onComplete)
     fun deleteAccountPermanently(authManager: app.fynlo.data.AuthManager, onResult: (Boolean) -> Unit) = projectSyncDelegate.deleteAccountPermanently(authManager, onResult)
 
     val borrowers: StateFlow<List<Borrower>> = combine(repository.allBorrowers, currentProjectId) { list, pid ->
@@ -124,8 +121,14 @@ class FinanceViewModel @Inject constructor(
         list.filter { ProjectScope.belongsToSelectedProject(it.projectId, pid) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val payments: StateFlow<List<Payment>> = repository.allPayments.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val debtPayments: StateFlow<List<DebtPayment>> = repository.allDebtPayments.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val payments: StateFlow<List<Payment>> = combine(repository.allPayments, borrowers) { rows, parents ->
+        val ids = parents.mapTo(hashSetOf()) { it.id }
+        rows.filter { it.loanId in ids }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val debtPayments: StateFlow<List<DebtPayment>> = combine(repository.allDebtPayments, debts) { rows, parents ->
+        val ids = parents.mapTo(hashSetOf()) { it.id }
+        rows.filter { it.debtId in ids }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val people: StateFlow<List<Person>> = combine(repository.allPeople, currentProjectId) { list, pid ->
         list.filter { ProjectScope.belongsToSelectedProject(it.projectId, pid) }
@@ -217,7 +220,8 @@ class FinanceViewModel @Inject constructor(
     fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) = debtDelegate.waiveDebtInterest(debt, amount, reason)
 
     val investmentDelegate = InvestmentDelegate(ctx)
-    fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String) = investmentDelegate.withdrawFromInvestment(investment, amount, toAccount)
+    fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String, accountId: String) =
+        investmentDelegate.withdrawFromInvestment(investment, amount, toAccount, accountId)
     fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") = investmentDelegate.addInvestmentFundedByAccount(investment, accountName, accountId)
     fun addInvestmentFundedByExistingDebt(investment: Investment, debt: Debt) = investmentDelegate.addInvestmentFundedByExistingDebt(investment, debt)
     fun addInvestmentFundedByNewLoan(investment: Investment, newDebt: Debt) = investmentDelegate.addInvestmentFundedByNewLoan(investment, newDebt)

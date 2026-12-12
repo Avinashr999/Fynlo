@@ -19,6 +19,8 @@ import app.fynlo.logic.InterestPolicy
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,6 +57,216 @@ class MoneyActionIdempotencyDataIntegrityTest {
     @After
     fun tearDown() {
         db.close()
+    }
+
+    @Test fun `linking a guest with only a budget still requires a local records prompt`() = runBlocking {
+        db.dao().insertBudget(app.fynlo.data.model.Budget("Food", 150.0))
+        assertTrue(db.dao().localLedgerSummary().hasUserData)
+    }
+
+    private val cash = Account("cash", "Cash", "Cash", 1000.0)
+    private val fund = Investment("fund", "Fund", "Equity", invested = 100.0, currentVal = 120.0, date = "2025-01-01")
+    private val loan = Borrower("loan", "Borrower", amount = 1000.0, rate = 12.0, date = "2025-01-01")
+
+    @Test fun `stale or unreadable conflict cannot overwrite a newer balance or be marked solved`() = runBlocking {
+        val original = cash.copy(updatedAt = 100)
+        val incoming = original.copy(updatedAt = 200, balance = 950.0)
+        val issue = app.fynlo.data.model.SyncConflict("id", "accounts", cash.id, "Changed",
+            Json.encodeToString(original), Json.encodeToString(incoming))
+        db.dao().insertAccount(cash.copy(updatedAt = 300))
+        db.dao().insertSyncConflict(issue)
+        assertTrue(runCatching { repository.resolveSyncConflict("id", "KeepCloud") }.isFailure)
+        assertEquals("Open", db.dao().getSyncConflictById("id")!!.resolution)
+        assertEquals(1000.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        db.dao().insertAccount(incoming)
+        db.dao().insertSyncConflict(issue.copy(localJson = "{"))
+        assertTrue(runCatching { repository.resolveSyncConflict("id", "KeepPhone") }.isFailure)
+        assertEquals("Open", db.dao().getSyncConflictById("id")!!.resolution)
+        db.dao().insertSyncConflict(issue)
+        repository.resolveSyncConflict("id", "KeepPhone")
+        assertEquals(1000.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertEquals("Kept phone copy", db.dao().getSyncConflictById("id")!!.resolution)
+    }
+
+    @Test fun `balance repair respects project and account ids before historical names`() = runBlocking {
+        val dao = db.dao()
+        dao.insertAccount(cash)
+        dao.insertAccount(cash.copy(id = "other", projectId = "work"))
+        dao.insertAccount(cash.copy(id = "renamed", name = "Bank"))
+        dao.insertAuditEvent(AuditEvent("a", 1, "CREATE", "account", "cash", "Cash", amountDelta = 1000.0, accountName = "Cash"))
+        dao.insertAuditEvent(AuditEvent("b", 2, "CREATE", "account", "renamed", "Cash", amountDelta = 1000.0, accountName = "Cash"))
+        dao.insertTransaction(Transaction("t", fund.date, "Expense", 80.0, fromAcct = "Cash", fromAcctId = "renamed", category = "Food"))
+        dao.insertTransaction(Transaction("w", fund.date, "Expense", 20.0, fromAcct = "Cash", category = "Food", projectId = "work"))
+        assertEquals(1, repository.repairAccountBalanceDriftFromLedger())
+        assertEquals(920.0, dao.getAccountById("renamed")!!.balance, 0.001)
+        assertEquals(1000.0, dao.getAccountById("cash")!!.balance, 0.001)
+        assertEquals(1000.0, dao.getAccountById("other")!!.balance, 0.001)
+        assertEquals(0, repository.repairAccountBalanceDriftFromLedger())
+    }
+
+    @Test fun `unlinked same-name investment entry cannot refund another purchase`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertInvestment(fund)
+        val entry = Transaction("legacy", fund.date, "Expense", 100.0, fromAcct = "Cash", category = "Investment", desc = "Invested in Fund")
+        db.dao().insertTransaction(entry)
+        repository.deleteInvestmentAndReverseAccount(fund)
+        assertEquals(cash, db.dao().getAccountById("cash"))
+        assertEquals(entry, db.dao().getTransactionById("legacy"))
+    }
+
+    @Test fun `combined delete refuses used debt and undo clears all deletion markers`() = runBlocking {
+        val debt = Debt("d", "Lender", amount = 100.0, rate = 12.0, date = fund.date)
+        val holding = fund.copy(sourceType = "new_loan", linkedDebtId = "d")
+        val dao = db.dao()
+        dao.insertInvestment(holding)
+        dao.insertDebt(debt.copy(paid = 1.0))
+        assertTrue(runCatching { repository.deleteInvestmentAndLinkedLoan(holding) }.isFailure)
+        assertEquals(holding, dao.getInvestmentById(fund.id))
+        dao.insertDebt(debt)
+        dao.insertInvestment(holding.copy(id = "another", sourceType = "existing_debt"))
+        assertTrue(runCatching { repository.deleteInvestmentAndLinkedLoan(holding) }.isFailure)
+        dao.deleteInvestment(holding.copy(id = "another"))
+        val entry = Transaction("linked", fund.date, "Info", 100.0, category = "Investment", ref = fund.id)
+        dao.insertTransaction(entry)
+        repository.deleteInvestmentAndLinkedLoan(holding)
+        assertTrue(dao.isRemoteDocDeleted("debts", "d"))
+        assertTrue(repository.undoLastMoneyAction())
+        assertEquals(false, dao.isRemoteDocDeleted("debts", "d"))
+        assertEquals(false, dao.isRemoteDocDeleted("investments", fund.id))
+        assertEquals(false, dao.isRemoteDocDeleted("transactions", entry.id))
+        assertEquals(100.0, dao.getDebtById("d")!!.amount, 0.001)
+    }
+
+    @Test fun `two withdrawals use remaining cost and stale requests cannot create cash`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertInvestment(fund)
+        assertTrue(runCatching { repository.withdrawFromInvestment(fund, 121.0, "Cash") }.isFailure)
+        assertTrue(runCatching { repository.withdrawFromInvestment(fund, 12.0, "missing") }.isFailure)
+        assertEquals(10.0, repository.withdrawFromInvestment(fund, 60.0, "Cash"), 0.001)
+        assertTrue(runCatching { repository.withdrawFromInvestment(fund, 60.0, "Cash") }.isFailure)
+        val next = db.dao().getInvestmentById(fund.id)!!
+        assertEquals(10.0, repository.withdrawFromInvestment(next, 60.0, "Cash"), 0.001)
+        val result = db.dao().getInvestmentById(fund.id)!!
+        assertEquals(20.0, result.realized, 0.001)
+        assertEquals(20.0, result.totalGain, 0.001)
+        assertEquals(1120.0, db.dao().getAccountById(cash.id)!!.balance, 0.001)
+        assertEquals(2, db.dao().getAllTransactionsList().size)
+    }
+
+    @Test fun `old valuation and older backup entries cannot replace a newer investment value`() = runBlocking {
+        db.dao().insertInvestment(fund)
+        repository.addValuation(app.fynlo.data.model.InvestmentValuation("new", "fund", "2025-02-02", 180.0))
+        repository.addValuation(app.fynlo.data.model.InvestmentValuation("old", "fund", "2025-01-05", 110.0))
+        assertEquals(180.0, db.dao().getInvestmentById("fund")!!.currentVal, 0.001)
+        assertEquals(2, db.dao().getAllValuationsOnce().size)
+    }
+
+    @Test fun `backup replaces schedules and preserves valuations and audit events`() = runBlocking {
+        db.dao().insertInvestment(fund)
+        val value = app.fynlo.data.model.InvestmentValuation("value", "fund", "2025-02-02", 120.0, updatedAt = 17)
+        db.dao().insertValuation(value)
+        val event = AuditEvent("a", 17, "CREATE", "investment", "fund", "Test")
+        db.dao().insertAuditEvent(event)
+        val json = repository.getAllDataAsJson()
+        db.dao().deleteAllAuditEvents()
+        db.dao().deleteAllValuations()
+        db.dao().insertRecurringTransaction(app.fynlo.data.model.RecurringTransaction(id = "stale"))
+        repository.restoreDataFromJson(json)
+        assertEquals(listOf(value), db.dao().getAllValuationsOnce())
+        assertTrue(event in db.dao().getAllAuditEventsOnce())
+        assertTrue(db.dao().getAllRecurringTransactionsOnce().isEmpty())
+        assertTrue(runCatching { repository.restoreDataFromJson("{}") }.isFailure)
+        assertEquals(fund, db.dao().getInvestmentById("fund"))
+    }
+
+    @Test fun `cloud summary includes investments receivables and debts`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertInvestment(fund)
+        db.dao().insertBorrower(loan.copy(rate = 0.0))
+        db.dao().insertDebt(Debt("d", "Debt", amount = 50.0, rate = 0.0, date = "2025-01-01"))
+        assertEquals(2070.0, db.dao().dailyBackupSummary("2025-01-02")!!["netWorth"])
+    }
+
+    @Test fun `deleting and restoring a debt reverses interest exactly once`() = runBlocking {
+        db.dao().insertAccount(cash)
+        val debt = Debt("d", "Debt", amount = 100.0, rate = 12.0, date = "2025-01-01")
+        repository.insertDebtWithDestination(debt, cash.name)
+        repository.insertDebtPaymentWithSource(DebtPayment("p", "d", "Debt", "2025-02-01", "Interest Only", 1.0, interest = 1.0), cash.name)
+        assertEquals(1099.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        repository.deleteDebt(debt)
+        assertEquals(1000.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertTrue(repository.undoLastMoneyAction())
+        assertEquals(1099.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertTrue(!db.dao().isRemoteDocDeleted("debts", "d"))
+        assertTrue(!db.dao().isRemoteDocDeleted("debt_payments", "p"))
+    }
+
+    @Test fun `same date equal receipts are never deleted by guesswork`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertBorrower(loan)
+        repeat(2) {
+            repository.insertPaymentWithDest(Payment("p$it", "loan", loan.name, "2025-02-01", "Interest Only", 5.0, interest = 5.0), "Cash")
+        }
+        val receipt = db.dao().getAllTransactionsList().first()
+        assertTrue(runCatching { repository.deleteTransaction(receipt) }.isFailure)
+        assertEquals(2, db.dao().getPaymentsForLoanOnce("loan").size)
+        assertEquals(1010.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+    }
+
+    @Test fun `payments stay within their ledger and cannot go to nonexistent parents`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertAccount(cash.copy(id = "business", projectId = "other"))
+        db.dao().insertBorrower(loan)
+        val payment = Payment("p", "loan", loan.name, "2025-02-01", "Interest Only", 5.0, interest = 5.0)
+        assertTrue(runCatching { repository.insertPaymentWithDest(payment.copy(loanId = "gone"), "Cash") }.isFailure)
+        repository.insertPaymentWithDest(payment, "Cash")
+        assertEquals("cash", db.dao().getAllTransactionsList().single().toAcctId)
+        assertEquals(1000.0, db.dao().getAccountById("business")!!.balance, 0.001)
+        assertEquals(1005.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertTrue(db.dao().getAccountById("cash")!!.updatedAt > 0)
+    }
+
+    @Test fun `transfer with a missing or identical destination has no effect`() = runBlocking {
+        db.dao().insertAccount(cash)
+        for (to in listOf("Cash", "unknown")) {
+            val transfer = Transaction("t", "2025-01-01", "Transfer", 50.0, "Cash", to, category = "Transfer")
+            assertTrue(runCatching { repository.insertTransaction(transfer) }.isFailure)
+        }
+        assertEquals(1000.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertTrue(db.dao().getAllTransactionsList().isEmpty())
+    }
+
+    @Test fun `stale transaction edit and balance correction are refused`() = runBlocking {
+        db.dao().insertAccount(cash)
+        val expense = Transaction("e", "2025-01-01", "Expense", 50.0, "Cash", category = "Food")
+        repository.insertTransaction(expense)
+        val old = db.dao().getTransactionById("e")!!
+        repository.editTransaction(old, old.copy(amount = 70.0))
+        assertTrue(runCatching { repository.editTransaction(old, old.copy(amount = 80.0)) }.isFailure)
+        assertTrue(runCatching { repository.quickEditBalance("Cash", 1000.0, 950.0, "cash") }.isFailure)
+        assertEquals(930.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+    }
+
+    @Test fun `recurring retry and zero amount prompt do not double post`() = runBlocking {
+        db.dao().insertAccount(cash)
+        val schedule = app.fynlo.data.model.RecurringTransaction(id = "s", name = "Rent", fromAcct = "Cash", amount = 10.0)
+        db.dao().insertRecurringTransaction(schedule)
+        assertTrue(repository.postScheduledEntry(schedule, "2025-01-01"))
+        assertTrue(!repository.postScheduledEntry(schedule, "2025-01-01"))
+        assertTrue(!repository.postScheduledEntry(db.dao().recurringById("s")!!, "2025-01-01"))
+        val zero = schedule.copy(id = "zero", amount = 0.0)
+        db.dao().insertRecurringTransaction(zero)
+        assertTrue(!repository.postScheduledEntry(zero, "2025-01-01"))
+        assertEquals(990.0, db.dao().getAccountById("cash")!!.balance, 0.001)
+        assertEquals(1, db.dao().getAllTransactionsList().size)
+    }
+
+    @Test fun `duplicate write off creates one journal and no cash movement`() = runBlocking {
+        db.dao().insertAccount(cash)
+        db.dao().insertBorrower(loan)
+        repeat(2) { repository.writeOffBorrower(loan) }
+        assertEquals(1, db.dao().getTransactionsByRef("loan").size)
+        assertEquals(1000.0, db.dao().getAccountById("cash")!!.balance, 0.001)
     }
 
     @Test

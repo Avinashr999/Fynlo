@@ -610,73 +610,42 @@ internal class InvestmentManager(
     }
 
     suspend fun addValuation(v: InvestmentValuation) {
-        ctx.db.withTransaction {
-            ctx.dao.insertValuation(v)
-            val inv = ctx.dao.getAllInvestments().first().find { it.id == v.investmentId }
-            inv?.let {
-                val updated = it.copy(currentVal = v.value, updatedAt = System.currentTimeMillis())
-                ctx.dao.insertInvestment(updated)
-                helper.sync { setInvestment(updated) }
-            }
-            helper.sync { setValuation(v) }
+        val (row, updated) = ctx.db.withTransaction {
+            val result = ctx.dao.postValuation(v)
+            helper.requireOpenDate(v.date, result.first.projectId)
+            result
+        }
+        helper.sync {
+            setValuation(row)
+            updated?.let { setInvestment(it) }
         }
     }
 
     fun getValuationsForInvestment(invId: String) = ctx.dao.getValuationsForInvestment(invId)
 
-    suspend fun withdrawFromInvestment(investment: Investment, withdrawAmount: Double, toAccount: String): Double {
-        val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        helper.requireOpenDate(today, investment.projectId)
-        val proportionWithdrawn = if (investment.currentVal > 0)
-            (withdrawAmount / investment.currentVal).coerceIn(0.0, 1.0) else 0.0
-        val costBasis   = investment.invested * proportionWithdrawn
-        val gainLoss    = withdrawAmount - costBasis
-
-        val currencyCode = ctx.dao.getProjectById(investment.projectId)?.currency ?: "INR"
-
-        ctx.db.withTransaction {
-            val newCurrentVal  = (investment.currentVal  - withdrawAmount).coerceAtLeast(0.0)
-            val newWithdrawn   = investment.withdrawn + withdrawAmount
-            val newRealized    = investment.realized + gainLoss
-            val updated = investment.copy(
-                currentVal = newCurrentVal,
-                withdrawn  = newWithdrawn,
-                realized   = newRealized,
-                updatedAt  = System.currentTimeMillis()
-            )
-            ctx.dao.insertInvestment(updated)
-
-            ctx.dao.updateAccountBalance(toAccount, withdrawAmount)
-
-            val t = Transaction(
-                id        = app.fynlo.logic.Ids.newId(),
-                date      = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")),
-                type      = "Income",
-                amount    = withdrawAmount,
-                toAcct    = toAccount,
-                category  = "Investment Returns",
-                desc      = "Withdrawal from ${investment.name}",
-                ref       = investment.id,
-                notes     = if (gainLoss >= 0) "Gain: ${CurrencyFormatter.detail(gainLoss, currencyCode)}"
-                            else "Loss: ${CurrencyFormatter.detail(-gainLoss, currencyCode)}",
-                projectId = investment.projectId,
-                updatedAt = System.currentTimeMillis()
-            )
-            ctx.dao.insertTransaction(t)
+    suspend fun withdrawFromInvestment(
+        investment: Investment, withdrawAmount: Double, toAccount: String, accountId: String = ""
+    ): Double {
+        val today = java.time.LocalDate.now().toString()
+        val posted = ctx.db.withTransaction {
+            helper.requireOpenDate(today, investment.projectId)
+            val result = ctx.dao.postWithdrawal(investment, withdrawAmount, toAccount, accountId, today)
             helper.recordUndo(
-                action = "EDIT",
-                entityType = "investment",
-                entityId = investment.id,
+                action = "EDIT", entityType = "investment", entityId = investment.id,
                 title = "Investment withdrawal: ${investment.name}",
                 beforeJson = helper.undoJson.encodeToString(
-                    InvestmentEditUndoBundle(before = investment, createdTransactions = listOf(t))
+                    InvestmentEditUndoBundle(before = investment, createdTransactions = listOf(result.receipt))
                 ),
                 projectId = investment.projectId,
             )
-            helper.sync { setInvestment(updated); setTransaction(t) }
+            result
         }
-        helper.syncAccountByName(toAccount)
-        return gainLoss
+        helper.sync {
+            setInvestment(posted.holding)
+            setTransaction(posted.receipt)
+            setAccount(posted.account)
+        }
+        return posted.gain
     }
 
     suspend fun deleteInvestment(investment: Investment) {

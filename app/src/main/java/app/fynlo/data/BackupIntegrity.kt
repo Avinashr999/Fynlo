@@ -30,7 +30,10 @@ object BackupIntegrity {
      * (default values for existing fields don't need a bump because old
      * backups still decode cleanly).
      */
-    const val CURRENT_SCHEMA_VERSION = 3
+    const val CURRENT_SCHEMA_VERSION = 4
+
+    // Dynamic defaults (e.g. event timestamps) must be written even in the creation millisecond.
+    internal val exportJson = Json { encodeDefaults = true }
 
     /**
      * Computes the canonical SHA-256 hash of [data] for the purposes of
@@ -47,7 +50,8 @@ object BackupIntegrity {
      * reorder.
      */
     fun computeHash(data: BackupData): String {
-        val canonical = Json.encodeToString(data.copy(contentHash = ""))
+        val encoder = if (data.schemaVersion >= 4) exportJson else Json
+        val canonical = encoder.encodeToString(data.copy(contentHash = ""))
         val bytes = MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
@@ -72,7 +76,12 @@ object BackupIntegrity {
             return Check.UnsupportedVersion(data.schemaVersion)
         }
         // v1 (legacy) had no hash. Accept unconditionally for backwards compat.
-        if (data.schemaVersion <= 1) return Check.Ok
+        if (data.schemaVersion < 1) return Check.UnsupportedVersion(data.schemaVersion)
+        if (data.schemaVersion == 1) {
+            // A stripped version field must not bypass verification of a modern backup.
+            return if (data.contentHash.isEmpty() && data.exportedAt.isEmpty() && data.appVersion.isEmpty())
+                Check.Ok else Check.HashMismatch
+        }
 
         // v2+ must carry a non-blank hash that matches the canonical form.
         if (data.contentHash.isBlank()) return Check.HashMismatch

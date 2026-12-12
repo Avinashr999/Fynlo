@@ -27,4 +27,7 @@ data class Investment(
     val sourceType: String = "",      // "account" | "existing_debt" | "new_loan"
     val linkedDebtId: String = "",    // non-empty only when sourceType = "new_loan"
     val createdAt: Long = 0L          // audit: first-created timestamp (#05)
-)
+) {
+    @get:androidx.room.Ignore
+    val totalGain: Double get() = currentVal + withdrawn - invested
+}

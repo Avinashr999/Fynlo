@@ -2,8 +2,6 @@ package app.fynlo.delegate
 
 import app.fynlo.data.model.Debt
 import app.fynlo.data.model.DebtPayment
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class DebtDelegate(private val ctx: ViewModelContext) {
 
@@ -28,7 +26,7 @@ class DebtDelegate(private val ctx: ViewModelContext) {
     }
 
     fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             ctx.repository.waiveDebtInterest(debt.copy(projectId = ctx.currentProjectId()), amount, reason)
             ctx.showFeedback("Debt interest waived")
         }

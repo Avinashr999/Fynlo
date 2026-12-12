@@ -252,6 +252,8 @@ fun EditTransactionDialog(
                             amount    = parsed,
                             date      = DateUtils.parseInput(date),
                             type      = type,
+                            fromAcctId = transaction.fromAcctId.takeIf { newFromAcct == transaction.fromAcct }.orEmpty(),
+                            toAcctId = transaction.toAcctId.takeIf { newToAcct == transaction.toAcct }.orEmpty(),
                             fromAcct  = newFromAcct,
                             toAcct    = newToAcct,
                             desc      = desc,

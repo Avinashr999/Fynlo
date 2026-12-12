@@ -56,14 +56,13 @@ internal class RepositoryHelper(private val ctx: RepositoryContext) {
     )
 
     fun sync(block: suspend FirestoreRepository.() -> Unit) {
-        if (ctx.syncManager.userId.isEmpty()) return
+        val session = ctx.syncManager
+        if (session.userId.isBlank()) return
+        val target = ctx.firestoreRepo
         ctx.ioScope.launch {
-            ctx.syncManager.setSyncing()
-            runCatching { ctx.firestoreRepo.block() }
-                .onFailure { e ->
-                    android.util.Log.e("FynloSync", "Firestore write failed: ${e.message}")
-                }
-            ctx.syncManager.setSynced()
+            if (session !== ctx.syncManager) return@launch
+            runCatching { session.trackUpload { target.block() } }
+                .onFailure { android.util.Log.e("FynloSync", "Cloud write failed", it) }
         }
     }
 

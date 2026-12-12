@@ -76,8 +76,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
     var deletingInvest  by remember { mutableStateOf<Investment?>(null) }
     var withdrawingInvest by remember { mutableStateOf<Investment?>(null) }
     var viewingHistory by remember { mutableStateOf<Investment?>(null) }
-    var pendingDeleteIds by remember { mutableStateOf(emptySet<String>()) }
-    val visibleInvestments = investments.filterNot { it.id in pendingDeleteIds }
+    val visibleInvestments = investments
     val localDataReady by viewModel.localDataReady.collectAsState()
     val isInitialLoading = !localDataReady &&
         visibleInvestments.isEmpty()
@@ -137,7 +136,6 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                         notes = notes
                     )
                 )
-                viewModel.showFeedback("Valuation updated")
                 updatingInvest = null
             }
         )
@@ -149,16 +147,17 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
     withdrawingInvest?.let { inv ->
         var withdrawAmt by remember { mutableStateOf("") }
         var withdrawExpanded by remember { mutableStateOf(false) }
-        val withdrawAccountOptions = if (accounts.isNotEmpty()) accounts
-        else listOf(app.fynlo.data.model.Account(id = "cash", name = "Personal Cash", type = "Cash", balance = 0.0))
+        val withdrawAccountOptions = accounts
         val preferredWithdrawAccount = remember(withdrawAccountOptions) {
-            withdrawAccountOptions.firstOrNull { it.name.equals("Personal Cash", ignoreCase = true) }
-                ?: withdrawAccountOptions
-                    .filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }
+            accounts.firstOrNull { it.name.equals("Personal Cash", ignoreCase = true) }
+                ?: accounts.filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }
                     .maxByOrNull { it.balance }
-                ?: withdrawAccountOptions.first()
+                ?: accounts.firstOrNull()
         }
-        var withdrawAccount by remember(withdrawAccountOptions) { mutableStateOf(preferredWithdrawAccount) }
+        var selectedId by remember(inv.id) { mutableStateOf(preferredWithdrawAccount?.id) }
+        val withdrawAccount = accounts.find { it.id == selectedId }
+        val amount = withdrawAmt.toDoubleOrNull()
+        val validAmount = amount != null && amount.isFinite() && amount > 0 && amount <= inv.currentVal
 
         FormDialog(
             title = "Withdraw from investment",
@@ -168,6 +167,11 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                     OutlinedTextField(
                         value = withdrawAmt, onValueChange = { withdrawAmt = it },
                         label = { Text("Withdrawal Amount") }, prefix = { Text(currencySymbol) },
+                        isError = withdrawAmt.isNotBlank() && !validAmount,
+                        supportingText = {
+                            if (accounts.isEmpty()) Text("Add an account before withdrawing.")
+                            else if (withdrawAmt.isNotBlank() && !validAmount) Text("Enter an amount up to the current value.")
+                        },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
@@ -175,7 +179,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                     Spacer(Modifier.height(10.dp))
                     ExposedDropdownMenuBox(expanded = withdrawExpanded, onExpandedChange = { withdrawExpanded = !withdrawExpanded }) {
                         OutlinedTextField(
-                            value = withdrawAccount.name, onValueChange = {}, readOnly = true,
+                            value = withdrawAccount?.name.orEmpty(), onValueChange = {}, readOnly = true,
                             label = { Text("Credit to account") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = withdrawExpanded) },
                             modifier = Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
@@ -194,7 +198,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                                                 color = app.fynlo.ui.theme.Emerald500)
                                         }
                                     },
-                                    onClick = { withdrawAccount = acct; withdrawExpanded = false })
+                                    onClick = { selectedId = acct.id; withdrawExpanded = false })
                             }
                         }
                     }
@@ -204,15 +208,13 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                         Spacer(Modifier.width(8.dp))
                         Button(
                             onClick = {
-                                val amt = withdrawAmt.toDoubleOrNull() ?: 0.0
-                                if (amt > 0) {
+                                if (validAmount && withdrawAccount != null) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.withdrawFromInvestment(inv, amt, withdrawAccount.name)
-                                    viewModel.showFeedback("Withdrawal recorded")
+                                    viewModel.withdrawFromInvestment(inv, amount, withdrawAccount.name, withdrawAccount.id)
                                     withdrawingInvest = null
                                 }
                             },
-                            enabled = withdrawAmt.toDoubleOrNull().let { it != null && it > 0.0 }
+                            enabled = validAmount && withdrawAccount != null
                         ) { Text("Withdraw") }
                     }
         }
@@ -255,10 +257,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                                 onClick = {
                                     if (!deleteInProgress) {
                                         deleteInProgress = true
-                                        pendingDeleteIds = pendingDeleteIds + inv.id
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         viewModel.deleteInvestmentAndReverseAccount(inv)
-                                        viewModel.showFeedback("Investment deleted and amount restored")
                                         deletingInvest = null
                                     }
                                 },
@@ -272,10 +272,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                                 onClick = {
                                     if (!deleteInProgress) {
                                         deleteInProgress = true
-                                        pendingDeleteIds = pendingDeleteIds + inv.id
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         viewModel.deleteInvestmentAndLinkedLoan(inv)
-                                        viewModel.showFeedback("Investment and linked loan deleted")
                                         deletingInvest = null
                                     }
                                 },
@@ -291,10 +289,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                             onClick = {
                                 if (!deleteInProgress) {
                                     deleteInProgress = true
-                                    pendingDeleteIds = pendingDeleteIds + inv.id
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     viewModel.deleteInvestment(inv)
-                                    viewModel.showFeedback("Investment deleted")
                                     deletingInvest = null
                                 }
                             },
@@ -326,13 +322,10 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
 
     // C14 (3.2.24) — Home archetype migration: portfolio-level metrics
     // computed once so the hero block + allocation bar can render them
-    // without re-walking the list. `netInvested` is invested minus
-    // withdrawn (the user's money still in the market) — that's the
-    // right denominator for "growth %" since pulled-out money doesn't
-    // need to grow to break even.
+    // without re-walking the list. Use the original capital for lifetime returns.
     val portfolioValue   = visibleInvestments.sumOf { it.currentVal }
-    val netInvested      = visibleInvestments.sumOf { it.invested - it.withdrawn }
-    val portfolioGrowth  = portfolioValue - netInvested
+    val netInvested      = visibleInvestments.sumOf { it.invested }
+    val portfolioGrowth  = visibleInvestments.sumOf { it.totalGain }
     val growthPct        = if (netInvested > 0) (portfolioGrowth / netInvested) * 100 else 0.0
     val isPortfolioUp    = portfolioGrowth >= 0
     // Allocation by type (Stocks / Gold / FD / etc.) for the stacked bar.
@@ -427,7 +420,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                 // gives context for the growth denominator so the percentage
                 // isn't ambiguous about "of what."
                 item {
-                    uompactPortfolioSummary(
+                    CompactPortfolioSummary(
                         portfolioValue = portfolioValue,
                         netInvested = netInvested,
                         portfolioGrowth = portfolioGrowth,
@@ -553,7 +546,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
 }
 
 @Composable
-private fun uompactPortfolioSummary(
+private fun CompactPortfolioSummary(
     portfolioValue: Double,
     netInvested: Double,
     portfolioGrowth: Double,
@@ -680,8 +673,8 @@ private fun PortfolioSummaryMetric(
 private fun PortfolioMiniMetric(
     label: String,
     value: String,
-    valueColor: Color = Color.White,
     modifier: Modifier = Modifier,
+    valueColor: Color = Color.White,
 ) {
     Box(modifier = modifier.heightIn(min = 36.dp)) {
         Column(
@@ -719,7 +712,7 @@ fun InvestmentCard(
     debts: List<Debt> = emptyList(),
     transactions: List<Transaction> = emptyList(),
 ) {
-    val growth = invest.currentVal - (invest.invested - invest.withdrawn)
+    val growth = invest.totalGain
     val growthPercent = if (invest.invested > 0) (growth / invest.invested) * 100 else 0.0
     val isProfit = growth >= 0
     val fundingLabel = remember(invest.sourceType, invest.fundingSource) {
@@ -1034,7 +1027,7 @@ fun UpdateInvestmentValueDialog(
     var notes by remember { mutableStateOf("") }
 
     val parsed   = newValue.toDoubleOrNull()
-    val growth   = parsed?.let { it - investment.invested }
+    val growth   = parsed?.let { it + investment.withdrawn - investment.invested }
     val locale   = LocalLocale.current.platformLocale
 
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.

@@ -409,19 +409,23 @@ internal class MaintenanceManager(
     }
 
     suspend fun repairAccountBalanceDriftFromLedger(): Int {
-        val accounts = ctx.dao.getAllAccountsList()
-        val transactions = ctx.dao.getAllTransactionsList()
-        val auditEvents = ctx.dao.getAllAuditEventsOnce()
         val repairedAccounts = mutableListOf<Account>()
         var repaired = 0
 
         ctx.db.withTransaction {
+            val accounts = ctx.dao.getAllAccountsList()
+            val transactions = ctx.dao.getAllTransactionsList()
+            val auditEvents = ctx.dao.getAllAuditEventsOnce()
             accounts.forEach { account ->
+                // An old name-only entry cannot identify one of two same-name accounts.
+                if (accounts.any { it.id != account.id && it.name == account.name &&
+                        ProjectScope.belongsToSelectedProject(it.projectId, account.projectId) }) return@forEach
                 val openingAudit = auditEvents
                     .filter { event ->
                         event.action == "CREATE" &&
                             event.entityType == "account" &&
-                            (event.entityId == account.id || event.accountName == account.name)
+                            ProjectScope.belongsToSelectedProject(event.projectId, account.projectId) &&
+                            accountMatches(account, event.entityId, event.accountName)
                     }
                     .minByOrNull { it.timestamp }
                     ?: return@forEach
@@ -471,10 +475,12 @@ internal class MaintenanceManager(
                 event.action == "EDIT" &&
                     event.entityType == "account" &&
                     event.title.startsWith("Account edited:") &&
-                    (event.entityId == account.id || event.accountName == account.name)
+                    ProjectScope.belongsToSelectedProject(event.projectId, account.projectId) &&
+                            accountMatches(account, event.entityId, event.accountName)
             }
             .sumOf { it.amountDelta }
         transactions.forEach { txn ->
+            if (!ProjectScope.belongsToSelectedProject(txn.projectId, account.projectId)) return@forEach
             if (txn.type.equals("Info", ignoreCase = true)) return@forEach
             if (txn.tags.split(",").any { it.trim().equals("journal_only", ignoreCase = true) }) return@forEach
 
@@ -493,7 +499,7 @@ internal class MaintenanceManager(
     }
 
     private fun accountMatches(account: Account, id: String, name: String): Boolean =
-        (id.isNotBlank() && id == account.id) || (name.isNotBlank() && name == account.name)
+        if (id.isNotBlank()) id == account.id else name.isNotBlank() && name == account.name
 
     suspend fun recalculateAllBalances() {
         ctx.dao.backfillBorrowerSourceAccount()

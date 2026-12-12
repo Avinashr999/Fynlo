@@ -36,6 +36,8 @@ import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.DateUtils
 import app.fynlo.logic.TransactionOrdering
 import app.fynlo.logic.isGeneratedJournalEntry
+import app.fynlo.logic.isLinkedFunding
+import app.fynlo.logic.isLinkedRepayment
 import app.fynlo.logic.HistoryFilter
 import app.fynlo.logic.historyCashTotals
 import app.fynlo.logic.matchesHistoryQuery
@@ -116,7 +118,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
             onConfirm = {
                 if (bulkDeleteInProgress) return@FynloConfirmDialog
                 bulkDeleteInProgress = true
-                val toDelete = filteredHistory.filter { it.id in selectedIds && !it.isGeneratedJournalEntry() }
+                val toDelete = filteredHistory.filter { it.id in selectedIds && !it.isGeneratedJournalEntry() && !it.isLinkedFunding() && !it.isLinkedRepayment() }
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.deleteTransactions(toDelete)
                 selectedIds = emptySet()
@@ -166,7 +168,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
             ) {
                 TextButton(onClick = { selectionMode = false; selectedIds = emptySet() }) { Text("Cancel") }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { selectedIds = filteredHistory.filterNot { it.isGeneratedJournalEntry() }.map { it.id }.toSet() }) {
+                TextButton(onClick = { selectedIds = filteredHistory.filterNot { it.isGeneratedJournalEntry() || it.isLinkedFunding() || it.isLinkedRepayment() }.map { it.id }.toSet() }) {
                     Text("Select all", color = Emerald500)
                 }
                 Button(
@@ -566,7 +568,7 @@ fun TransactionItem(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showManagedEntry by remember { mutableStateOf(false) }
     var deleteInProgress by remember(txn.id) { mutableStateOf(false) }
-    val isManagedEntry = txn.isGeneratedJournalEntry()
+    val isManagedEntry = txn.isGeneratedJournalEntry() || txn.isLinkedFunding()
 
     if (showDetails) {
         FormDialog(title = "Transaction details", onDismiss = { showDetails = false }) {
@@ -577,7 +579,7 @@ fun TransactionItem(
             )
             Text(
                 when {
-                    isManagedEntry -> "Record only - no account movement"
+                    txn.isGeneratedJournalEntry() -> "Record only - no account movement"
                     isIncome -> "Money received"
                     isExpense -> "Money paid out"
                     txn.type.equals("Transfer", true) -> "Transfer between accounts"
@@ -601,7 +603,7 @@ fun TransactionItem(
             if (from.isNotBlank()) HistoryDetailField("From account", from)
             if (to.isNotBlank()) HistoryDetailField("To account", to)
             if (txn.notes.isNotBlank()) HistoryDetailField("Notes", txn.notes)
-            if (!isManagedEntry && balanceImpacts.isEmpty()) {
+            if (!txn.isGeneratedJournalEntry() && balanceImpacts.isEmpty()) {
                 Text("Account balance history is unavailable for this entry.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             balanceImpacts.forEach { impact ->
@@ -613,7 +615,7 @@ fun TransactionItem(
             }
             Spacer(Modifier.height(12.dp))
             if (isManagedEntry) {
-                Text("Change the original loan or debt payment to update this record.", style = MaterialTheme.typography.bodyMedium)
+                Text("Make changes from the original loan, debt or investment.", style = MaterialTheme.typography.bodyMedium)
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = { showDetails = false; showEditDialog = true }, modifier = Modifier.weight(1f)) {
@@ -634,7 +636,7 @@ fun TransactionItem(
     if (showManagedEntry) {
         FynloConfirmDialog(
             title = "Managed entry",
-            message = "This entry is generated from a loan or debt action. Edit or delete the original payment so linked totals stay correct.",
+            message = "Make changes from the original loan, debt or investment.",
             confirmText = "OK",
             showDismissButton = false,
             onDismiss = { showManagedEntry = false },
@@ -653,7 +655,8 @@ fun TransactionItem(
     if (showDeleteConfirm && !isManagedEntry) {
         FynloConfirmDialog(
             title = "Delete transaction?",
-            message = "Delete ${CurrencyFormatter.detail(txn.amount, currencyCode, locale)} ${txn.category}? This reverses the account balance.",
+            message = if (txn.isLinkedRepayment()) "Delete this payment and reverse the account balance? This cannot be undone."
+                else "Delete ${CurrencyFormatter.detail(txn.amount, currencyCode, locale)} ${txn.category}? This reverses the account balance.",
             confirmText = "Delete",
             destructive = true,
             onDismiss = { showDeleteConfirm = false },
@@ -711,12 +714,12 @@ fun TransactionItem(
             .combinedClickable(
                 onClick = {
                     when {
-                        selectionMode -> if (!isManagedEntry) onSelect()
+                        selectionMode -> if (!isManagedEntry && !txn.isLinkedRepayment()) onSelect()
                         else -> showDetails = true
                     }
                 },
                 onLongClick = {
-                    if (isManagedEntry) showManagedEntry = true else onLongPress()
+                    if (isManagedEntry || txn.isLinkedRepayment()) showManagedEntry = true else onLongPress()
                 }
             ),
         shape = RoundedCornerShape(8.dp),
@@ -809,8 +812,8 @@ fun TransactionItem(
 
         val amountText = if (isPrivacy) "Hidden"
                          else when {
-                             isIncome && !isManagedEntry -> "+${CurrencyFormatter.exact(txn.amount, currencyCode, locale)}"
-                             isExpense && !isManagedEntry -> CurrencyFormatter.negativeExact(txn.amount, currencyCode, locale)
+                             isIncome && !txn.isGeneratedJournalEntry() -> "+${CurrencyFormatter.exact(txn.amount, currencyCode, locale)}"
+                             isExpense && !txn.isGeneratedJournalEntry() -> CurrencyFormatter.negativeExact(txn.amount, currencyCode, locale)
                              else -> CurrencyFormatter.exact(txn.amount, currencyCode, locale)
                          }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 136.dp)) {

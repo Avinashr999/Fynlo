@@ -8,6 +8,8 @@ import app.fynlo.data.remote.SyncManager
 import app.fynlo.data.remote.deleteFirestoreUserTree
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.isGeneratedJournalEntry
+import app.fynlo.logic.isLinkedFunding
+import app.fynlo.logic.isLinkedRepayment
 import app.fynlo.logic.resolveAccountIdsWith
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import androidx.room.withTransaction
@@ -28,7 +32,7 @@ class FinanceRepository(
     val dao: FynloDao,
     private val db: FynloDatabase,
     private var firestore: FirestoreRepository,
-    var syncManager: SyncManager
+    @Volatile var syncManager: SyncManager
 ) {
     @kotlinx.serialization.Serializable
     private data class LoanUndoBundle(
@@ -72,14 +76,20 @@ class FinanceRepository(
         val createdTransactions: List<Transaction> = emptyList(),
     )
 
-    val syncStatus: StateFlow<SyncStatus> get() = syncManager.status
+    private val session = kotlinx.coroutines.flow.MutableStateFlow(syncManager)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val syncStatus: StateFlow<SyncStatus> by lazy {
+        session.flatMapLatest { it.status }.stateIn(ioScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, syncManager.status.value)
+    }
 
     private val ledgerDateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     /** Called after anonymous auth completes — swaps in the real instances. */
+    @Synchronized
     fun updateRemote(newFirestore: FirestoreRepository, newSync: SyncManager) {
         firestore   = newFirestore
         syncManager = newSync
+        session.value = newSync
     }
     val allBorrowers: Flow<List<Borrower>>       = dao.getAllBorrowers()
     val allTransactions: Flow<List<Transaction>> = dao.getAllTransactions()
@@ -99,41 +109,27 @@ class FinanceRepository(
     val openSyncConflicts: Flow<List<SyncConflict>> = dao.getOpenSyncConflicts()
     private val ioScope = CoroutineScope(Dispatchers.IO)
     private val undoJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    @Synchronized
     fun sync(block: suspend FirestoreRepository.() -> Unit) {
-        // Don't attempt Firestore writes without a real authenticated user
-        if (syncManager.userId.isEmpty()) return
+        val session = syncManager
+        if (session.userId.isBlank()) return
+        val target = firestore
         ioScope.launch {
-            syncManager.setSyncing()
-            runCatching { firestore.block() }
-                .onFailure { e ->
-                    android.util.Log.e("FynloSync", "Firestore write failed: ${e.message}")
-                }
-            syncManager.setSynced()
+            if (session !== syncManager) return@launch
+            runCatching { session.trackUpload { target.block() } }
+                .onFailure { android.util.Log.e("FynloSync", "Cloud write failed", it) }
         }
     }
 
-    /** Fetch account from Room by name and push updated balance directly to Firestore. */
-    private suspend fun syncAccountByName(name: String) {
-        if (name.isBlank()) return
-        runCatching {
-            kotlinx.coroutines.delay(200)
-            val account = dao.getAccountByName(name) ?: return
-            val uid     = syncManager.userId
-            if (uid.isEmpty()) return
-
-            // Use Firebase directly with the confirmed current UID
-            // This bypasses any stale FirestoreRepository reference
-            val fs = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            if (account.id.isNotBlank()) {
-                fs.collection("users")
-                    .document(uid)
-                    .collection("accounts")
-                    .document(account.id)
-                    .update("balance", account.balance, "updatedAt", System.currentTimeMillis())
-                    .await()
-            }
+    private suspend fun syncAccountByName(name: String, project: String? = null, id: String = "") {
+        val session = syncManager
+        if ((name.isBlank() && id.isBlank()) || session.userId.isBlank()) return
+        val account = if (id.isNotBlank()) dao.getAccountById(id) else dao.getAllAccountsList().singleOrNull {
+            it.name == name && (project == null || ProjectScope.belongsToSelectedProject(it.projectId, project))
         }
+        if (account != null && session === syncManager) sync { setAccount(account) }
     }
+
     suspend fun insertProject(project: Project) {
         val p = project.copy(updatedAt = System.currentTimeMillis())
         dao.insertProject(p); sync { setProject(p) }
@@ -141,39 +137,15 @@ class FinanceRepository(
     suspend fun deleteProject(project: Project) {
         dao.deleteProject(project); sync { deleteProject(project.id) }
     }
-    /**
-     * C03b Stage #1a (3.2.86) — adapter around the pure
-     * `Transaction.withResolvedAccountIds` helper in `logic/`. Wires the
-     * DAO's `getAccountByName` into the resolver's name→id callback so
-     * every insert/edit path populates the immutable id mirror.
-     *
-     * If a name has no matching account (typo, deleted account, etc.), the
-     * id stays `""` — Stage #1b will read this back and surface those rows
-     * to the existing 3.2.59 orphan-repair tool.
-     */
-    /**
-     * C03b Stage #1b-1 (3.2.87) — apply a balance delta using the immutable
-     * account id when available, falling back to name-based lookup for
-     * legacy rows whose id mirror is still empty.
-     *
-     * Why the fallback exists: Stage #1a's resolver populates ids on every
-     * NEW write, and the v22→v23 migration backfilled most existing rows
-     * by joining on name. But a row whose `fromAcct` doesn't match any
-     * current account (typo, deleted account) keeps id = "" — those rows
-     * still need the legacy name-keyed UPDATE to behave the same way it
-     * did pre-Stage #1a, so the orphan-repair tool from 3.2.59 keeps
-     * working.
-     *
-     * For rows with id set, this is **rename-safe**: an account rename
-     * mutates `Account.name` only; `Account.id` is immutable, so the
-     * balance update lands on the right row regardless of any name
-     * changes since the transaction was recorded.
-     */
     private suspend fun applyAccountDelta(idOrEmpty: String, nameFallback: String, delta: Double) {
-        if (idOrEmpty.isNotEmpty()) {
-            dao.updateAccountBalanceById(idOrEmpty, delta)
-        } else if (nameFallback.isNotBlank()) {
-            dao.updateAccountBalance(nameFallback, delta)
+        if (idOrEmpty.isBlank() && nameFallback.isBlank()) return
+        val id = idOrEmpty.ifBlank {
+            requireNotNull(dao.getAllAccountsList().singleOrNull { it.name == nameFallback }) {
+                "The original account is missing or ambiguous. Check the account first."
+            }.id
+        }
+        require(delta.isFinite() && dao.updateAccountBalanceById(id, delta) == 1) {
+            "The account could not be updated. Reopen this entry and check the account."
         }
     }
 
@@ -202,10 +174,9 @@ class FinanceRepository(
     }
 
     private suspend fun syncTouchedAccounts(transactions: List<Transaction>) {
-        transactions.flatMap { listOf(it.fromAcct, it.toAcct) }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .forEach { syncAccountByName(it) }
+        transactions.flatMap { listOf(Triple(it.fromAcct, it.projectId, it.fromAcctId),
+            Triple(it.toAcct, it.projectId, it.toAcctId)) }.distinct()
+            .forEach { (name, project, id) -> syncAccountByName(name, project, id) }
     }
 
     private suspend fun tombstoneRemoteDoc(collection: String, id: String) {
@@ -390,30 +361,37 @@ class FinanceRepository(
     }
 
     suspend fun resolveSyncConflict(id: String, resolution: String) {
-        val now = System.currentTimeMillis()
-        val conflict = dao.getSyncConflictById(id)
-        if (conflict != null) {
-            val selectedJson = when (resolution) {
-                "KeepPhone" -> conflict.localJson
-                "KeepCloud" -> conflict.remoteJson
-                else -> ""
+        val upload = db.withTransaction {
+            val now = System.currentTimeMillis()
+            val conflict = requireNotNull(dao.getSyncConflictById(id)) { "Review the latest cloud changes." }
+            require(conflict.resolution == "Open") { "This change was already reviewed." }
+            val (label, snapshot) = when (resolution) {
+                "KeepPhone" -> "Kept phone copy" to conflict.localJson
+                "KeepCloud" -> "Kept cloud copy" to conflict.remoteJson
+                "Reviewed" -> "Reviewed" to null
+                else -> error("Choose a copy to keep.")
             }
-            if (selectedJson.isNotBlank()) {
-                applySyncConflictSnapshot(conflict, selectedJson, now)
-            }
+            val send = snapshot?.let { applySyncConflictSnapshot(conflict, it, now) }
+            dao.resolveSyncConflict(id, label, now)
+            send
         }
-        val label = when (resolution) {
-            "KeepPhone" -> "Kept phone copy"
-            "KeepCloud" -> "Kept cloud copy"
-            else -> resolution
-        }
-        dao.resolveSyncConflict(id, label, now)
+        upload?.invoke()
     }
 
-    private suspend fun applySyncConflictSnapshot(conflict: SyncConflict, snapshotJson: String, now: Long) {
+    private inline fun <reified T> decodeConflict(json: String): T =
+        runCatching { undoJson.decodeFromString<T>(json) }
+            .getOrElse { error("This copy is incomplete. Check the original record first.") }
+
+    private suspend fun applySyncConflictSnapshot(conflict: SyncConflict, snapshotJson: String, now: Long): () -> Unit {
         when (conflict.collection) {
             "accounts" -> {
-                val account = runCatching { undoJson.decodeFromString<Account>(snapshotJson) }.getOrNull() ?: return
+                val account = decodeConflict<Account>(snapshotJson)
+                val current = dao.getAccountById(conflict.entityId)
+                require(account.id == conflict.entityId && account.balance.isFinite() &&
+                    ProjectScope.belongsToSelectedProject(account.projectId, conflict.projectId) &&
+                    current != null && (current == decodeConflict<Account>(conflict.remoteJson) ||
+                        current == decodeConflict<Account>(conflict.localJson))
+                ) { "This account has changed. Review its latest balance first." }
                 val saved = account.copy(updatedAt = now)
                 dao.insertAccount(saved)
                 recordAudit(
@@ -425,13 +403,27 @@ class FinanceRepository(
                     reason = "Applied ${conflict.collection} ${conflict.entityId}",
                     projectId = saved.projectId,
                 )
-                sync { setAccount(saved) }
+                return { sync { setAccount(saved) } }
             }
             "transactions" -> {
-                val txn = runCatching { undoJson.decodeFromString<Transaction>(snapshotJson) }.getOrNull() ?: return
+                val txn = decodeConflict<Transaction>(snapshotJson)
+                val current = dao.getTransactionById(conflict.entityId)
+                require(txn.id == conflict.entityId && ProjectScope.belongsToSelectedProject(txn.projectId, conflict.projectId) &&
+                    current != null && (current == decodeConflict<Transaction>(conflict.remoteJson) ||
+                        current == decodeConflict<Transaction>(conflict.localJson))
+                ) { "This entry has changed. Review the latest entry first." }
+                // Account documents arrive independently. Replaying cash here could apply it twice.
+                require(current.amount == txn.amount && current.type == txn.type && current.ref == txn.ref &&
+                    current.fromAcctId == txn.fromAcctId && current.toAcctId == txn.toAcctId &&
+                    current.fromAcct == txn.fromAcct && current.toAcct == txn.toAcct &&
+                    current.isGeneratedJournalEntry() == txn.isGeneratedJournalEntry()
+                ) { "The amount or account differs. Review and correct the original entry first." }
+                if (current.date != txn.date) {
+                    requireOpenDate(current.date, current.projectId)
+                    requireOpenDate(txn.date, txn.projectId)
+                }
                 val saved = txn.copy(updatedAt = now).withResolvedAccountIds()
                 dao.insertTransaction(saved)
-                repairAccountBalanceDriftFromLedger()
                 recordAudit(
                     action = "SYNC_RESOLVE",
                     entityType = "transaction",
@@ -441,12 +433,20 @@ class FinanceRepository(
                     reason = "Applied ${conflict.collection} ${conflict.entityId}",
                     projectId = saved.projectId,
                 )
-                sync { setTransaction(saved) }
+                return { sync { setTransaction(saved) } }
             }
+            else -> error("Review this record directly.")
         }
     }
 
+    private val undoLock = kotlinx.coroutines.sync.Mutex()
+
     suspend fun undoLastMoneyAction(): Boolean {
+        if (!undoLock.tryLock()) return false
+        return try { undoLatest() } finally { undoLock.unlock() }
+    }
+
+    private suspend fun undoLatest(): Boolean {
         val now = System.currentTimeMillis()
         val action = dao.getLatestUndoAction(now) ?: return false
         when (action.entityType) {
@@ -454,7 +454,11 @@ class FinanceRepository(
                 "CREATE" -> dao.getTransactionById(action.entityId)?.let { deleteTransaction(it) }
                 "DELETE" -> {
                     val restored = undoJson.decodeFromString<Transaction>(action.beforeJson)
-                    insertTransaction(restored.copy(updatedAt = now))
+                    require(!restored.isLinkedRepayment()) { "Review this linked payment before restoring it." }
+                    db.withTransaction {
+                        dao.clearDeletionMarker("transactions", restored.id)
+                        insertTransaction(restored.copy(updatedAt = now))
+                    }
                 }
                 "EDIT" -> {
                     val before = undoJson.decodeFromString<Transaction>(action.beforeJson)
@@ -494,40 +498,52 @@ class FinanceRepository(
     }
 
     private suspend fun restoreLoanBundle(bundle: LoanUndoBundle) {
+        val now = System.currentTimeMillis()
         db.withTransaction {
-            dao.insertBorrower(bundle.borrower.copy(updatedAt = System.currentTimeMillis()))
+            require(dao.getBorrowerById(bundle.borrower.id) == null)
+            dao.clearDeletionMarker("borrowers", bundle.borrower.id)
+            dao.insertBorrower(bundle.borrower.copy(updatedAt = now))
             bundle.transactions.forEach {
+                require(dao.getTransactionById(it.id) == null) { "The linked entry already exists." }
+                dao.clearDeletionMarker("transactions", it.id)
                 applyTransactionBalance(it)
-                dao.insertTransaction(it.copy(updatedAt = System.currentTimeMillis()))
+                dao.insertTransaction(it.copy(updatedAt = now))
             }
-            bundle.payments.forEach { dao.insertPayment(it.copy(updatedAt = System.currentTimeMillis())) }
+            bundle.payments.forEach { dao.clearDeletionMarker("payments", it.id); dao.insertPayment(it.copy(updatedAt = now)) }
             dao.rebuildBorrowerPaidFromPayments()
         }
-        sync { setBorrower(bundle.borrower) }
-        bundle.transactions.forEach { sync { setTransaction(it) } }
-        bundle.payments.forEach { sync { setPayment(it) } }
+        sync { setBorrower(bundle.borrower.copy(updatedAt = now)) }
+        bundle.transactions.forEach { sync { setTransaction(it.copy(updatedAt = now)) } }
+        bundle.payments.forEach { sync { setPayment(it.copy(updatedAt = now)) } }
         syncTouchedAccounts(bundle.transactions)
     }
 
     private suspend fun restoreDebtBundle(bundle: DebtUndoBundle) {
+        val now = System.currentTimeMillis()
         db.withTransaction {
-            dao.insertDebt(bundle.debt.copy(updatedAt = System.currentTimeMillis()))
+            require(dao.getDebtById(bundle.debt.id) == null)
+            dao.clearDeletionMarker("debts", bundle.debt.id)
+            dao.insertDebt(bundle.debt.copy(updatedAt = now))
             bundle.transactions.forEach {
+                require(dao.getTransactionById(it.id) == null) { "The linked entry already exists." }
+                dao.clearDeletionMarker("transactions", it.id)
                 applyTransactionBalance(it)
-                dao.insertTransaction(it.copy(updatedAt = System.currentTimeMillis()))
+                dao.insertTransaction(it.copy(updatedAt = now))
             }
-            bundle.payments.forEach { dao.insertDebtPayment(it.copy(updatedAt = System.currentTimeMillis())) }
+            bundle.payments.forEach { dao.clearDeletionMarker("debt_payments", it.id); dao.insertDebtPayment(it.copy(updatedAt = now)) }
             dao.rebuildDebtPaidFromDebtPayments()
         }
-        sync { setDebt(bundle.debt) }
-        bundle.transactions.forEach { sync { setTransaction(it) } }
-        bundle.payments.forEach { sync { setDebtPayment(it) } }
+        sync { setDebt(bundle.debt.copy(updatedAt = now)) }
+        bundle.transactions.forEach { sync { setTransaction(it.copy(updatedAt = now)) } }
+        bundle.payments.forEach { sync { setDebtPayment(it.copy(updatedAt = now)) } }
         syncTouchedAccounts(bundle.transactions)
     }
 
     private suspend fun undoPaymentCreate(bundle: PaymentUndoBundle) {
         db.withTransaction {
+            require(dao.getPaymentById(bundle.payment.id) != null) { "This payment was already removed." }
             bundle.transactions.forEach {
+                require(dao.getTransactionById(it.id) != null) { "This receipt was already removed." }
                 reverseTransactionBalance(it)
                 dao.deleteTransaction(it)
                 tombstoneRemoteDoc("transactions", it.id)
@@ -535,7 +551,7 @@ class FinanceRepository(
             dao.deletePayment(bundle.payment)
             tombstoneRemoteDoc("payments", bundle.payment.id)
             dao.rebuildBorrowerPaidFromPayments()
-            bundle.borrowerBefore?.let { dao.insertBorrower(it.copy(updatedAt = System.currentTimeMillis())) }
+            dao.getBorrowerById(bundle.payment.loanId)?.let { dao.insertBorrower(it.copy(updatedAt = System.currentTimeMillis())) }
             // v3.3.0 — later payments re-split without the undone one; paid totals
             // re-derived from the payments table (borrowerBefore predates later rows).
             resplitBorrowerPaymentsInDb(bundle.payment.loanId)
@@ -549,6 +565,7 @@ class FinanceRepository(
 
     private suspend fun undoDebtPaymentCreate(bundle: DebtPaymentUndoBundle) {
         db.withTransaction {
+            require(dao.getDebtPaymentById(bundle.payment.id) != null) { "This payment was already removed." }
             bundle.transactions.forEach {
                 reverseTransactionBalance(it)
                 dao.deleteTransaction(it)
@@ -557,7 +574,7 @@ class FinanceRepository(
             dao.deleteDebtPayment(bundle.payment)
             tombstoneRemoteDoc("debt_payments", bundle.payment.id)
             dao.rebuildDebtPaidFromDebtPayments()
-            bundle.debtBefore?.let { dao.insertDebt(it.copy(updatedAt = System.currentTimeMillis())) }
+            dao.getDebtById(bundle.payment.debtId)?.let { dao.insertDebt(it.copy(updatedAt = System.currentTimeMillis())) }
             resplitDebtPaymentsInDb(bundle.payment.debtId)
             dao.rebuildDebtPaidFromDebtPayments()
         }
@@ -567,8 +584,27 @@ class FinanceRepository(
         syncTouchedAccounts(bundle.transactions)
     }
 
+    private suspend fun checkUnpaidFunding(investment: Investment, debt: Debt) {
+        require(investment.sourceType == "new_loan" && investment.linkedDebtId == debt.id &&
+            investment.projectId == debt.projectId && debt.paid == 0.0 && debt.paidPrincipal == 0.0 &&
+            debt.paidInterest == 0.0 && dao.getDebtPaymentsForDebtOnce(debt.id).isEmpty() &&
+            dao.getSnapshotInvestments().none { it.id != investment.id && it.linkedDebtId == debt.id }
+        ) { "This debt has payments or other links. Keep it and remove only the investment." }
+        requireOpenDate(debt.date, debt.projectId)
+    }
+
     private suspend fun undoInvestmentCreate(bundle: InvestmentUndoBundle) {
         db.withTransaction {
+            require(dao.getInvestmentById(bundle.investment.id) == bundle.investment) {
+                "This investment changed. Review it before undoing."
+            }
+            bundle.linkedDebt?.let {
+                require(dao.getDebtById(it.id) == it) { "The linked debt changed. Review it first." }
+                checkUnpaidFunding(bundle.investment, it)
+            }
+            require(bundle.transactions.all { dao.getTransactionById(it.id) == it }) {
+                "The funding record changed. Review it first."
+            }
             bundle.transactions.forEach {
                 reverseTransactionBalance(it)
                 dao.deleteTransaction(it)
@@ -589,24 +625,36 @@ class FinanceRepository(
     }
 
     private suspend fun restoreInvestmentBundle(bundle: InvestmentUndoBundle) {
+        val now = System.currentTimeMillis()
+        val debt = bundle.linkedDebt?.copy(updatedAt = now)
+        val holding = bundle.investment.copy(updatedAt = now)
+        val entries = bundle.transactions.map { it.copy(updatedAt = now) }
         db.withTransaction {
-            bundle.linkedDebt?.let { dao.insertDebt(it.copy(updatedAt = System.currentTimeMillis())) }
-            dao.insertInvestment(bundle.investment.copy(updatedAt = System.currentTimeMillis()))
-            bundle.transactions.forEach {
-                if (bundle.replayBalancesOnRestore) applyTransactionBalance(it)
-                dao.insertTransaction(it.copy(updatedAt = System.currentTimeMillis()))
+            require(dao.getInvestmentById(holding.id) == null &&
+                entries.none { dao.getTransactionById(it.id) != null }) { "This investment or its funding already exists." }
+            debt?.let {
+                require(dao.getDebtById(it.id) == null) { "This debt already exists." }
+                dao.clearDeletionMarker("debts", it.id)
+                dao.insertDebt(it)
             }
-            dao.rebuildDebtPaidFromDebtPayments()
+            dao.clearDeletionMarker("investments", holding.id)
+            dao.insertInvestment(holding)
+            entries.forEach {
+                dao.clearDeletionMarker("transactions", it.id)
+                if (bundle.replayBalancesOnRestore) applyTransactionBalance(it)
+                dao.insertTransaction(it)
+            }
         }
-        bundle.linkedDebt?.let { sync { setDebt(it) } }
-        sync { setInvestment(bundle.investment) }
-        bundle.transactions.forEach { sync { setTransaction(it) } }
-        syncTouchedAccounts(bundle.transactions)
+        debt?.let { sync { setDebt(it) } }
+        sync { setInvestment(holding) }
+        entries.forEach { sync { setTransaction(it) } }
+        syncTouchedAccounts(entries)
     }
 
     private suspend fun undoInvestmentEdit(bundle: InvestmentEditUndoBundle) {
         db.withTransaction {
             bundle.createdTransactions.forEach {
+                require(dao.getTransactionById(it.id) != null) { "This entry was already removed." }
                 reverseTransactionBalance(it)
                 dao.deleteTransaction(it)
                 tombstoneRemoteDoc("transactions", it.id)
@@ -614,7 +662,7 @@ class FinanceRepository(
             dao.insertInvestment(bundle.before.copy(updatedAt = System.currentTimeMillis()))
         }
         bundle.createdTransactions.forEach { sync { deleteTransaction(it.id) } }
-        sync { setInvestment(bundle.before) }
+        dao.getInvestmentById(bundle.before.id)?.let { restored -> sync { setInvestment(restored) } }
         syncTouchedAccounts(bundle.createdTransactions)
     }
 
@@ -652,17 +700,15 @@ class FinanceRepository(
         "${type}:${category}:${amount}:${fromAcct}->${toAcct}:${date}:${desc}"
 
     private suspend fun Transaction.withResolvedAccountIds(): Transaction {
-        // Resolve up front so the lookup closure passed to the pure helper
-        // is synchronous (DAO calls are suspend; the helper is not).
-        val fromId = if (fromAcct.isEmpty()) null else dao.getAccountByName(fromAcct)?.id
-        val toId   = if (toAcct.isEmpty())   null else dao.getAccountByName(toAcct)?.id
-        return resolveAccountIdsWith { name ->
-            when (name) {
-                fromAcct -> fromId
-                toAcct   -> toId
-                else     -> null
-            }
-        }
+        if (isGeneratedJournalEntry() || type.equals("Info", true)) return this
+        require(amount.isFinite() && amount > 0) { "Enter a valid positive amount." }
+        val kind = type.lowercase()
+        require(kind in setOf("income", "expense", "transfer")) { "Choose a transaction type." }
+        val from = if (kind != "income") dao.requireAccount(fromAcct, projectId, fromAcctId) else null
+        val to = if (kind != "expense") dao.requireAccount(toAcct, projectId, toAcctId) else null
+        require(from == null || from.id != to?.id) { "Choose two different accounts." }
+        return copy(fromAcct = from?.name.orEmpty(), fromAcctId = from?.id.orEmpty(),
+            toAcct = to?.name.orEmpty(), toAcctId = to?.id.orEmpty())
     }
 
     suspend fun insertTransaction(transaction: Transaction) {
@@ -670,20 +716,15 @@ class FinanceRepository(
         // / "Transfer" — those are types, not categories) before persisting.
         // C03b Stage #1a: resolve account-name strings into immutable
         // account ids so a rename can't orphan the row.
-        val sanitized = TransactionValidator.sanitize(transaction).withResolvedAccountIds()
+        val sanitized = TransactionValidator.sanitize(transaction)
+        require(!sanitized.isGeneratedJournalEntry()) { "Use the original entry to make this change." }
         requireOpenDate(sanitized.date, sanitized.projectId)
-        val affectedAccounts = mutableListOf<String>()
-        db.withTransaction {
-            if (dao.getTransactionById(sanitized.id) != null) return@withTransaction
+        val posted = db.withTransaction {
+            if (dao.getTransactionById(sanitized.id) != null) return@withTransaction null
             val now = System.currentTimeMillis()
-            val t = sanitized.copy(updatedAt = now, createdAt = if (sanitized.createdAt == 0L) now else sanitized.createdAt)
+            val t = sanitized.withResolvedAccountIds().copy(updatedAt = now, createdAt = if (sanitized.createdAt == 0L) now else sanitized.createdAt)
             dao.insertTransaction(t)
-            // 3.2.72 — audit-log every balance write so the diagnostic
-            // screen can show which subsystem moved the number. Note: a
-            // typed-account-name mismatch will still update 0 rows
-            // silently (orphan-account bug from 3.2.59) but the audit
-            // entry records what was *attempted* — useful for spotting
-            // a typo retroactively.
+            // Record the resolved account and direction for each balance change.
             val srcTag = app.fynlo.logic.BalanceAuditLog.Source.MANUAL_TXN
             val note   = "Add ${transaction.type.lowercase()} \"${transaction.desc.take(28)}\""
             // C03b Stage #1b-1: use `t` (post-resolver) here — its
@@ -692,19 +733,15 @@ class FinanceRepository(
             when (transaction.type.lowercase()) {
                 "expense"  -> {
                     applyAccountDelta(t.fromAcctId, t.fromAcct, -t.amount)
-                    affectedAccounts += t.fromAcct
                     app.fynlo.logic.BalanceAuditLog.record(srcTag, t.fromAcct, -t.amount, note)
                 }
                 "income"   -> {
                     applyAccountDelta(t.toAcctId, t.toAcct, t.amount)
-                    affectedAccounts += t.toAcct
                     app.fynlo.logic.BalanceAuditLog.record(srcTag, t.toAcct, t.amount, note)
                 }
                 "transfer" -> {
                     applyAccountDelta(t.fromAcctId, t.fromAcct, -t.amount)
                     applyAccountDelta(t.toAcctId,   t.toAcct,    t.amount)
-                    affectedAccounts += t.fromAcct
-                    affectedAccounts += t.toAcct
                     app.fynlo.logic.BalanceAuditLog.record(srcTag, t.fromAcct, -t.amount, "$note (out)")
                     app.fynlo.logic.BalanceAuditLog.record(srcTag, t.toAcct,    t.amount, "$note (in)")
                 }
@@ -731,14 +768,18 @@ class FinanceRepository(
                 afterJson = undoJson.encodeToString(t),
                 projectId = t.projectId,
             )
-            sync { setTransaction(t) }
-        }
+            t
+        } ?: return
+        sync { setTransaction(posted) }
         Analytics.transactionAdded(type = transaction.type, category = transaction.category)
         // Sync AFTER withTransaction commits so we push the updated balance
-        affectedAccounts.forEach { syncAccountByName(it) }
+        syncTouchedAccounts(listOf(posted))
     }
     suspend fun editTransaction(old: Transaction, newRaw: Transaction) {
         if (old.isGeneratedJournalEntry()) return
+        require(!old.isLinkedFunding() && !newRaw.isLinkedFunding()) {
+            "Change this entry from its original loan, debt or investment."
+        }
         app.fynlo.logic.repaymentMetadataEdit(old, newRaw)?.let { metadata ->
             requireOpenDate(old.date, old.projectId)
             val saved = metadata.copy(updatedAt = System.currentTimeMillis())
@@ -762,10 +803,14 @@ class FinanceRepository(
         // doesn't get re-written, so no sanitization needed there.
         // C03b Stage #1a: resolve account-name strings into ids on the
         // new value so the edit refreshes the immutable mirror.
-        val new = TransactionValidator.sanitize(newRaw).withResolvedAccountIds()
+        require(old.id == newRaw.id && old.projectId == newRaw.projectId && !newRaw.isGeneratedJournalEntry()) {
+            "Reopen this transaction before editing."
+        }
         requireOpenDate(old.date, old.projectId)
-        requireOpenDate(new.date, new.projectId)
-        db.withTransaction {
+        requireOpenDate(newRaw.date, newRaw.projectId)
+        val new = db.withTransaction {
+            require(dao.getTransactionById(old.id) == old) { "This entry changed. Reopen it before saving." }
+            val new = TransactionValidator.sanitize(newRaw).withResolvedAccountIds().copy(updatedAt = System.currentTimeMillis())
             // 3.2.72 — audit log for both halves of the edit (reverse + apply).
             val revTag = app.fynlo.logic.BalanceAuditLog.Source.EDIT_TXN_REVERSE
             val appTag = app.fynlo.logic.BalanceAuditLog.Source.EDIT_TXN_APPLY
@@ -808,101 +853,6 @@ class FinanceRepository(
                 }
             }
 
-            // 3. Sync Borrower/Debt paid amounts via the payments tables
-            //    (single source of truth per decisions/2026-05-26-c01-fix-strategy.md
-            //    Stage 2). The old matching Payment / DebtPayment row is deleted
-            //    when the edit moves away from a repayment category; a new row
-            //    is inserted when the edit moves toward a repayment category.
-            //    `paid` / `paidPrincipal` / `paidInterest` are re-derived at the
-            //    end via the rebuild queries — never mutated directly.
-            val touchedBorrowers = mutableSetOf<String>()
-            val touchedDebts     = mutableSetOf<String>()
-
-            if (old.category == "Loan Repayment" && old.ref.isNotBlank()) {
-                val matching = dao.getPaymentsForLoanOnce(old.ref)
-                    .filter { it.amount == old.amount && it.date == old.date }
-                    .maxByOrNull { it.updatedAt }
-                if (matching != null) {
-                    dao.deletePayment(matching)
-                    tombstoneRemoteDoc("payments", matching.id)
-                    sync { deletePayment(matching.id) }
-                }
-                touchedBorrowers += old.ref
-            }
-            if (new.category == "Loan Repayment" && new.ref.isNotBlank()) {
-                val borrower = dao.getBorrowerById(new.ref)
-                if (borrower != null) {
-                    val now = System.currentTimeMillis()
-                    val p = Payment(
-                        id        = app.fynlo.logic.Ids.newId(),
-                        loanId    = new.ref,
-                        name      = borrower.name,
-                        date      = new.date,
-                        type      = "Both",
-                        amount    = new.amount,
-                        principal = 0.0,
-                        interest  = 0.0,
-                        mode      = "",
-                        notes     = new.notes,
-                        projectId = new.projectId,
-                        updatedAt = now,
-                        createdAt = now,
-                    )
-                    dao.insertPayment(p)
-                    sync { setPayment(p) }
-                }
-                touchedBorrowers += new.ref
-            }
-            if (old.category == "Debt Repayment" && old.ref.isNotBlank()) {
-                val matching = dao.getDebtPaymentsForDebtOnce(old.ref)
-                    .filter { it.amount == old.amount && it.date == old.date }
-                    .maxByOrNull { it.updatedAt }
-                if (matching != null) {
-                    dao.deleteDebtPayment(matching)
-                    tombstoneRemoteDoc("debt_payments", matching.id)
-                    sync { deleteDebtPayment(matching.id) }
-                }
-                touchedDebts += old.ref
-            }
-            if (new.category == "Debt Repayment" && new.ref.isNotBlank()) {
-                val debt = dao.getDebtById(new.ref)
-                if (debt != null) {
-                    val now = System.currentTimeMillis()
-                    val p = DebtPayment(
-                        id        = app.fynlo.logic.Ids.newId(),
-                        debtId    = new.ref,
-                        name      = debt.name,
-                        date      = new.date,
-                        type      = "Both",
-                        amount    = new.amount,
-                        principal = 0.0,
-                        interest  = 0.0,
-                        mode      = "",
-                        notes     = new.notes,
-                        projectId = new.projectId,
-                        updatedAt = now,
-                        createdAt = now,
-                    )
-                    dao.insertDebtPayment(p)
-                    sync { setDebtPayment(p) }
-                }
-                touchedDebts += new.ref
-            }
-            if (touchedBorrowers.isNotEmpty()) {
-                touchedBorrowers.forEach { resplitBorrowerPaymentsInDb(it) }
-                dao.rebuildBorrowerPaidFromPayments()
-                touchedBorrowers.forEach { id ->
-                    dao.getBorrowerById(id)?.let { b -> sync { setBorrower(b) } }
-                }
-            }
-            if (touchedDebts.isNotEmpty()) {
-                touchedDebts.forEach { resplitDebtPaymentsInDb(it) }
-                dao.rebuildDebtPaidFromDebtPayments()
-                touchedDebts.forEach { id ->
-                    dao.getDebtById(id)?.let { d -> sync { setDebt(d) } }
-                }
-            }
-
             dao.insertTransaction(new)
             recordAudit(
                 action = "EDIT",
@@ -932,15 +882,10 @@ class FinanceRepository(
                 afterJson = undoJson.encodeToString(new),
                 projectId = new.projectId,
             )
-            sync { setTransaction(new) }
+            new
         }
-        // Sync affected accounts
-        val affected = mutableSetOf<String>()
-        if (old.fromAcct.isNotBlank()) affected.add(old.fromAcct)
-        if (old.toAcct.isNotBlank())   affected.add(old.toAcct)
-        if (new.fromAcct.isNotBlank()) affected.add(new.fromAcct)
-        if (new.toAcct.isNotBlank())   affected.add(new.toAcct)
-        affected.forEach { syncAccountByName(it) }
+        sync { setTransaction(new) }
+        syncTouchedAccounts(listOf(old, new))
     }
 
     suspend fun deleteTransaction(transaction: Transaction) {
@@ -949,6 +894,8 @@ class FinanceRepository(
         db.withTransaction {
             val current = dao.getTransactionById(transaction.id) ?: return@withTransaction
             if (current.isGeneratedJournalEntry()) return@withTransaction
+            require(current == transaction) { "This transaction changed. Reopen it before deleting." }
+            require(!current.isLinkedFunding()) { "Change this entry from its original loan, debt or investment." }
             // 3.2.72 — audit-log every reversal so a delete shows up in the
             // diagnostic timeline.
             val delTag = app.fynlo.logic.BalanceAuditLog.Source.DELETE_TXN
@@ -980,33 +927,36 @@ class FinanceRepository(
             // IMPORTANT: also delete the Payment record from payments table so that
             // rebuildBorrowerPaidFromPayments() recalculates correctly on next startup.
             if (current.category == "Loan Repayment" && current.ref.isNotBlank()) {
-                // Find and delete the matching payment record (same loanId, amount, date).
-                // If no matching Payment exists, `paid` is left as-is to preserve
-                // the invariant paid == SUM(payments). (Pre-C01 this branch
-                // reversed `paid` directly via updateBorrowerPaidAmount, which
-                // broke the invariant — see decisions/2026-05-26-c01-fix-strategy.md
-                // Stage 2.)
-                val matchingPayment = dao.getPaymentsForLoanOnce(current.ref)
-                    .filter { it.amount == current.amount && it.date == current.date }
-                    .maxByOrNull { it.updatedAt }
-                if (matchingPayment != null) {
-                    dao.deletePayment(matchingPayment)
-                    tombstoneRemoteDoc("payments", matchingPayment.id)
-                    sync { deletePayment(matchingPayment.id) }
+                val matchingPayment = requireNotNull(dao.getPaymentsForLoanOnce(current.ref)
+                    .singleOrNull { it.amount == current.amount && it.date == current.date }) {
+                    "This receipt cannot be matched to one payment. Check the loan history first."
                 }
+                dao.deletePayment(matchingPayment)
+                tombstoneRemoteDoc("payments", matchingPayment.id)
+                sync { deletePayment(matchingPayment.id) }
                 resplitBorrowerPaymentsInDb(current.ref)
                 dao.rebuildBorrowerPaidFromPayments()
                 val b = dao.getBorrowerById(current.ref)
                 sync { b?.let { setBorrower(it) } }
             } else if (current.category == "Debt Repayment" && current.ref.isNotBlank()) {
-                val matchingPayment = dao.getDebtPaymentsForDebtOnce(current.ref)
-                    .filter { it.amount == current.amount && it.date == current.date }
-                    .maxByOrNull { it.updatedAt }
-                if (matchingPayment != null) {
-                    dao.deleteDebtPayment(matchingPayment)
-                    tombstoneRemoteDoc("debt_payments", matchingPayment.id)
-                    sync { deleteDebtPayment(matchingPayment.id) }
+                val matchingPayment = requireNotNull(dao.getDebtPaymentsForDebtOnce(current.ref)
+                    .singleOrNull { it.amount == current.amount && it.date == current.date }) {
+                    "This receipt cannot be matched to one payment. Check the debt history first."
                 }
+                val interest = app.fynlo.logic.InterestPolicy.debtPaymentInterestAmount(matchingPayment)
+                val journals = dao.getTransactionsByRef(current.ref).filter {
+                    it.isGeneratedJournalEntry() && it.category == "Interest Expense" &&
+                        it.date == current.date && it.amount == interest
+                }
+                require(journals.size <= 1) { "Check matching interest entries in the debt history first." }
+                journals.forEach {
+                    dao.deleteTransaction(it)
+                    tombstoneRemoteDoc("transactions", it.id)
+                    sync { deleteTransaction(it.id) }
+                }
+                dao.deleteDebtPayment(matchingPayment)
+                tombstoneRemoteDoc("debt_payments", matchingPayment.id)
+                sync { deleteDebtPayment(matchingPayment.id) }
                 resplitDebtPaymentsInDb(current.ref)
                 dao.rebuildDebtPaidFromDebtPayments()
                 val d = dao.getDebtById(current.ref)
@@ -1029,7 +979,7 @@ class FinanceRepository(
                 accountName = listOf(current.fromAcct, current.toAcct).filter { it.isNotBlank() }.joinToString(" -> "),
                 projectId = current.projectId,
             )
-            recordUndo(
+            if (!current.isLinkedRepayment()) recordUndo(
                 action = "DELETE",
                 entityType = "transaction",
                 entityId = current.id,
@@ -1040,15 +990,7 @@ class FinanceRepository(
             deleted = current
         }
         val current = deleted ?: return
-        // Sync reversed account balances AFTER withTransaction commits
-        when (current.type.lowercase()) {
-            "expense"  -> if (current.fromAcct.isNotBlank()) syncAccountByName(current.fromAcct)
-            "income"   -> if (current.toAcct.isNotBlank())   syncAccountByName(current.toAcct)
-            "transfer" -> {
-                if (current.fromAcct.isNotBlank()) syncAccountByName(current.fromAcct)
-                if (current.toAcct.isNotBlank())   syncAccountByName(current.toAcct)
-            }
-        }
+        syncTouchedAccounts(listOf(current))
         sync { deleteTransaction(current.id) }
     }
     suspend fun insertBorrower(borrower: Borrower) = insertBorrowerWithSource(borrower, "Personal Cash")
@@ -1071,7 +1013,8 @@ class FinanceRepository(
                 .firstOrNull { it.category == "Lending" && it.type.equals("Expense", ignoreCase = true) }
             oldSource = fundingTxn?.fromAcct ?: before?.sourceAccount.orEmpty()
             newSource = sourceAccount.ifBlank { oldSource.ifBlank { before?.sourceAccount.orEmpty() } }
-            val newSourceId = dao.getAccountByName(newSource)?.id ?: ""
+            val newSourceId = if (fundingTxn == null) "" else dao.requireAccount(newSource, borrower.projectId,
+                fundingTxn.fromAcctId.takeIf { newSource == oldSource }.orEmpty()).id
             val b = borrower.copy(sourceAccount = newSource, updatedAt = now)
             dao.insertBorrower(b)
             if (before != null && fundingTxn != null) {
@@ -1157,7 +1100,8 @@ class FinanceRepository(
                 .firstOrNull { it.category == "Debt Received" && it.type.equals("Income", ignoreCase = true) }
             oldDestinationAccount = fundingTxn?.toAcct.orEmpty()
             destinationAccount = requestedDestinationAccount.ifBlank { oldDestinationAccount }
-            val destinationAccountId = dao.getAccountByName(destinationAccount)?.id ?: ""
+            val destinationAccountId = if (fundingTxn == null) "" else dao.requireAccount(destinationAccount, debt.projectId,
+                fundingTxn.toAcctId.takeIf { destinationAccount == oldDestinationAccount }.orEmpty()).id
             dao.insertDebt(d)
             if (fundingTxn != null) {
                 if (before != null) {
@@ -1268,7 +1212,7 @@ class FinanceRepository(
             )
             val bWithSource = b.copy(sourceAccount = sourceAccount)
             dao.insertBorrower(bWithSource)
-            val sourceAccountId = dao.getAccountByName(sourceAccount)?.id ?: ""
+            val sourceAccountId = dao.requireAccount(sourceAccount, projectId).id
             applyAccountDelta(sourceAccountId, sourceAccount, -borrower.amount)
             val t = Transaction(app.fynlo.logic.Ids.newId(), borrower.date, "Expense", borrower.amount, fromAcct = sourceAccount, fromAcctId = sourceAccountId, category = "Lending", desc = "Lent to ${borrower.name}", ref = borrower.id, notes = borrower.notes, projectId = projectId, updatedAt = now, createdAt = now)
             dao.insertTransaction(t)
@@ -1297,24 +1241,25 @@ class FinanceRepository(
     }
     suspend fun deleteBorrower(borrower: Borrower) {
         requireOpenDate(borrower.date, borrower.projectId)
-        // Find linked transactions — try by ref first, fall back to desc for legacy records
-        val byRef  = dao.getTransactionsByRef(borrower.id)
-        val byDesc = dao.getTransactionsByDesc("Lent to ${borrower.name}")
-            .filter { it.ref.isBlank() && it.category == "Lending" }
-        val linkedTxns = (byRef + byDesc).distinctBy { it.id }
+        var linkedTxns = emptyList<Transaction>()
         var linkedPayments = emptyList<Payment>()
-
         db.withTransaction {
-            linkedTxns.forEach { txn ->
-                // C03b Stage #1b-1: id-keyed reversal (orphan rows fall back to name).
-                when (txn.type.lowercase()) {
-                    "expense"  -> applyAccountDelta(txn.fromAcctId, txn.fromAcct,  txn.amount)
-                    "income"   -> applyAccountDelta(txn.toAcctId,   txn.toAcct,   -txn.amount)
-                    "transfer" -> {
-                        applyAccountDelta(txn.fromAcctId, txn.fromAcct,  txn.amount)
-                        applyAccountDelta(txn.toAcctId,   txn.toAcct,   -txn.amount)
-                    }
+            val current = dao.getBorrowerById(borrower.id) ?: return@withTransaction
+            val byRef = dao.getTransactionsByRef(current.id)
+            val legacy = if (byRef.any { it.category == "Lending" }) emptyList() else
+                dao.getTransactionsByDesc("Lent to ${current.name}").filter {
+                    it.ref.isBlank() && it.category == "Lending" &&
+                        ProjectScope.belongsToSelectedProject(it.projectId, current.projectId)
                 }
+            require(legacy.isEmpty() || (legacy.size == 1 && legacy.single().date == current.date &&
+                legacy.single().amount == current.amount && dao.getSnapshotBorrowers().count {
+                    it.name == current.name && it.date == current.date && it.amount == current.amount &&
+                        ProjectScope.belongsToSelectedProject(it.projectId, current.projectId)
+                } == 1)) { "Check the original lending entry before deleting this loan." }
+            linkedTxns = byRef + legacy
+            linkedTxns.forEach { txn ->
+                requireOpenDate(txn.date, txn.projectId)
+                reverseTransactionBalance(txn)
                 dao.deleteTransaction(txn)
                 tombstoneRemoteDoc("transactions", txn.id)
             }
@@ -1330,7 +1275,7 @@ class FinanceRepository(
                 title = "Delete loan: ${borrower.name}",
                 beforeJson = undoJson.encodeToString(
                     LoanUndoBundle(
-                        borrower = borrower,
+                        borrower = current,
                         transactions = linkedTxns,
                         payments = linkedPayments,
                     )
@@ -1941,19 +1886,23 @@ class FinanceRepository(
      * they are trace notes, not money movement.
      */
     suspend fun repairAccountBalanceDriftFromLedger(): Int {
-        val accounts = dao.getAllAccountsList()
-        val transactions = dao.getAllTransactionsList()
-        val auditEvents = dao.getAllAuditEventsOnce()
         val repairedAccounts = mutableListOf<Account>()
         var repaired = 0
 
         db.withTransaction {
+            val accounts = dao.getAllAccountsList()
+            val transactions = dao.getAllTransactionsList()
+            val auditEvents = dao.getAllAuditEventsOnce()
             accounts.forEach { account ->
+                // An old name-only entry cannot identify one of two same-name accounts.
+                if (accounts.any { it.id != account.id && it.name == account.name &&
+                        ProjectScope.belongsToSelectedProject(it.projectId, account.projectId) }) return@forEach
                 val openingAudit = auditEvents
                     .filter { event ->
                         event.action == "CREATE" &&
                             event.entityType == "account" &&
-                            (event.entityId == account.id || event.accountName == account.name)
+                            ProjectScope.belongsToSelectedProject(event.projectId, account.projectId) &&
+                            accountMatches(account, event.entityId, event.accountName)
                     }
                     .minByOrNull { it.timestamp }
                     ?: return@forEach
@@ -2003,10 +1952,12 @@ class FinanceRepository(
                 event.action == "EDIT" &&
                     event.entityType == "account" &&
                     event.title.startsWith("Account edited:") &&
-                    (event.entityId == account.id || event.accountName == account.name)
+                    ProjectScope.belongsToSelectedProject(event.projectId, account.projectId) &&
+                            accountMatches(account, event.entityId, event.accountName)
             }
             .sumOf { it.amountDelta }
         transactions.forEach { txn ->
+            if (!ProjectScope.belongsToSelectedProject(txn.projectId, account.projectId)) return@forEach
             if (txn.type.equals("Info", ignoreCase = true)) return@forEach
             if (txn.tags.split(",").any { it.trim().equals("journal_only", ignoreCase = true) }) return@forEach
 
@@ -2025,7 +1976,7 @@ class FinanceRepository(
     }
 
     private fun accountMatches(account: Account, id: String, name: String): Boolean =
-        (id.isNotBlank() && id == account.id) || (name.isNotBlank() && name == account.name)
+        if (id.isNotBlank()) id == account.id else name.isNotBlank() && name == account.name
 
     suspend fun recalculateAllBalances() {
         // C01 fix — Sprint 1 (decisions/2026-05-26-c01-fix-strategy.md).
@@ -2098,8 +2049,15 @@ class FinanceRepository(
         accountId: String = "",
     ) {
         db.withTransaction {
+            val account = requireNotNull(if (accountId.isNotBlank()) dao.getAccountById(accountId)
+                else dao.getAllAccountsList().singleOrNull { it.name == accountName }) { "Choose the account again." }
+            require(newBalance.isFinite() && account.balance == oldBalance && account.name == accountName) {
+                "The balance changed. Reopen the account before making a correction."
+            }
             val diff = newBalance - oldBalance
-            applyAccountDelta(accountId, accountName, diff)
+            if (diff == 0.0) return@withTransaction
+            requireOpenDate(LocalDate.now().toString(), account.projectId)
+            applyAccountDelta(account.id, accountName, diff)
             // 3.2.72 — manual balance edit audit entry.
             app.fynlo.logic.BalanceAuditLog.record(
                 source  = app.fynlo.logic.BalanceAuditLog.Source.QUICK_EDIT_BALANCE,
@@ -2115,10 +2073,10 @@ class FinanceRepository(
                 category = "Balance Correction",
                 desc     = "Manual balance adjustment",
                 toAcct   = if (diff >= 0) accountName else "",
-                toAcctId = if (diff >= 0) accountId else "",
+                toAcctId = if (diff >= 0) account.id else "",
                 fromAcct = if (diff < 0) accountName else "",
-                fromAcctId = if (diff < 0) accountId else "",
-                projectId = "personal",
+                fromAcctId = if (diff < 0) account.id else "",
+                projectId = account.projectId,
                 updatedAt = System.currentTimeMillis()
             )
             dao.insertTransaction(t)
@@ -2161,7 +2119,7 @@ class FinanceRepository(
         requireOpenDate(investment.date, projectId)
         db.withTransaction {
             if (dao.getInvestmentById(investment.id) != null) return@withTransaction
-            val resolvedAccountId = accountId.ifBlank { dao.getAccountByName(accountName)?.id ?: "" }
+            val resolvedAccountId = dao.requireAccount(accountName, projectId, accountId).id
             val i = investment.copy(sourceType = "account", fundingSource = accountName, projectId = projectId, updatedAt = System.currentTimeMillis(), createdAt = if (investment.createdAt == 0L) System.currentTimeMillis() else investment.createdAt)
             dao.insertInvestment(i)
             applyAccountDelta(resolvedAccountId, accountName, -investment.invested)
@@ -2335,14 +2293,12 @@ class FinanceRepository(
         var fundingSourceToSync = ""
         db.withTransaction {
             val current = dao.getInvestmentById(investment.id) ?: return@withTransaction
-            // Also delete the Investment expense transaction (find by ref or desc)
-            val invTxns = dao.getTransactionsByRef(current.id)
-                .filter { it.category == "Investment" }
-                .ifEmpty {
-                    dao.getTransactionsByDesc("Invested in ${current.name}")
-                        .filter { it.category == "Investment" && it.ref.isBlank() }
-                        .take(1)
-                }
+            val invTxns = dao.getTransactionsByRef(current.id).filter { it.category == "Investment" }
+            require(current.withdrawn == 0.0 && invTxns.size <= 1 && invTxns.all {
+                it.type.equals("Expense", true) && !it.tags.contains("journal_only", true) &&
+                    it.projectId == current.projectId && kotlin.math.abs(it.amount - current.invested) < 0.005 &&
+                    (it.fromAcctId.isNotBlank() || it.fromAcct.isNotBlank())
+            }) { "Review the original funding and withdrawals before returning money." }
             recordUndo(
                 action = "DELETE",
                 entityType = "investment",
@@ -2389,6 +2345,7 @@ class FinanceRepository(
     suspend fun deleteInvestmentAndLinkedLoan(investment: Investment) {
         requireOpenDate(investment.date, investment.projectId)
         var deletedInvestment: Investment?= null
+        val removed = mutableListOf<Transaction>()
         db.withTransaction {
             val current = dao.getInvestmentById(investment.id) ?: return@withTransaction
             // Delete the investment transaction
@@ -2398,6 +2355,11 @@ class FinanceRepository(
             val linkedDebtTxns = current.linkedDebtId.takeIf { it.isNotEmpty() }
                 ?.let { dao.getTransactionsByRef(it) }
                 .orEmpty()
+            requireNotNull(linkedDebt) { "The linked debt is missing. Remove only the investment." }
+            checkUnpaidFunding(current, linkedDebt)
+            require(current.withdrawn == 0.0 && (invTxns + linkedDebtTxns).all {
+                it.projectId == current.projectId && it.type.equals("Info", true)
+            }) { "This funding has other movements. Review the investment and debt separately." }
             recordUndo(
                 action = "DELETE",
                 entityType = "investment",
@@ -2413,27 +2375,13 @@ class FinanceRepository(
                 ),
                 projectId = current.projectId,
             )
-            invTxns.forEach { invTxn ->
-                dao.deleteTransaction(invTxn)
-                tombstoneRemoteDoc("transactions", invTxn.id)
-                sync { deleteTransaction(invTxn.id) }
+            removed.addAll(invTxns + linkedDebtTxns)
+            removed.forEach {
+                dao.deleteTransaction(it)
+                tombstoneRemoteDoc("transactions", it.id)
             }
-            // Delete the linked debt and its transactions
-            if (current.linkedDebtId.isNotEmpty()) {
-                if (linkedDebt != null) {
-                    val debtTxn = linkedDebtTxns
-                        .firstOrNull { it.type.equals("Income", ignoreCase = true) }
-                    if (debtTxn != null) {
-                        // C03b Stage #1b-1: id-keyed reversal of the income txn
-                        // that originally credited the destination account.
-                        applyAccountDelta(debtTxn.toAcctId, debtTxn.toAcct, -linkedDebt.amount)
-                        dao.deleteTransaction(debtTxn)
-                        tombstoneRemoteDoc("transactions", debtTxn.id)
-                        sync { deleteTransaction(debtTxn.id) }
-                    }
-                }
-                dao.deleteDebtById(current.linkedDebtId)
-            }
+            dao.deleteDebtById(linkedDebt.id)
+            tombstoneRemoteDoc("debts", linkedDebt.id)
             dao.deleteInvestment(current)
             tombstoneRemoteDoc("investments", current.id)
             recordAudit(
@@ -2451,6 +2399,7 @@ class FinanceRepository(
         }
         val current = deletedInvestment ?: return
         sync {
+            removed.forEach { deleteTransaction(it.id) }
             if (current.linkedDebtId.isNotEmpty()) deleteDebt(current.linkedDebtId)
             deleteInvestment(current.id)
         }
@@ -2521,7 +2470,7 @@ class FinanceRepository(
                 .firstOrNull { isInvestmentJournalTrace(it) }
             oldSource = fundingTxn?.fromAcct ?: before?.fundingSource.orEmpty()
             newSource = accountName.ifBlank { oldSource }
-            val resolvedAccountId = accountId.ifBlank { dao.getAccountByName(newSource)?.id ?: "" }
+            val resolvedAccountId = dao.requireAccount(newSource, projectId, accountId).id
             val i = investment.copy(
                 sourceType = "account",
                 fundingSource = newSource,
@@ -2695,8 +2644,9 @@ class FinanceRepository(
         val createdTransactions = mutableListOf<Transaction>()
         var createdDebt: Debt?= null
         db.withTransaction {
+            if (dao.getInvestmentById(investment.id) != null) return@withTransaction
             val pid = investment.projectId
-            
+
             // 1. Record Investment Asset
             dao.insertInvestment(investment)
             
@@ -2704,13 +2654,14 @@ class FinanceRepository(
             when (fundingSourceType) {
                 "Account" -> {
                     // Deduct from existing bank/cash
-                    dao.updateAccountBalance(sourceName, -investment.invested)
+                    val account = dao.requireAccount(sourceName, pid)
+                    applyAccountDelta(account.id, sourceName, -investment.invested)
                     val t = Transaction(
                         id = app.fynlo.logic.Ids.newId(),
                         date = investment.date,
                         type = "Expense",
                         amount = investment.invested,
-                        fromAcct = sourceName,
+                        fromAcct = sourceName, fromAcctId = account.id,
                         category = "Investment",
                         desc = "Invested in ${investment.name}",
                         ref = investment.id,
@@ -2799,16 +2750,14 @@ class FinanceRepository(
     }
 
     suspend fun addValuation(v: InvestmentValuation) {
-        db.withTransaction {
-            dao.insertValuation(v)
-            // Update investment currentVal for fast dashboard access
-            val inv = dao.getAllInvestments().first().find { it.id == v.investmentId }
-            inv?.let {
-                val updated = it.copy(currentVal = v.value, updatedAt = System.currentTimeMillis())
-                dao.insertInvestment(updated)
-                sync { setInvestment(updated) }
-            }
-            sync { setValuation(v) }
+        val (row, updated) = db.withTransaction {
+            val result = dao.postValuation(v)
+            requireOpenDate(v.date, result.first.projectId)
+            result
+        }
+        sync {
+            setValuation(row)
+            updated?.let { setInvestment(it) }
         }
     }
 
@@ -2838,7 +2787,7 @@ class FinanceRepository(
                 createdAt = if (debt.createdAt == 0L) now else debt.createdAt,
             )
             dao.insertDebt(d)
-            val destinationAccountId = dao.getAccountByName(destinationAccount)?.id ?: ""
+            val destinationAccountId = dao.requireAccount(destinationAccount, projectId).id
             applyAccountDelta(destinationAccountId, destinationAccount, debt.amount)
             val t = Transaction(app.fynlo.logic.Ids.newId(), debt.date, "Income", debt.amount, toAcct = destinationAccount, toAcctId = destinationAccountId, category = "Debt Received", desc = "Loan received from ${debt.name}", ref = d.id, notes = debt.notes, projectId = projectId, updatedAt = now, createdAt = now)
             dao.insertTransaction(t)
@@ -2873,15 +2822,8 @@ class FinanceRepository(
             val current = dao.getDebtById(debt.id) ?: return@withTransaction
             linkedTxns = dao.getTransactionsByRef(current.id)
             linkedTxns.forEach { txn ->
-                // C03b Stage #1b-1: id-keyed reversal (orphans fall back to name).
-                when (txn.type.lowercase()) {
-                    "expense"  -> applyAccountDelta(txn.fromAcctId, txn.fromAcct,  txn.amount)
-                    "income"   -> applyAccountDelta(txn.toAcctId,   txn.toAcct,   -txn.amount)
-                    "transfer" -> {
-                        applyAccountDelta(txn.fromAcctId, txn.fromAcct,  txn.amount)
-                        applyAccountDelta(txn.toAcctId,   txn.toAcct,   -txn.amount)
-                    }
-                }
+                requireOpenDate(txn.date, txn.projectId)
+                reverseTransactionBalance(txn)
                 dao.deleteTransaction(txn)
                 tombstoneRemoteDoc("transactions", txn.id)
             }
@@ -2954,11 +2896,15 @@ class FinanceRepository(
         db.withTransaction {
             if (dao.getPaymentById(payment.id) != null) return@withTransaction
             val now = System.currentTimeMillis()
-            val borrowerBefore = dao.getBorrowerById(payment.loanId)
+            val borrowerBefore = requireNotNull(dao.getBorrowerById(payment.loanId)) { "The original loan is missing." }
+            require(ProjectScope.belongsToSelectedProject(borrowerBefore.projectId, projectId) && payment.amount.isFinite() && payment.amount > 0) {
+                "Check the payment amount and selected ledger."
+            }
+            val account = dao.requireAccount(destinationAccount, projectId)
             // v3.3.0 — reject payments dated before the loan start (future dates allowed).
-            borrowerBefore?.let { requireValidPaymentDate(it.date, payment.date) }
+            requireValidPaymentDate(borrowerBefore.date, payment.date)
             // Lean v1: post split must match InterestPolicy.previewBorrowerPaymentPaise
-            val aligned = if (borrowerBefore != null &&
+            val aligned = if (
                 app.fynlo.logic.InterestPolicy.usesPaiseMethod(borrowerBefore.intType)
             ) {
                 val prior = dao.getPaymentsForLoanOnce(payment.loanId)
@@ -2973,7 +2919,7 @@ class FinanceRepository(
             resplitBorrowerPaymentsInDb(payment.loanId)
 
             // Credit the destination account with full payment amount
-            dao.updateAccountBalance(destinationAccount, p.amount)
+            applyAccountDelta(account.id, destinationAccount, p.amount)
 
             // Derive paid / paidPrincipal / paidInterest from the payments
             // table (single source of truth per
@@ -2987,7 +2933,7 @@ class FinanceRepository(
                 date = payment.date,
                 type = "Income",
                 amount = payment.amount,
-                toAcct = destinationAccount,
+                toAcct = destinationAccount, toAcctId = account.id,
                 category = "Loan Repayment",
                 desc = "Received from ${payment.name}",
                 ref = payment.loanId,
@@ -3035,11 +2981,15 @@ class FinanceRepository(
         db.withTransaction {
             if (dao.getDebtPaymentById(payment.id) != null) return@withTransaction
             val now = System.currentTimeMillis()
-            val debtBefore = dao.getDebtById(payment.debtId)
+            val debtBefore = requireNotNull(dao.getDebtById(payment.debtId)) { "The original debt is missing." }
+            require(ProjectScope.belongsToSelectedProject(debtBefore.projectId, projectId) && payment.amount.isFinite() && payment.amount > 0) {
+                "Check the payment amount and selected ledger."
+            }
+            val account = dao.requireAccount(sourceAccount, projectId)
             // v3.3.0 — reject payments dated before the debt start (future dates allowed).
-            debtBefore?.let { requireValidPaymentDate(it.date, payment.date) }
+            requireValidPaymentDate(debtBefore.date, payment.date)
             // Lean v1: post split must match InterestPolicy.previewDebtPaymentPaise
-            val aligned = if (debtBefore != null &&
+            val aligned = if (
                 app.fynlo.logic.InterestPolicy.usesPaiseMethod(debtBefore.intType)
             ) {
                 val prior = dao.getDebtPaymentsForDebtOnce(payment.debtId)
@@ -3052,7 +3002,7 @@ class FinanceRepository(
             resplitDebtPaymentsInDb(payment.debtId)
 
             // Debit source account with full payment amount
-            dao.updateAccountBalance(sourceAccount, -p.amount)
+            applyAccountDelta(account.id, sourceAccount, -p.amount)
 
             // Derive paid / paidPrincipal / paidInterest from debt_payments
             // (single source of truth per
@@ -3072,7 +3022,7 @@ class FinanceRepository(
                 date = payment.date,
                 type = "Expense",
                 amount = payment.amount,
-                fromAcct = sourceAccount,
+                fromAcct = sourceAccount, fromAcctId = account.id,
                 category = "Debt Repayment",
                 desc = "EMI/payment for ${payment.name}",
                 ref = payment.debtId,
@@ -3154,132 +3104,77 @@ class FinanceRepository(
     // withdrawAmount: how much to withdraw (can be partial)
     // toAccount: bank account that receives the money
     // Returns the realized gain/loss for this withdrawal
-    suspend fun withdrawFromInvestment(investment: Investment, withdrawAmount: Double, toAccount: String): Double {
-        val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        requireOpenDate(today, investment.projectId)
-        val proportionWithdrawn = if (investment.currentVal > 0)
-            (withdrawAmount / investment.currentVal).coerceIn(0.0, 1.0) else 0.0
-        val costBasis   = investment.invested * proportionWithdrawn  // what we paid for this portion
-        val gainLoss    = withdrawAmount - costBasis                  // profit or loss
-
-        // Look up the project's currency for the persisted notes string.
-        // Falls back to INR if the project lookup fails (orphaned investment, schema race, etc).
-        val currencyCode = dao.getProjectById(investment.projectId)?.currency ?: "INR"
-
-        db.withTransaction {
-            // Update investment: reduce currentVal and track withdrawn amount
-            val newCurrentVal  = (investment.currentVal  - withdrawAmount).coerceAtLeast(0.0)
-            val newWithdrawn   = investment.withdrawn + withdrawAmount
-            val newRealized    = investment.realized + gainLoss
-            val updated = investment.copy(
-                currentVal = newCurrentVal,
-                withdrawn  = newWithdrawn,
-                realized   = newRealized,
-                updatedAt  = System.currentTimeMillis()
-            )
-            dao.insertInvestment(updated)
-
-            // Credit destination account
-            dao.updateAccountBalance(toAccount, withdrawAmount)
-
-            // Create Income transaction for the full withdrawal
-            val t = Transaction(
-                id        = app.fynlo.logic.Ids.newId(),
-                date      = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")),
-                type      = "Income",
-                amount    = withdrawAmount,
-                toAcct    = toAccount,
-                category  = "Investment Returns",
-                desc      = "Withdrawal from ${investment.name}",
-                ref       = investment.id,
-                notes     = if (gainLoss >= 0) "Gain: ${CurrencyFormatter.detail(gainLoss, currencyCode)}"
-                            else "Loss: ${CurrencyFormatter.detail(-gainLoss, currencyCode)}",
-                projectId = investment.projectId,
-                updatedAt = System.currentTimeMillis()
-            )
-            dao.insertTransaction(t)
+    suspend fun withdrawFromInvestment(
+        investment: Investment, withdrawAmount: Double, toAccount: String, accountId: String = ""
+    ): Double {
+        val today = java.time.LocalDate.now().toString()
+        val posted = db.withTransaction {
+            requireOpenDate(today, investment.projectId)
+            val result = dao.postWithdrawal(investment, withdrawAmount, toAccount, accountId, today)
             recordUndo(
-                action = "EDIT",
-                entityType = "investment",
-                entityId = investment.id,
+                action = "EDIT", entityType = "investment", entityId = investment.id,
                 title = "Investment withdrawal: ${investment.name}",
                 beforeJson = undoJson.encodeToString(
-                    InvestmentEditUndoBundle(before = investment, createdTransactions = listOf(t))
+                    InvestmentEditUndoBundle(before = investment, createdTransactions = listOf(result.receipt))
                 ),
                 projectId = investment.projectId,
             )
-            sync { setInvestment(updated); setTransaction(t) }
+            result
         }
-        syncAccountByName(toAccount)
-        return gainLoss
+        sync {
+            setInvestment(posted.holding)
+            setTransaction(posted.receipt)
+            setAccount(posted.account)
+        }
+        return posted.gain
     }
-
 
     // ─── Restore Defaulted Borrower back to Active ────────────────────────────
     suspend fun restoreBorrowerToActive(borrower: Borrower) {
-        val updated = borrower.copy(
-            status        = "Active",
-            defaultDate   = "",
-            frozenInterest = 0.0,
-            updatedAt     = System.currentTimeMillis()
-        )
-        dao.insertBorrower(updated)
+        val updated = db.withTransaction {
+            val current = dao.getBorrowerById(borrower.id) ?: return@withTransaction null
+            if (current.status != "Defaulted") return@withTransaction null
+            current.copy(status = "Active", defaultDate = "", frozenInterest = 0.0,
+                updatedAt = System.currentTimeMillis()).also { dao.insertBorrower(it) }
+        } ?: return
         sync { setBorrower(updated) }
     }
 
-    // ─── Mark Borrower as Defaulted ────────────────────────────────────────────
-    // Freezes accrued interest at the default date — stops accumulating phantom interest
     suspend fun markBorrowerDefaulted(borrower: Borrower) {
-        val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        val payments = dao.getPaymentsForLoanOnce(borrower.id)
-        val frozenInterest = app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments, today).interestBreakdown.accrued
-        val updated = borrower.copy(
-            status        = "Defaulted",
-            defaultDate   = today,
-            frozenInterest = frozenInterest,
-            updatedAt     = System.currentTimeMillis()
-        )
-        dao.updateBorrowerDefaultStatus(borrower.id, "Defaulted", today, frozenInterest)
+        val today = LocalDate.now().toString()
+        val updated = db.withTransaction {
+            val current = dao.getBorrowerById(borrower.id) ?: return@withTransaction null
+            if (current.status == "Defaulted" || current.status == "WrittenOff") return@withTransaction null
+            requireOpenDate(today, current.projectId)
+            val payments = dao.getPaymentsForLoanOnce(current.id)
+            val frozen = app.fynlo.logic.InterestPolicy.borrowerSnapshot(current, payments, today).interestBreakdown.accrued
+            current.copy(status = "Defaulted", defaultDate = today, frozenInterest = frozen,
+                updatedAt = System.currentTimeMillis()).also { dao.insertBorrower(it) }
+        } ?: return
         sync { setBorrower(updated) }
     }
 
-    // ─── Write Off Bad Debt ─────────────────────────────────────────────────────
-    // Creates a Bad Debt Expense transaction so it hits your P&L
     suspend fun writeOffBorrower(borrower: Borrower, fromAccount: String = "Personal Cash") {
-        val payments = dao.getPaymentsForLoanOnce(borrower.id)
-        val snapshot = app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments)
-        val outstanding = if (borrower.status == "Defaulted" && borrower.frozenInterest > 0) {
-            // Use frozen interest for defaulted borrowers
-            snapshot.principalOutstanding + maxOf(0.0, borrower.frozenInterest - snapshot.interestBreakdown.paid - borrower.interestWaived)
-        } else {
-            snapshot.totalReceivable
-        }
-
-        // Look up the project's currency for the persisted desc string.
-        // Falls back to INR if the project lookup fails (orphaned borrower, schema race, etc).
-        val currencyCode = dao.getProjectById(borrower.projectId)?.currency ?: "INR"
-
-        db.withTransaction {
-            val updated = borrower.copy(status = "WrittenOff", updatedAt = System.currentTimeMillis())
-            dao.insertBorrower(updated)
-
-            // Bad Debt Expense — shows in P&L (journal entry, no cash movement)
-            val t = Transaction(
-                id        = app.fynlo.logic.Ids.newId(),
-                date      = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")),
-                type      = "Expense",
-                amount    = outstanding,
-                fromAcct  = "", // no actual cash movement
-                category  = "Bad Debt",
-                desc      = "Write-off: ${borrower.name} — outstanding ${CurrencyFormatter.detail(outstanding, currencyCode)}",
-                ref       = borrower.id,
-                tags      = "journal_only", // exclude from cash flow
-                projectId = borrower.projectId,
-                updatedAt = System.currentTimeMillis()
+        val today = LocalDate.now().toString()
+        val (updated, journal) = db.withTransaction {
+            val current = dao.getBorrowerById(borrower.id) ?: return@withTransaction null
+            if (current.status == "WrittenOff") return@withTransaction null
+            requireOpenDate(today, current.projectId)
+            val payments = dao.getPaymentsForLoanOnce(current.id)
+            val outstanding = app.fynlo.logic.InterestPolicy.borrowerSnapshot(current, payments, today).totalReceivable
+            require(outstanding > 0) { "There is no remaining balance to write off." }
+            val now = System.currentTimeMillis()
+            val saved = current.copy(status = "WrittenOff", updatedAt = now)
+            val entry = Transaction(
+                id = app.fynlo.logic.Ids.newId(), date = today, type = "Expense", amount = outstanding,
+                category = "Bad Debt", desc = "Write-off: ${current.name}", ref = current.id,
+                tags = "journal_only", projectId = current.projectId, updatedAt = now, createdAt = now
             )
-            dao.insertTransaction(t)
-            sync { setBorrower(updated); setTransaction(t) }
-        }
+            dao.insertBorrower(saved)
+            dao.insertTransaction(entry)
+            saved to entry
+        } ?: return
+        sync { setBorrower(updated); setTransaction(journal) }
     }
 
     fun getPaymentsForLoan(loanId: String) = dao.getPaymentsForLoan(loanId)
@@ -3354,75 +3249,58 @@ class FinanceRepository(
         updated?.let { sync { setDebt(it) } }
     }
 
-    /**
-     * Pushes ALL local Room data to Firestore.
-     * Called on sign-in to ensure data written offline reaches the cloud.
-     * Safe to call multiple times — Firestore SET is idempotent.
-     */
-    /**
-     * 3.2.74 — wipe Firestore for this user and push local state as the
-     * new canonical version. Use when stale cloud data is "restoring"
-     * itself into local on every sync (e.g. previous testing session left
-     * non-matching values in the cloud). After this completes, cloud and
-     * local are identical and the listener-overwrite churn stops.
-     *
-     * Local data is NOT touched. The push uses the current local rows as
-     * the source of truth — anything that exists locally goes up; anything
-     * that doesn't is implicitly absent from cloud after the wipe.
-     *
-     * Caller is responsible for showing a confirm dialog — this is
-     * destructive on the cloud side.
-     */
     suspend fun resetCloudSyncToLocal() {
-        // Stop the listener BEFORE wiping so we don't race the delete with
-        // a re-attach that pulls the docs we're about to delete back into
-        // local. Same pattern as `resetAllData`'s wipe sequence.
-        runCatching { syncManager.stopListening() }
-        val uid = syncManager.userId
-        if (uid.isNotBlank()) {
-            deleteFirestoreUserTree(
-                com.google.firebase.firestore.FirebaseFirestore.getInstance(), uid
+        val manager = syncManager
+        require(manager.userId.isNotBlank()) { "Sign in before resetting cloud records." }
+        manager.stopListening()
+        try {
+            app.fynlo.data.remote.replaceLiveCloudRecords(
+                uid = manager.userId,
+                snapshot = { Json.decodeFromString<BackupData>(getAllDataAsJson(manager.userId)) },
+                upload = { pushAllLocalToFirestore() },
+                sameSession = { manager === syncManager },
             )
+        } finally {
+            if (manager === syncManager) manager.startListening()
         }
-        // Push current local as the new canonical cloud state.
-        pushAllLocalToFirestore()
-        // Resume listening — cloud is now in sync with local so the next
-        // initial snapshot is a no-op.
-        runCatching { syncManager.startListening() }
     }
 
     suspend fun pushAllLocalToFirestore() {
-        val uid = syncManager.userId
+        val manager = syncManager
+        val uid = manager.userId
         if (uid.isEmpty()) return
         val fs = firestore
-        var pushed = 0
-        var failed = 0
+        manager.trackUpload(full = true) {
+            var failed = 0
 
-        suspend fun push(label: String, block: suspend () -> Unit) {
-            runCatching { block() }
-                .onSuccess { pushed++ }
-                .onFailure { e ->
-                    failed++
-                    android.util.Log.e("FynloSync", "Push failed [$label]: ${e.message}")
-                }
+            suspend fun push(label: String, block: suspend () -> Unit) {
+                check(manager === syncManager)
+                runCatching { block() }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        failed++
+                        android.util.Log.e("FynloSync", "Push failed [$label]: ${e.message}")
+                    }
+            }
+
+            dao.getAllBorrowers().first().forEach    { push("borrower:${it.id}")    { fs.setBorrower(it) } }
+            dao.getAllTransactions().first().forEach { push("txn:${it.id}")         { fs.setTransaction(it) } }
+            dao.getAllAccounts().first().forEach     { push("account:${it.id}")     { fs.setAccount(it) } }
+            dao.getAllInvestments().first().forEach  { push("investment:${it.id}")  { fs.setInvestment(it) } }
+            dao.getAllDebts().first().forEach        { push("debt:${it.id}")        { fs.setDebt(it) } }
+            dao.getAllPayments().first().forEach     { push("payment:${it.id}")     { fs.setPayment(it) } }
+            dao.getAllDebtPayments().first().forEach { push("debtPay:${it.id}")     { fs.setDebtPayment(it) } }
+            dao.getAllPeople().first().forEach       { push("person:${it.id}")      { fs.setPerson(it) } }
+            dao.getAllBudgets().first().forEach      { push("budget:${it.category}") { fs.setBudget(it) } }
+            dao.getAllGoals().first().forEach        { push("goal:${it.id}")        { fs.setGoal(it) } }
+            dao.getAllProjects().first().forEach     { push("project:${it.id}")     { fs.setProject(it) } }
+            dao.getAllRecurringTransactionsOnce().forEach { push("recurring:${it.id}") { fs.setRecurring(it) } }
+            dao.getAllValuationsOnce().forEach       { push("valuation:${it.id}")   { fs.setValuation(it) } }
+            dao.getAllAuditEventsOnce().forEach      { push("audit:${it.id}")       { fs.setAuditEvent(it) } }
+            dao.getAllMonthlyCloses().first().forEach { push("month") { fs.setMonthlyClose(it) } }
+            dao.getAllProofAttachments().first().forEach { push("proof") { fs.setProofAttachment(it) } }
+            check(failed == 0) { "Some records could not be uploaded." }
         }
-
-        dao.getAllBorrowers().first().forEach    { push("borrower:${it.id}")    { fs.setBorrower(it) } }
-        dao.getAllTransactions().first().forEach { push("txn:${it.id}")         { fs.setTransaction(it) } }
-        dao.getAllAccounts().first().forEach     { push("account:${it.id}")     { fs.setAccount(it) } }
-        dao.getAllInvestments().first().forEach  { push("investment:${it.id}")  { fs.setInvestment(it) } }
-        dao.getAllDebts().first().forEach        { push("debt:${it.id}")        { fs.setDebt(it) } }
-        dao.getAllPayments().first().forEach     { push("payment:${it.id}")     { fs.setPayment(it) } }
-        dao.getAllDebtPayments().first().forEach { push("debtPay:${it.id}")     { fs.setDebtPayment(it) } }
-        dao.getAllPeople().first().forEach       { push("person:${it.id}")      { fs.setPerson(it) } }
-        dao.getAllBudgets().first().forEach      { push("budget:${it.category}") { fs.setBudget(it) } }
-        dao.getAllGoals().first().forEach        { push("goal:${it.id}")        { fs.setGoal(it) } }
-        dao.getAllProjects().first().forEach     { push("project:${it.id}")     { fs.setProject(it) } }
-        dao.getAllRecurringTransactionsOnce().forEach { push("recurring:${it.id}") { fs.setRecurring(it) } }
-        dao.getAllValuationsOnce().forEach       { push("valuation:${it.id}")   { fs.setValuation(it) } }
-        dao.getAllAuditEventsOnce().forEach      { push("audit:${it.id}")       { fs.setAuditEvent(it) } }
-
-        if (failed == 0) syncManager.setSynced() else syncManager.setSyncing()
     }
 
     /**
@@ -3514,6 +3392,34 @@ class FinanceRepository(
     }
     suspend fun deleteEmptyNetWorthSnapshots(pid: String): Int = dao.deleteEmptyNetWorthSnapshots(pid)
 
+    /** Claim the day, post both sides and advance the schedule atomically, including on worker retries. */
+    internal suspend fun postScheduledEntry(template: RecurringTransaction, date: String): Boolean {
+        val posted = db.withTransaction {
+            val current = dao.recurringById(template.id) ?: return@withTransaction null
+            if (!current.isActive || current != template || current.lastRun >= date ||
+                !current.amount.isFinite() || current.amount <= 0.0) return@withTransaction null
+            requireOpenDate(date, current.projectId)
+            val now = System.currentTimeMillis()
+            val id = java.util.UUID.nameUUIDFromBytes("recurring:${current.id}:$date".toByteArray()).toString()
+            if (dao.getTransactionById(id) != null || dao.isRemoteDocDeleted("transactions", id)) return@withTransaction null
+            val txn = TransactionValidator.sanitize(Transaction(
+                id = id, date = date, type = current.type, amount = current.amount,
+                fromAcct = current.fromAcct, toAcct = current.toAcct, fromAcctId = current.fromAcctId,
+                toAcctId = current.toAcctId, category = current.category.ifBlank { current.type },
+                desc = current.name, notes = "Auto-logged by recurring schedule",
+                projectId = current.projectId, updatedAt = now, createdAt = now
+            )).withResolvedAccountIds()
+            val next = current.copy(lastRun = date, updatedAt = now)
+            dao.insertTransaction(txn)
+            applyTransactionBalance(txn)
+            dao.insertRecurringTransaction(next)
+            txn to next
+        } ?: return false
+        sync { setTransaction(posted.first); setRecurring(posted.second) }
+        syncTouchedAccounts(listOf(posted.first))
+        return true
+    }
+
     fun getAllRecurringTransactions() = dao.getAllRecurringTransactions()
     suspend fun insertRecurringTransaction(r: app.fynlo.data.model.RecurringTransaction) {
         // C03b Stage #1c (3.2.89) — resolve account names to ids at write
@@ -3576,9 +3482,6 @@ class FinanceRepository(
     suspend fun takeBackupIfNeeded(uid: String) {
         if (uid.isBlank()) return
         try {
-            val accounts = dao.getAllAccounts().first()
-            if (accounts.isEmpty()) return
-
             val today   = java.time.LocalDate.now().toString()
             val fs      = com.google.firebase.firestore.FirebaseFirestore.getInstance()
             val metaRef = fs.collection("users").document(uid)
@@ -3588,10 +3491,7 @@ class FinanceRepository(
                             catch (e: Exception) { "" }
             if (lastBackup == today) return
 
-            val borrowers    = try { dao.getAllBorrowers().first() }   catch (e: Exception) { emptyList() }
-            val transactions = try { dao.getAllTransactions().first() } catch (e: Exception) { emptyList() }
-            val debts        = try { dao.getAllDebts().first() }        catch (e: Exception) { emptyList() }
-            val investments  = try { dao.getAllInvestments().first() }  catch (e: Exception) { emptyList() }
+            val summary = db.withTransaction { dao.dailyBackupSummary(today) } ?: return
 
             val backupRef = fs.collection("users").document(uid)
                              .collection("backups").document(today)
@@ -3599,18 +3499,7 @@ class FinanceRepository(
             // Write ONLY the summary document — no sub-collections
             // Sub-collections with dynamic IDs risk empty-ID crashes
             // The real data is already safe in Firestore main collections
-            backupRef.set(mapOf(
-                "date"          to today,
-                "netWorth"      to accounts.sumOf { it.balance },
-                "accountCount"  to accounts.size,
-                "txnCount"      to transactions.size,
-                "borrowerCount" to borrowers.size,
-                "debtCount"     to debts.size,
-                "investCount"   to investments.size,
-                "accountNames"  to accounts.map { it.name },
-                "accountBals"   to accounts.map { it.balance },
-                "createdAt"     to System.currentTimeMillis()
-            )).await()
+            backupRef.set(summary).await()
 
             // Mark as backed up
             metaRef.set(mapOf("date" to today)).await()
@@ -3625,81 +3514,22 @@ class FinanceRepository(
      * This ensures a completely clean state for testing.
      */
     suspend fun wipeAllData() {
-        val uid = syncManager.userId
-        if (uid.isBlank()) return
-        val fs = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-        val userDoc = fs.collection("users").document(uid)
-
-        val collections = listOf(
-            "accounts", "transactions", "borrowers", "investments", "debts",
-            "people", "payments", "debt_payments", "budgets", "goals",
-            "projects", "recurring_transactions", "backup_meta", "backups",
-            "net_worth_snapshots", "investment_valuations", "audit_events"
-        )
-
-        db.withTransaction {
-            // 1. Wipe Room — every table, so no orphaned rows survive a wipe
-            dao.deleteAllAccounts()
-            dao.deleteAllTransactions()
-            dao.deleteAllBorrowers()
-            dao.deleteAllPayments()
-            dao.deleteAllInvestments()
-            dao.deleteAllDebts()
-            dao.deleteAllDebtPayments()
-            dao.deleteAllPeople()
-            dao.deleteAllProjects()
-            dao.deleteAllBudgets()
-            dao.deleteAllGoals()
-            dao.deleteAllAuditEvents()
-            dao.deleteAllDeletedRemoteDocs()
-            dao.deleteAllMonthlyCloses()
-            dao.deleteAllProofAttachments()
-            dao.deleteAllUndoActions()
-            dao.deleteAllSyncConflicts()
-            dao.deleteAllValuations()
-            dao.deleteAllRecurringTransactions()
-        }
-
-        // 2. Wipe Firestore (Collection by Collection)
-        collections.forEach { colName ->
-            try {
-                val snapshot = userDoc.collection(colName).get().await()
-                snapshot.documents.forEach { it.reference.delete().await() }
-            } catch (e: Exception) {
-                android.util.Log.e("Wipe", "Failed to wipe $colName: ${e.message}")
-            }
-        }
+        check(syncManager.userId.isNotBlank()) { "Sign in before deleting your account." }
+        clearLedger()
     }
 
-    /**
-     * Reset All Data — the user-facing "start completely fresh" wipe.
-     *
-     * Deletes the user's entire Firestore document tree (while we still hold a
-     * uid), then clears every Room table. If the per-table DAO clear throws for
-     * any reason, falls back to deleting the underlying database file so the app
-     * still relaunches from a truly empty state. [context] is needed only for
-     * that deleteDatabase fallback.
-     */
-    suspend fun resetAllData(context: android.content.Context) {
-        // 0. Stop Firestore listeners FIRST. Several collection listeners
-        //    (accounts, investments, debts, people, projects) have no REMOVED
-        //    handler and re-insert from the change document on every event — if
-        //    left running they would race the wipe and re-add the docs we delete
-        //    below back into Room. Stopping them makes the wipe deterministic.
-        runCatching { syncManager.stopListening() }
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun resetAllData(context: android.content.Context) = clearLedger()
 
-        // 1. Firestore — delete the whole user tree before auth is cleared.
-        //    Logic lives in deleteFirestoreUserTree so it can be exercised
-        //    against the Firebase emulator by FirestoreResetTest.
-        val uid = syncManager.userId
-        if (uid.isNotBlank()) {
-            deleteFirestoreUserTree(
-                com.google.firebase.firestore.FirebaseFirestore.getInstance(), uid
-            )
-        }
-
-        // 2. Room — clear every table; on any failure, drop the whole DB file.
+    private suspend fun clearLedger() {
+        val manager = syncManager
+        val uid = manager.userId
+        manager.stopListening()
         try {
+            if (uid.isNotBlank()) {
+                deleteFirestoreUserTree(com.google.firebase.firestore.FirebaseFirestore.getInstance(), uid)
+            }
+            check(manager === syncManager)
             db.withTransaction {
                 dao.deleteAllAccounts()
                 dao.deleteAllTransactions()
@@ -3724,44 +3554,41 @@ class FinanceRepository(
                 dao.deleteAllFlowTemplates()
             }
         } catch (e: Exception) {
-            android.util.Log.e("Reset", "DAO clear failed — deleting database file: ${e.message}")
-            runCatching { db.close() }
-            runCatching { context.deleteDatabase("Fynlo_database") }
+            if (manager === syncManager) manager.startListening()
+            throw e
         }
     }
 
-
-    /**
-     * Builds a v2 (C03a) backup JSON: data + metadata + SHA-256
-     * integrity hash. Caller passes [userId] (Firebase auth UID; empty
-     * if signed out) so the repository stays Context-free.
-     */
     suspend fun getAllDataAsJson(userId: String = ""): String {
-        val draft = BackupData(
-            schemaVersion = BackupIntegrity.CURRENT_SCHEMA_VERSION,
-            appVersion    = app.fynlo.BuildConfig.VERSION_NAME,
-            exportedAt    = java.time.Instant.now().toString(),
-            userId        = userId,
-            deviceName    = android.os.Build.MODEL ?: "",
-            contentHash   = "",   // populated below after canonical-form hash
-            accounts              = dao.getAllAccounts().first(),
-            transactions          = dao.getAllTransactions().first(),
-            borrowers             = dao.getAllBorrowers().first(),
-            investments           = dao.getAllInvestments().first(),
-            debts                 = dao.getAllDebts().first(),
-            people                = dao.getAllPeople().first(),
-            projects              = dao.getAllProjects().first(),
-            payments              = dao.getAllPayments().first(),
-            debtPayments          = dao.getAllDebtPayments().first(),
-            budgets               = dao.getAllBudgets().first(),
-            goals                 = dao.getAllGoals().first(),
-            recurringTransactions = dao.getAllRecurringTransactionsOnce(),
-            monthlyCloses         = dao.getAllMonthlyCloses().first(),
-            proofAttachments      = dao.getAllProofAttachments().first(),
-            netWorthSnapshots     = dao.getAllNetWorthSnapshotsList(),
-        )
+        val draft = db.withTransaction {
+            BackupData(
+                schemaVersion = BackupIntegrity.CURRENT_SCHEMA_VERSION,
+                appVersion    = app.fynlo.BuildConfig.VERSION_NAME,
+                exportedAt    = java.time.Instant.now().toString(),
+                userId        = userId,
+                deviceName    = android.os.Build.MODEL ?: "",
+                contentHash   = "",   // populated below after canonical-form hash
+                accounts              = dao.getAllAccounts().first(),
+                transactions          = dao.getAllTransactions().first(),
+                borrowers             = dao.getAllBorrowers().first(),
+                investments           = dao.getAllInvestments().first(),
+                debts                 = dao.getAllDebts().first(),
+                people                = dao.getAllPeople().first(),
+                projects              = dao.getAllProjects().first(),
+                payments              = dao.getAllPayments().first(),
+                debtPayments          = dao.getAllDebtPayments().first(),
+                budgets               = dao.getAllBudgets().first(),
+                goals                 = dao.getAllGoals().first(),
+                recurringTransactions = dao.getAllRecurringTransactionsOnce(),
+                monthlyCloses         = dao.getAllMonthlyCloses().first(),
+                proofAttachments      = dao.getAllProofAttachments().first(),
+                netWorthSnapshots     = dao.getAllNetWorthSnapshotsList(),
+                valuations = dao.getAllValuationsOnce(),
+                auditEvents = dao.getAllAuditEventsOnce(),
+            )
+        }
         val hash = BackupIntegrity.computeHash(draft)
-        return Json.encodeToString(draft.copy(contentHash = hash))
+        return BackupIntegrity.exportJson.encodeToString(draft.copy(contentHash = hash))
     }
 
     /**
@@ -3795,8 +3622,11 @@ class FinanceRepository(
         // exported before 3.2.75 would otherwise re-introduce "Cash in Hand"
         // and un-do the rename — the migration only fires on schema version
         // bump, not on restore-replace.
+        require(BackupRestorePreviewer.hasRecords(raw)) { "This backup is empty. Your ledger has been kept." }
         val data = sanitizeLegacyCashName(raw)
         db.withTransaction {
+            dao.deleteAllRecurringTransactions()
+            dao.deleteAllValuations()
             dao.deleteAllNetWorthSnapshots()
             data.netWorthSnapshots.forEach { dao.insertNetWorthSnapshot(it) }
             // Clear everything first so a restore is a true replace, not a merge.
@@ -3811,6 +3641,8 @@ class FinanceRepository(
             data.projects.forEach { dao.insertProject(it) }
             data.payments.forEach { dao.insertPayment(it) }; data.debtPayments.forEach { dao.insertDebtPayment(it) }
             data.budgets.forEach { dao.insertBudget(it) }; data.goals.forEach { dao.insertGoal(it) }
+            data.valuations.forEach { dao.insertValuation(it) }
+            data.auditEvents.forEach { dao.insertAuditEvent(it) }
             data.recurringTransactions.forEach { dao.insertRecurringTransaction(it) }
             data.monthlyCloses.forEach { dao.insertMonthlyClose(it) }
             data.proofAttachments.forEach { dao.insertProofAttachment(it) }

@@ -13,6 +13,7 @@ import kotlinx.serialization.Serializable
  *        backups produced by 3.2.0 and earlier read with all metadata
  *        defaults (empty strings). Restore is accepted unconditionally
  *        for backwards compatibility.
+ *   v4 - adds valuation and audit history.
  *   v3 - includes net-worth history provenance and preserved originals.
  *        Empty new fields are omitted, retaining legacy v2 canonical hashes.
  *
@@ -67,4 +68,6 @@ data class BackupData(
     val monthlyCloses: List<MonthlyClose> = emptyList(),
     val proofAttachments: List<ProofAttachment> = emptyList(),
     val netWorthSnapshots: List<NetWorthSnapshot> = emptyList(),
+    val valuations: List<InvestmentValuation> = emptyList(),
+    val auditEvents: List<AuditEvent> = emptyList(),
 )

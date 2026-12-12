@@ -72,22 +72,18 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
     // Debt received = liability (not income); debt repayment principal = balance sheet
     // (not expense); lending principal = balance sheet too.
     val cashTxns       = transactions.filter { it.isOperatingCashEntry() }
-    val totalIncome    = cashTxns.filter { it.type.equals("income",  ignoreCase = true) }.sumOf { it.amount }
-    val totalExpense   = cashTxns.filter { it.type.equals("expense", ignoreCase = true) }.sumOf { it.amount }
-
-    // -- Interest tracking ---------------------------------------------------
-    // Use payment rows as the source of truth so stale borrower aggregates do
-    // not change P&L after date/allocation corrections.
-    val interestIncome   = payments.sumOf { app.fynlo.logic.InterestPolicy.paymentInterestAmount(it) }
-    val interestExpense  = transactions.filter { it.category == "Interest Expense" }.sumOf { it.amount }
-    val badDebtWriteOffs = transactions.filter { it.category == "Bad Debt" }.sumOf { it.amount }
-
-    val investGrowth     = investments.sumOf { it.currentVal - (it.invested - it.withdrawn) }
-    val investReturns    = transactions.filter { it.category == "Investment Returns" }.sumOf { it.amount }
-    val principalIncome  = totalIncome - interestIncome
-    val grossRevenue     = totalIncome + investReturns
-    val operatingProfit  = grossRevenue - totalExpense
-    val netProfit        = operatingProfit - interestExpense - badDebtWriteOffs
+    val debtPayments by viewModel.debtPayments.collectAsState()
+    val profit = remember(transactions, investments, payments, debtPayments) {
+        app.fynlo.logic.ProfitTotals.calculate(transactions, investments, payments, debtPayments)
+    }
+    val totalExpense = profit.expenses
+    val interestIncome = profit.interestIncome
+    val interestExpense = profit.interestExpense
+    val badDebtWriteOffs = profit.writeOffs
+    val investGrowth = profit.unrealized
+    val investReturns = profit.realized
+    val grossRevenue = profit.revenue
+    val netProfit = profit.netProfit
 
     // -- Rolling-12 monthly buckets for the chart (audit #1). One bucket per
     // calendar month ending in the current month. Empty months render as zero.
@@ -278,7 +274,7 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
                 "Revenue",
                 listOf(
                     "Interest Income (collected)" to interestIncome,
-                    "Other Income"                to principalIncome,
+                    "Other Income"                to profit.otherIncome,
                     "Investment Returns"          to investReturns
                 ),
                 grossRevenue, green, currencyCode, locale
@@ -313,12 +309,10 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
             val currentlyLentOut      = activeBorrowers.sumOf { borrower ->
                 app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(borrower, paymentsByLoan[borrower.id].orEmpty())
             }
-            val totalRecovered        = activeBorrowers.sumOf { borrower ->
+            val totalRecovered        = borrowers.sumOf { borrower ->
                 app.fynlo.logic.InterestPolicy.borrowerPrincipalPaid(borrower, paymentsByLoan[borrower.id].orEmpty())
             }
-            val interestCollected     = activeBorrowers.sumOf { borrower ->
-                paymentsByLoan[borrower.id].orEmpty().sumOf { app.fynlo.logic.InterestPolicy.paymentInterestAmount(it) }
-            }
+            val interestCollected = interestIncome
             val defaultedAmt          = borrowers.filter { it.status == "Defaulted" || it.status == "WrittenOff" }
                 .sumOf { borrower ->
                     app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(borrower, paymentsByLoan[borrower.id].orEmpty())
