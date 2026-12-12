@@ -1,3 +1,17 @@
+## 2026-12-12 - Personal 3.3.29 / 269
+
+Private debug builds only. This includes the pending 267 and 268 changes. Undo tie fixed and covered. For future updates, verify monthly comparisons, history account/category filters, period selector and PDF access, keyboard-safe payment actions, privacy and PIN fallback. Weekly restore-drill.yml uses synthetic data only. Use an isolated emulator for enrollment, interrupted writes and restores; never clear the personal phone.
+
+## 2026-12-12 - Material Minimal, 3.3.28 / 268
+
+Installed both debug variants in place following a successful 634-test rerun per variant. Dark-mode screen checks and guest keyboard/date cancellation passed. No payments submitted. Compared financial tables unchanged and production status Synced. Light-mode phone layouts and PIN entry not manually verified.
+
+Personal use only. Verify statements, overflow actions, payment sheets, keyboard, monthly spending and privacy without posting transactions. Keep the separate intermittent Undo ordering finding open per owner; this update changes presentation only.
+
+## 2026-12-12 - Personal history verification, 3.3.27 / 267
+
+Both personal debug APKs installed in place after 633 tests passed per variant. Checked production dashboard against Net Worth History, expanded the latest saved day and monthly entry, compared actual dates and totals to the device records, and checked developer guest history. Missing days are not zeroes. Older records stay available but never drive comparisons. No public release or historical backfill.
+
 ## 2026-12-12 - Personal phone verification, 3.3.26 / 266
 
 - Follow-up to the audit below. Firestore rules deployed and verified by readback. Both debug APKs installed in place. Production financial totals, startup cloud status, local/cloud comparison and cold restart passed. Developer guest mode and EMI tested locally. No store distribution or destructive test. Details in docs/audits/2026-12-12-ledger-review.md.

@@ -17,6 +17,7 @@ import app.fynlo.logic.InterestPolicy
 import app.fynlo.logic.CagrCalculator
 import app.fynlo.logic.XirrCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -45,9 +46,17 @@ class FinancialAnalyticsDelegate(
             .mapValues { entry -> entry.value.sumOf { it.amount } }
     }.stateIn(ctx.scope, SharingStarted.Eagerly, emptyMap())
 
+    private val day = MutableStateFlow(LocalDate.now())
+    val ledgerDay: StateFlow<LocalDate> = day
+
+    fun refreshDay() {
+        day.value = LocalDate.now()
+    }
+
     val financialSummary: StateFlow<FinancialSummary> = combine(
         transactionsFlow, accountsFlow, investmentsFlow, borrowersFlow, debtsFlow, valuationsFlow, paymentsFlow, debtPaymentsFlow
-    ) { args: Array<List<*>> ->
+    ) { args: Array<List<*>> -> args }.combine(ledgerDay) { args, todayDate ->
+        val todayStr = todayDate.toString()
         val trans = args[0].requireTypedList<Transaction>()
         val accts = args[1].requireTypedList<Account>()
         val invs  = args[2].requireTypedList<Investment>()
@@ -58,12 +67,12 @@ class FinancialAnalyticsDelegate(
         val debtPaymentRows = args[7].requireTypedList<DebtPayment>()
         val paymentsByLoan = loanPayments.groupBy { it.loanId }
         val paymentsByDebt = debtPaymentRows.groupBy { it.debtId }
-        fun borrowerSnapshot(borrower: Borrower, asOf: String = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))) =
+        fun borrowerSnapshot(borrower: Borrower, asOf: String = todayStr) =
             InterestPolicy.borrowerSnapshot(borrower, paymentsByLoan[borrower.id].orEmpty(), asOf)
-        fun debtSnapshot(debt: Debt, asOf: String = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))) =
+        fun debtSnapshot(debt: Debt, asOf: String = todayStr) =
             InterestPolicy.debtSnapshot(debt, paymentsByDebt[debt.id].orEmpty(), asOf)
 
-        val balanceSheet = NetWorthTotals.calculate(accts, invs, brws, dbts, loanPayments, debtPaymentRows, ctx.today())
+        val balanceSheet = NetWorthTotals.calculate(accts, invs, brws, dbts, loanPayments, debtPaymentRows, todayStr)
         val totalCashVal = balanceSheet.totalCash
         val totalInvestVal = balanceSheet.totalInvestments
 
@@ -101,9 +110,7 @@ class FinancialAnalyticsDelegate(
         val net = balanceSheet.netWorth
         val accountsMap    = accts.groupBy { it.name }.mapValues { (_, rows) -> rows.sumOf { it.balance } }
 
-        val todayDate = LocalDate.now()
-        val todayStr = todayDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        val tomorrowStr = todayDate.plusDays(1).format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+        val tomorrowStr = todayDate.plusDays(1).toString()
         val borrowerDueToday = activeBrws.sumOf { b ->
             if (b.rate <= 0.0) 0.0 else borrowerSnapshot(b, todayStr).interestDue
         }
@@ -160,7 +167,7 @@ class FinancialAnalyticsDelegate(
 
         val portXirr = XirrCalculator.calc(invCashflows + lendCashflows)
 
-        val currentMonthPrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))
+        val currentMonthPrefix = todayDate.format(DateTimeFormatter.ofPattern("yyyy-MM"))
         val thisMonthTrans = trans.filter { it.date.startsWith(currentMonthPrefix) }
         val growthMap = accts.associate { acct ->
             val inflow  = thisMonthTrans.filter { it.toAcct == acct.name }.sumOf { it.amount }

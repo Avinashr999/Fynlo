@@ -52,6 +52,19 @@ class NetWorthCaptureDataIntegrityTest {
         assertEquals(old, db.dao().getNetWorthSnapshotForDate(old.date))
     }
 
+    @Test fun `same-day changes refresh history without replacing an unchanged capture`() = runBlocking {
+        seed()
+        val first = repository.captureNetWorthSnapshot("personal", "2026-01-10")
+        val fixed = first.copy(createdAt = 100L)
+        db.dao().insertNetWorthSnapshot(fixed)
+        assertEquals(fixed, repository.captureNetWorthSnapshot("personal", first.date))
+        db.dao().insertAccount(Account("cash", "Cash", "Cash", 963.37))
+        val latest = repository.captureNetWorthSnapshot("personal", first.date)
+        assertEquals(first.netWorth - 36.63, latest.netWorth, 0.0001)
+        assertEquals(first.totalLiabilities, latest.totalLiabilities, 0.0)
+        assertEquals(listOf(latest), db.dao().getNetWorthSnapshotsOnce("personal"))
+    }
+
     @Test fun `capture applies saved payment rows and never changes money records`() = runBlocking {
         seed()
         val p = Payment("p", "loan", "Borrower", "2026-01-05", "Principal Only", 1000.0, principal = 1000.0)

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.model.DebtPayment
 import app.fynlo.logic.CurrencyFormatter
+import app.fynlo.ui.theme.StatementLine
 import app.fynlo.logic.DateUtils
 import app.fynlo.logic.DebtPayoffPlanner
 import app.fynlo.logic.MoneyTrail
@@ -139,7 +140,7 @@ fun DebtDetailScreen(
             accounts  = accounts,
             onDismiss = { showPayDialog = false },
             onConfirm = { payment, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.payDebt(payment, source)
                 viewModel.showFeedback("Debt payment saved")
                 showPayDialog = false
@@ -193,13 +194,11 @@ fun DebtDetailScreen(
                     contentDescription = "Edit",
                     onClick = { showEditDialog = true },
                 )
-                LedgerTopBarActionButton(
-                    icon = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    onClick = { showDeleteConfirm = true },
-                    tint = MaterialTheme.colorScheme.error,
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.18f),
-                )
+                    StatementActions(
+                        onDelete = { showDeleteConfirm = true },
+                        onWaive = if (totalOutstanding > 0 && debt.rate > 0 && interestOutstanding > 0)
+                            ({ showWaiveInterestDialog = true }) else null,
+                    )
             }
         }
     ) { padding ->
@@ -213,48 +212,22 @@ fun DebtDetailScreen(
         ) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text(
-                        "Total Payable",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    StatementBalance(
+                        total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
+                        principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
+                        interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
+                        payable = true, settled = totalOutstanding <= 0.0,
                     )
-                    Text(
-                        CurrencyFormatter.hero(totalOutstanding, currencyCode, locale),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (totalOutstanding > 0) MaterialTheme.colorScheme.error
-                                    else Emerald500
-                        )
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        DetailItem(
-                            if (usePaise) "Principal remaining" else "Principal Outstanding",
-                            CurrencyFormatter.detail(principalOutstanding, currencyCode, locale),
-                        )
-                        DetailItem(
-                            if (usePaise) "Interest Due" else "Interest Payable",
-                            CurrencyFormatter.detail(interestOutstanding, currencyCode, locale),
-                        )
-                        DetailItem(
-                            if (usePaise && totalOutstanding <= 0.0) "Paid in full" else "Total Payable",
-                            if (usePaise && totalOutstanding <= 0.0) ""
-                            else CurrencyFormatter.detail(totalOutstanding, currencyCode, locale),
-                        )
-                    }
                     if (debt.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "Interest before reduction: ${CurrencyFormatter.detail(interest, currencyCode, locale)}",
+                                "Interest before reduction: ${CurrencyFormatter.exact(interest, currencyCode, locale)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "Reduced / waived: -${CurrencyFormatter.detail(debt.interestWaived, currencyCode, locale)}",
+                                "Reduced / waived: -${CurrencyFormatter.exact(debt.interestWaived, currencyCode, locale)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -265,125 +238,37 @@ fun DebtDetailScreen(
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
                             body = "Interest payable is zero for now because extra interest was already paid. Interest will continue adding from the debt date.",
-                            advance = CurrencyFormatter.detail(advanceInterest, currencyCode, locale),
+                            advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    if (receivedInto.isNotBlank() || debt.notes.isNotBlank()) {
-                        Spacer(Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Box(
-                                    Modifier.size(34.dp).clip(CircleShape)
-                                        .background(Emerald500.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        Icons.Default.AccountBalanceWallet,
-                                        contentDescription = null,
-                                        tint = Emerald500,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    if (receivedInto.isNotBlank()) {
-                                        Text(
-                                            "Received into $receivedInto",
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                    if (debt.notes.isNotBlank()) {
-                                        Text(
-                                            "Purpose: ${debt.notes}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    if (receivedInto.isNotBlank()) StatementLine("Received into", receivedInto)
+                    if (debt.notes.isNotBlank()) StatementLine("Purpose", debt.notes)
+                    StatementLine("Taken date", DateUtils.formatToDisplay(debt.date))
+                    StatementLine("Due date", debt.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
+                    StatementLine("Interest rate", interestRateLabel(debt.rate))
+                    StatementLine("Interest method", interestMethodLabel(debt.rate, debt.intType, debt.compoundFrequency))
                     Spacer(Modifier.height(8.dp))
                     MoneyTrailSummaryCard(
                         rows = listOf(
-                            "Received" to "${CurrencyFormatter.detail(moneyTrail.principalBorrowed, currencyCode, locale)} into ${moneyTrail.receivedInto}",
-                            "Principal paid" to CurrencyFormatter.detail(moneyTrail.principalRepaid, currencyCode, locale),
-                            "Remaining principal" to CurrencyFormatter.detail(moneyTrail.remainingPrincipal, currencyCode, locale),
+                            "Received" to "${CurrencyFormatter.exact(moneyTrail.principalBorrowed, currencyCode, locale)} into ${moneyTrail.receivedInto}",
+                            "Principal paid" to CurrencyFormatter.exact(moneyTrail.principalRepaid, currencyCode, locale),
+                            "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailItem(
-                            "Taken date",
-                            DateUtils.formatToDisplay(debt.date),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailItem(
-                            "Due date",
-                            debt.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailItem(
-                            "Interest rate",
-                            interestRateLabel(debt.rate),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailItem(
-                            "Interest method",
-                            interestMethodLabel(debt.rate, debt.intType, debt.compoundFrequency),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
 
             if (totalOutstanding > 0) {
                 item {
                     DetailActionButton(
-                        text = "Make Payment",
+                        text = "Make payment",
                         icon = Icons.Default.Payment,
                         onClick = { showPayDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         emphasized = true,
-                        destructive = true,
                     )
-                }
-
-                if (debt.rate > 0.0 && interestOutstanding > 0.0) {
-                    item {
-                        DetailActionButton(
-                            text = "Waive interest",
-                            icon = Icons.Default.MoneyOff,
-                            onClick = { showWaiveInterestDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                 }
 
                 // C22 (3.2.64) - extra-payment what-if scenario.
@@ -652,7 +537,7 @@ private fun DebtPaymentItem(
             }
         }
         Text(
-            "-${CurrencyFormatter.detail(payment.amount, currencyCode, locale)}",
+            "-${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = FontWeight.ExtraBold,
                 color = SemanticRed

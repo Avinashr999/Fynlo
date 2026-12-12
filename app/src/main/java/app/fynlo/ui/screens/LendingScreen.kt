@@ -271,7 +271,10 @@ fun LendingCard(
     // builder; all of that lifted to the detail screen so the list stays
     // scannable. Matches DebtCard visually per audit #5.
     val locale = LocalLocale.current.platformLocale
-    val snapshot = app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments)
+    val today = java.time.LocalDate.now().toString()
+    val snapshot = remember(borrower, payments, today) {
+        app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments, today)
+    }
     val principalOutstanding = snapshot.principalOutstanding
     val outstanding = snapshot.totalReceivable
 
@@ -282,7 +285,9 @@ fun LendingCard(
     }
     app.fynlo.ui.components.LoanLedgerRow(
         name = borrower.name,
-        amount = if (isPrivacy) "Hidden" else CurrencyFormatter.detail(outstanding, currencyCode, locale),
+        amount = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(outstanding, currencyCode, locale),
+        principal = if (isPrivacy) "" else CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
+        interest = if (isPrivacy) "" else CurrencyFormatter.exact(snapshot.interestDue, currencyCode, locale),
         amountLabel = "To collect",
         dateLabel = dateLabel,
         accountLabel = "From ${borrower.sourceAccount.ifBlank { "Unknown account" }}",

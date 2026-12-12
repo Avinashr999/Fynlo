@@ -4,17 +4,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 
@@ -29,26 +28,30 @@ fun LedgerDashboardSummary(
     onDebts: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.clickable(onClick = onNetWorth).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Net worth", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(Icons.Outlined.Info, "Net worth history", Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onNetWorth),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("Net worth", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.History, "Net worth history", Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary)
         }
-        // Keep the exact formatter's value; only the fractional part has quieter type.
-        val separator = netWorth.lastIndexOfAny(charArrayOf('.', ','))
-        val hasFraction = separator >= 0 && netWorth.length - separator == 3
-        val amount = buildAnnotatedString {
-            if (hasFraction) {
-                append(netWorth.substring(0, separator))
-                withStyle(SpanStyle(fontSize = 22.sp)) { append(netWorth.substring(separator)) }
-            } else append(netWorth)
+        // Animate emphasis, never intermediate money values or previously visible private amounts.
+        val emphasis = remember { Animatable(1f) }
+        LaunchedEffect(netWorth) {
+            if (netWorth != "Hidden") {
+                emphasis.snapTo(0.78f)
+                emphasis.animateTo(1f, androidx.compose.animation.core.tween(200))
+            } else emphasis.snapTo(1f)
         }
-        Text(amount, Modifier.fillMaxWidth().clickable(onClick = onNetWorth), style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        Text(netWorth, Modifier.fillMaxWidth().clickable(onClick = onNetWorth),
+            style = MaterialTheme.typography.displaySmall, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(15.sp, 34.sp), fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = emphasis.value))
+        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SummaryValue("Assets", assets, Modifier.weight(1f), onAssets)
             SummaryValue("Debts", debts, Modifier.weight(1f), onDebts)
         }
-        // Freshness remains available for accessibility without becoming another dashboard banner.
         Text(freshness, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -60,7 +63,8 @@ private fun SummaryValue(label: String, value: String, modifier: Modifier, onCli
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(11.sp, 17.sp))
     }
 }
 

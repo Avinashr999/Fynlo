@@ -8,6 +8,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LedgerRegressionTest {
+    @Test fun `reconnecting after interrupted upload requires full retry and all listeners`() {
+        val tracker = SyncProgress()
+        tracker.begin()
+        tracker.listener("payments", SyncStatus.Offline)
+        tracker.finish(false)
+        tracker.begin()
+        tracker.finish(true)
+        assertFalse(tracker.serverReady.value)
+        assertTrue(tracker.status.value is SyncStatus.Error)
+        tracker.begin()
+        tracker.finish(true, fullUpload = true)
+        assertEquals(SyncStatus.Offline, tracker.status.value)
+        assertFalse(tracker.serverReady.value)
+        tracker.listener("payments", null)
+        assertTrue(tracker.serverReady.value)
+        assertEquals(SyncStatus.Synced, tracker.status.value)
+    }
+
     @Test fun `cloud replacement cannot prune dated or historical backup collections`() {
         val documents = BackupData(budgets = listOf(Budget("food", 20.0))).liveDocumentIds()
         assertEquals(setOf("food"), documents["budgets"])

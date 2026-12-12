@@ -25,9 +25,9 @@ val Carbon800  = Color(0xFF242A30)  // dark surface
 val Carbon700  = Color(0xFF39434D)  // dark surface2 / border dark
 val Carbon600  = Color(0xFF526171)  // secondary text
 val Carbon500  = Color(0xFF637282)  // secondary text
-val Carbon400  = Color(0xFFA7B4AE)  // tertiary text
-val Carbon200  = Color(0xFFDCE5DF)  // border light
-val Carbon100  = Color(0xFFF0F5F1)  // surface light
+val Carbon400  = Color(0xFF99A3AF)  // tertiary text
+val Carbon200  = Color(0xFFDDE1E7)  // border light
+val Carbon100  = Color(0xFFF0F2F5)  // surface light
 val Carbon50   = Color(0xFFF7FAF6)  // bg light
 
 // Semantic
@@ -51,16 +51,18 @@ val ChartColors = listOf(
 
 // Light theme surface colors
 val LedgerBlue = Color(0xFF0866FF)
-val LedgerBlueDark = Color(0xFF4D94FF)
+val LedgerBlueDark = Color(0xFF80B3FF)
+val LedgerPending: Color
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFFC15A) else Color(0xFF845100)
 val LedgerIncome: Color
     @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF74DBB2) else Color(0xFF087A55)
-val LightBackground = Color(0xFFFAFBFD)
+val LightBackground = Color(0xFFF6F7F9)
 val LightSurface    = Color(0xFFFFFFFF)
 val LightSurface2   = Carbon100
 
 // Dark theme surface colors
-val DarkBackground  = Carbon900
-val DarkSurface     = Carbon800
+val DarkBackground  = Color(0xFF101214)
+val DarkSurface     = Color(0xFF191C20)
 val DarkSurface2    = Carbon700
 
 // Legacy aliases (keep so existing code compiles)

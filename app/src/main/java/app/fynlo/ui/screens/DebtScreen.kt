@@ -286,11 +286,11 @@ fun DebtCard(
     onClick: () -> Unit,
 ) {
     val locale = LocalLocale.current.platformLocale
-    val today  = remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")) }
-    val isOverdue = debt.due.isNotBlank() && debt.due < today &&
-        app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(debt, payments) > 0.01
-
-    val liability = app.fynlo.logic.DebtLiabilityCalculator.outstanding(debt, payments)
+    val today = java.time.LocalDate.now().toString()
+    val liability = remember(debt, payments, today) {
+        app.fynlo.logic.DebtLiabilityCalculator.outstanding(debt, payments, today)
+    }
+    val isOverdue = debt.due.isNotBlank() && debt.due < today && liability.principal > 0.01
     val outstanding = liability.total
 
     val dateLabel = when {
@@ -300,7 +300,9 @@ fun DebtCard(
     }
     app.fynlo.ui.components.LoanLedgerRow(
         name = debt.name,
-        amount = if (isPrivacy) "Hidden" else CurrencyFormatter.detail(outstanding, currencyCode, locale),
+        amount = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(outstanding, currencyCode, locale),
+        principal = if (isPrivacy) "" else CurrencyFormatter.exact(liability.principal, currencyCode, locale),
+        interest = if (isPrivacy) "" else CurrencyFormatter.exact(liability.interest, currencyCode, locale),
         amountLabel = "To pay",
         dateLabel = dateLabel,
         accountLabel = if (receivedIntoAccount.isBlank()) "" else "Into $receivedIntoAccount",

@@ -15,6 +15,8 @@ import app.fynlo.logic.InterestEngine
 import app.fynlo.logic.InterestPolicy
 import com.google.firebase.FirebaseApp
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import app.fynlo.logic.EncryptedBackup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +48,55 @@ class PaymentResplitV330DataIntegrityTest {
     }
 
     @After fun tearDown() { db.close() }
+
+    @Test fun `interrupted upload retries existing receipt without posting another payment`() = runBlocking {
+        seedLoan("Simple Interest")
+        repository.insertPaymentWithDest(pay("offline", "2026-02-03", 200.0)
+            .copy(type = "Interest Only", interest = 200.0), "Personal Cash")
+        val sync = SyncManager("", db.dao())
+        val transactions = db.dao().getAllTransactionsList()
+        val payments = db.dao().getPaymentsForLoanOnce("loan")
+        val cash = db.dao().getAllAccountsList()
+        val remoteIds = mutableSetOf<String>()
+        try {
+            sync.trackUpload {
+                remoteIds.add(transactions.first().id)
+                throw kotlinx.coroutines.CancellationException("Connection interrupted")
+            }
+            fail("Cancellation must propagate")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            assertTrue(sync.status.value is SyncStatus.Error)
+        }
+        sync.trackUpload(full = true) {
+            db.dao().getAllTransactionsList().forEach { remoteIds.add(it.id) }
+        }
+        assertEquals(SyncStatus.Synced, sync.status.value)
+        assertEquals(transactions.map { it.id }.toSet(), remoteIds)
+        assertEquals(payments, db.dao().getPaymentsForLoanOnce("loan"))
+        assertEquals(cash, db.dao().getAllAccountsList())
+    }
+
+    @Test fun `encrypted restore twice preserves corrected receipt cash and dated snapshot`() = runBlocking {
+        seedLoan("Simple Interest")
+        repository.insertPaymentWithDest(pay("p1", "2026-02-03", 200.0)
+            .copy(type = "Interest Only", interest = 200.0), "Personal Cash")
+        val receipt = db.dao().getAllTransactionsList().single { it.category == "Loan Repayment" }
+        repository.editTransaction(receipt, receipt.copy(notes = "Updated reference"))
+        val snapshot = repository.captureNetWorthSnapshot("personal", "2026-02-04")
+        val accounts = db.dao().getAllAccountsList()
+        val payments = db.dao().getPaymentsForLoanOnce("loan")
+        val transactions = db.dao().getAllTransactionsList().sortedBy { it.id }
+        val password = "synthetic restore drill"
+        val encrypted = EncryptedBackup.encrypt(repository.getAllDataAsJson(), password)
+        db.clearAllTables()
+        repeat(2) {
+            repository.restoreDataFromJson(EncryptedBackup.decrypt(encrypted, password))
+            assertEquals(snapshot, db.dao().getNetWorthSnapshotForDate(snapshot.date))
+            assertEquals(accounts, db.dao().getAllAccountsList())
+            assertEquals(payments, db.dao().getPaymentsForLoanOnce("loan"))
+            assertEquals(transactions, db.dao().getAllTransactionsList().sortedBy { it.id })
+        }
+    }
 
     private fun pay(id: String, date: String, amount: Double) =
         Payment(id = id, loanId = "loan", name = "Ravi", date = date, type = "Both", amount = amount)
@@ -110,6 +161,10 @@ class PaymentResplitV330DataIntegrityTest {
         val payments = db.dao().getDebtPaymentsForDebtOnce("debt")
         val debt = db.dao().getDebtById("debt")
         repository.editTransaction(receipt, receipt.copy(notes = "Updated reference"))
+        db.openHelper.writableDatabase.execSQL("UPDATE undo_actions SET createdAt = 123")
+        val now = System.currentTimeMillis()
+        assertEquals("EDIT", db.dao().getLatestUndoAction(now)?.action)
+        assertEquals("EDIT", db.dao().getAvailableUndoActions(now).first().first().action)
         assertEquals(payments, db.dao().getDebtPaymentsForDebtOnce("debt"))
         assertEquals(debt, db.dao().getDebtById("debt"))
         assertEquals(accounts, db.dao().getAllAccountsList())

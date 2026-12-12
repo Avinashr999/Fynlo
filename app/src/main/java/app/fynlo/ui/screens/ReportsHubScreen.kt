@@ -1,9 +1,8 @@
 package app.fynlo.ui.screens
-
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -85,8 +84,8 @@ fun ReportsHubScreen(
     var selectedRange by remember { mutableStateOf("This Month") }
     val ranges = listOf("This Month", "Last Month", "Last 3M", "Last 6M", "This Year", "All Time")
 
-    val today = LocalDate.now()
-    val (fromDate, toDate) = remember(selectedRange) {
+    val today by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
+    val (fromDate, toDate) = remember(selectedRange, today) {
         when (selectedRange) {
             "This Month"  -> today.withDayOfMonth(1) to today
             "Last Month"  -> today.minusMonths(1).withDayOfMonth(1) to
@@ -138,9 +137,10 @@ fun ReportsHubScreen(
     }
     val totalDebt = summary.totalDebtPrincipal + summary.totalDebtInterest
 
-    fun preview(v: Double): String = CurrencyFormatter.listRow(v, currencyCode, locale)
+    val hidden by viewModel.isPrivacyMode.collectAsState()
+    fun preview(v: Double): String = CurrencyFormatter.exact(v, currencyCode, locale)
 
-    val green = MaterialTheme.colorScheme.onSurface
+    val green = app.fynlo.ui.theme.LedgerIncome
     val red   = MaterialTheme.colorScheme.error
     val blue  = MaterialTheme.colorScheme.onSurfaceVariant
     var showPlanning by rememberSaveable { mutableStateOf(false) }
@@ -150,18 +150,21 @@ fun ReportsHubScreen(
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-            // Export-PDF button kept - top-right utility, shared across detail
-            // screens. PDF is generated against the active range below.
+        val periodLabel = if (selectedRange == "All Time") "All time"
+            else "${fromDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} - ${toDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}"
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically
             ) {
-                Text("Reports", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.weight(1f).padding(end = 8.dp)) {
+                    app.fynlo.ui.components.FynloChoiceDropdown(
+                        label = "Period", options = ranges, selected = selectedRange,
+                        onPick = { selectedRange = it },
+                    )
+                }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val projectName = currentProject?.name ?: "Personal"
-                val periodLabel = if (selectedRange == "All Time") "All time"
-                                  else "${fromDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} - ${toDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}"
-                OutlinedButton(
+                FilledTonalIconButton(
                     onClick = {
                         // C21 Stage 1 - standardized filename + identity row.
                         val file = app.fynlo.logic.ExportUtility.exportCacheFile(
@@ -189,29 +192,14 @@ fun ReportsHubScreen(
                                 addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }, "Export Report"))
                     },
-                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Icon(Icons.Default.PictureAsPdf, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Export")
+                    Icon(Icons.Default.PictureAsPdf, "Export PDF")
                 }
             }
 
-            // Range chip row - drives every tile preview below. Kept the same
-            // affordance the old inline summary used; it just feeds tile values
-            // now instead of an inline render.
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(ranges, key = { it }) { r ->
-                        TemplatePill(
-                            text = r,
-                            selected = selectedRange == r,
-                            onClick = { selectedRange = r },
-                        )
-                    }
-                }
                 Text(
-                    "${fromDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} -> ${toDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}",
+            periodLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
@@ -233,18 +221,18 @@ fun ReportsHubScreen(
                     icon = Icons.AutoMirrored.Filled.List,
                     title = "Profit & Loss",
                     subtitle = "Income less expenses",
-                    value = plPrev,
+                    value = if (hidden) "Hidden" else plPrev,
                     iconTint = green,
-                    valueColor = plPrevColor,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else plPrevColor,
                     onClick = onNavigateToPL,
                 )
                 PersonalReportRow(
                     icon = Icons.Default.DateRange,
                     title = "Monthly Summary",
                     subtitle = "This month's categories",
-                    value = msPrev,
+                    value = if (hidden) "Hidden" else msPrev,
                     iconTint = blue,
-                    valueColor = msPrevColor,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else msPrevColor,
                     onClick = onNavigateToMonthly,
                 )
             }
@@ -252,20 +240,20 @@ fun ReportsHubScreen(
             ReportGroup(title = "Wealth", count = "2") {
                 PersonalReportRow(
                     icon = Icons.AutoMirrored.Filled.TrendingUp,
-                    title = "Net Worth",
-                    subtitle = "Assets and debts over time",
-                    value = nwPrev,
+                    title = "Net worth history",
+                    subtitle = "Current balance",
+                    value = if (hidden) "Hidden" else nwPrev,
                     iconTint = blue,
-                    valueColor = if (summary.netWorth >= 0) green else red,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else if (summary.netWorth >= 0) green else red,
                     onClick = onNavigateToNetWorth,
                 )
                 PersonalReportRow(
                     icon = Icons.Default.AccountBalance,
                     title = "Interest Income",
                     subtitle = "Interest collected",
-                    value = intPrev,
+                    value = if (hidden) "Hidden" else intPrev,
                     iconTint = green,
-                    valueColor = green,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else green,
                     onClick = onNavigateToInterest,
                 )
             }
@@ -275,9 +263,9 @@ fun ReportsHubScreen(
                     icon = Icons.Default.SwapHoriz,
                     title = "Money Flow",
                     subtitle = "Money in, out, and transfers",
-                    value = mfPrev,
+                    value = if (hidden) "Hidden" else mfPrev,
                     iconTint = Carbon500,
-                    valueColor = MaterialTheme.colorScheme.onSurface,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
                     onClick = onNavigateToMoneyFlow,
                 )
             }
@@ -291,9 +279,9 @@ fun ReportsHubScreen(
                     icon = Icons.Default.Schedule,
                     title = "Debt Payoff",
                     subtitle = "Outstanding debt and payoff planning.",
-                    value = dpPrev,
+                    value = if (hidden) "Hidden" else dpPrev,
                     iconTint = red,
-                    valueColor = dpPrevColor,
+                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else dpPrevColor,
                     onClick = onNavigateToDebtPayoff,
                 )
                 PersonalReportRow(
@@ -334,18 +322,18 @@ private fun PersonalReportRow(
     valueColor: Color,
     onClick: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = valueColor)
-                }
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 }

@@ -72,9 +72,15 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     val accountNames = remember(allAccounts) { allAccounts.associate { it.id to it.name } }
 
-    val filteredHistory = remember(allProjectTransactions, searchQuery, accountNames, selectedType, fromDate, toDate) {
-        var list = allProjectTransactions.filter {
-            selectedType.matches(it) && it.matchesHistoryQuery(searchQuery, accountNames)
+    var account by rememberSaveable(currentProject?.id) { mutableStateOf("") }
+    var category by rememberSaveable(currentProject?.id) { mutableStateOf("") }
+    val ordered = remember(allProjectTransactions) { TransactionOrdering.newestFirst(allProjectTransactions) }
+    val filteredHistory = remember(ordered, searchQuery, accountNames, selectedType, fromDate, toDate, account, category) {
+        val terms = app.fynlo.logic.historyTerms(searchQuery)
+        var list = ordered.filter {
+            selectedType.matches(it) && (category.isEmpty() || it.category == category) &&
+                (account.isEmpty() || it.displayFromAcct(accountNames) == account || it.displayToAcct(accountNames) == account) &&
+                it.matchesHistoryQuery(terms, accountNames)
         }
         if (fromDate.isNotBlank()) {
             val from = runCatching {
@@ -90,14 +96,15 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
             }.getOrDefault("")
             if (to.isNotBlank()) list = list.filter { it.date <= to }
         }
-        TransactionOrdering.newestFirst(list)
+        list
     }
+    val byMonth = remember(filteredHistory) { filteredHistory.groupBy { it.date.take(7) } }
     val balanceImpactsByTransaction = remember(allProjectTransactions, allAccounts) {
         buildBalanceImpactsByTransaction(allProjectTransactions, allAccounts)
     }
 
     val totals = remember(filteredHistory) { historyCashTotals(filteredHistory) }
-    val hasActiveFilters = searchQuery.isNotBlank() ||
+    val hasActiveFilters = searchQuery.isNotBlank() || account.isNotEmpty() || category.isNotEmpty() ||
         selectedType != HistoryFilter.ALL ||
         fromDate.isNotBlank() ||
         toDate.isNotBlank()
@@ -169,7 +176,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                 TextButton(onClick = { selectionMode = false; selectedIds = emptySet() }) { Text("Cancel") }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { selectedIds = filteredHistory.filterNot { it.isGeneratedJournalEntry() || it.isLinkedFunding() || it.isLinkedRepayment() }.map { it.id }.toSet() }) {
-                    Text("Select all", color = Emerald500)
+                    Text("Select all", color = MaterialTheme.colorScheme.primary)
                 }
                 Button(
                     onClick = { if (selectedIds.isNotEmpty()) showBulkDeleteConfirm = true },
@@ -211,7 +218,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                         }
                     }
                 }
-                val datesActive = showDateFilter || fromDate.isNotBlank() || toDate.isNotBlank()
+                val datesActive = showDateFilter || fromDate.isNotBlank() || toDate.isNotBlank() || account.isNotEmpty() || category.isNotEmpty()
                 Surface(
                     onClick = { showDateFilter = !showDateFilter },
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -225,13 +232,23 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                     ) {
                         Icon(Icons.Default.DateRange, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.width(4.dp))
-                        Text(if (datesActive) "Dates set" else "Dates", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(if (datesActive) "Filtered" else "Filters", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
 
             if (showDateFilter) {
-                FormDialog(title = "Filter dates", onDismiss = { showDateFilter = false }) {
+            FormDialog(title = "Filter history", onDismiss = { showDateFilter = false }) {
+                val accounts = remember(ordered, accountNames) {
+                    ordered.flatMap { listOf(it.displayFromAcct(accountNames), it.displayToAcct(accountNames)) }
+                        .filter(String::isNotBlank).distinct().sorted()
+                }
+                val categories = remember(ordered) { ordered.map { it.category }.filter(String::isNotBlank).distinct().sorted() }
+                app.fynlo.ui.components.FynloChoiceDropdown("Account", listOf("All accounts") + accounts,
+                    account.ifEmpty { "All accounts" }, { account = if (it == "All accounts") "" else it })
+                Spacer(Modifier.height(10.dp))
+                app.fynlo.ui.components.FynloChoiceDropdown("Category", listOf("All categories") + categories,
+                    category.ifEmpty { "All categories" }, { category = if (it == "All categories") "" else it })
                 val today = java.time.LocalDate.now()
                 val displayFmt = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy")
                 Spacer(Modifier.height(12.dp))
@@ -297,11 +314,12 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                         label = "To", optional = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
+                val reversed = fromDate.isNotBlank() && toDate.isNotBlank() &&
+                    app.fynlo.logic.DateUtils.parseInput(fromDate) > app.fynlo.logic.DateUtils.parseInput(toDate)
+                if (reversed) Text("Choose an end date on or after the start date.", color = MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    if (fromDate.isNotBlank() || toDate.isNotBlank()) {
-                        TextButton(onClick = { fromDate = ""; toDate = "" }) { Text("Clear") }
-                    }
-                    TextButton(onClick = { showDateFilter = false }) { Text("Done") }
+                    TextButton(onClick = { account = ""; category = ""; fromDate = ""; toDate = "" }) { Text("Clear") }
+                    TextButton(enabled = !reversed, onClick = { showDateFilter = false }) { Text("Done") }
                 }
                 }
             }
@@ -323,6 +341,8 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                 onClearFilters = {
                     viewModel.updateSearchQuery("")
                     selectedType = HistoryFilter.ALL
+                    account = ""
+                    category = ""
                     fromDate = ""
                     toDate = ""
                     showDateFilter = false
@@ -333,7 +353,6 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = FabBottomPadding)
             ) {
-                val byMonth = filteredHistory.groupBy { it.date.take(7) }
                 byMonth.keys.sortedByDescending { it }.forEach { month ->
                     val monthTransactions = byMonth[month] ?: emptyList()
                     val monthTotals = historyCashTotals(monthTransactions)
@@ -378,7 +397,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                     byDate.keys.sortedByDescending { it }.forEach { date ->
                         item {
                             Text(DateUtils.formatToDisplay(date),
-                                style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
                         }
@@ -817,12 +836,18 @@ fun TransactionItem(
                              else -> CurrencyFormatter.exact(txn.amount, currencyCode, locale)
                          }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 136.dp)) {
-        Text(
-            text  = amountText,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.End,
-        )
+                    Text(
+                        text = amountText, maxLines = 1,
+                        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = when {
+                            isPrivacy || isManagedEntry || txn.isLinkedRepayment() -> MaterialTheme.colorScheme.onSurface
+                            isIncome -> app.fynlo.ui.theme.LedgerIncome
+                            isExpense -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        textAlign = TextAlign.End,
+                    )
         Icon(Icons.Default.ChevronRight, "View transaction details", Modifier.padding(top = 4.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -841,10 +866,7 @@ private fun HistorySummaryMetric(label: String, value: String, modifier: Modifie
 
 @Composable
 private fun HistoryDetailField(label: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-    }
+    StatementLine(label, value)
 }
 
 
@@ -902,7 +924,7 @@ fun EmptyTransactionState(
             )
             Text(
                 if (hasActiveFilters) {
-                    "Clear search or date filters to see more entries."
+                    "Clear search or history filters to see more entries."
                 } else {
                     "Use the + button to add income, expense, or transfer entries."
                 },

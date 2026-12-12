@@ -135,7 +135,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             accounts = accounts,
             onDismiss = { showCollectDialog = false },
             onConfirm = { payment, dest ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.collectLoanPayment(payment, dest)
                 viewModel.showFeedback("Payment collected")
                 showCollectDialog = false
@@ -394,10 +394,15 @@ val borrowers by viewModel.borrowers.collectAsState()
                     contentDescription = "Edit",
                     onClick = { showEditDialog = true },
                 )
-                LedgerTopBarActionButton(
-                    icon = Icons.Default.PictureAsPdf,
-                    contentDescription = "Export PDF",
-                    onClick = {
+                    StatementActions(
+                        onDelete = { showDeleteConfirm = true },
+                        onReminder = { showReminderPicker = true },
+                        onChangeStatus = { showDefaultConfirm = true },
+                        defaulted = borrower.status == "Defaulted",
+                        onWriteOff = if (totalOutstanding > 0) ({ showWriteOffConfirm = true }) else null,
+                        onWaive = if (borrower.rate > 0 && interestOutstanding > 0)
+                            ({ showWaiveInterestDialog = true }) else null,
+                        onExport = {
                         // C21 Stage 1 - standardized filename + identity row
                         // (project + signed-in email on the PDF cover).
                         val file = app.fynlo.logic.ExportUtility.exportCacheFile(
@@ -425,13 +430,6 @@ val borrowers by viewModel.borrowers.collectAsState()
                         ))
                     },
                 )
-                LedgerTopBarActionButton(
-                    icon = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    onClick = { showDeleteConfirm = true },
-                    tint = MaterialTheme.colorScheme.error,
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.18f),
-                )
             }
         }
     ) { padding ->
@@ -445,48 +443,22 @@ val borrowers by viewModel.borrowers.collectAsState()
         ) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    Text("Total Receivable", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // C16 (3.2.41) - Lent-side outstanding is a receivable
-                    // (asset), so positive outstanding renders green
-                    // (semantic_income), not red. When fully repaid
-                    // (zero) the number is neutral onSurface rather than
-                    // green - green would imply "extra income"; the
-                    // borrower simply finished paying.
-                    Text(
-                        CurrencyFormatter.hero(totalOutstanding, currencyCode, locale),
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (totalOutstanding > 0) Emerald500
-                                    else MaterialTheme.colorScheme.onSurface
-                        )
+                    StatementBalance(
+                        total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
+                        principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
+                        interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
+                        payable = false, settled = totalOutstanding <= 0.0,
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        DetailItem(
-                            if (usePaise) "Principal remaining" else "Principal Outstanding",
-                            CurrencyFormatter.detail(principalOutstanding, currencyCode, locale),
-                        )
-                        DetailItem("Interest Due", CurrencyFormatter.detail(interestOutstanding, currencyCode, locale))
-                        DetailItem(
-                            if (usePaise && totalOutstanding <= 0.0) "Paid in full" else "Total Receivable",
-                            if (usePaise && totalOutstanding <= 0.0) ""
-                            else CurrencyFormatter.detail(totalOutstanding, currencyCode, locale),
-                        )
-                    }
                     if (borrower.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "Interest before reduction: ${CurrencyFormatter.detail(interest, currencyCode, locale)}",
+                                "Interest before reduction: ${CurrencyFormatter.exact(interest, currencyCode, locale)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                "Reduced / waived: -${CurrencyFormatter.detail(borrower.interestWaived, currencyCode, locale)}",
+                                "Reduced / waived: -${CurrencyFormatter.exact(borrower.interestWaived, currencyCode, locale)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -497,149 +469,36 @@ val borrowers by viewModel.borrowers.collectAsState()
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
                             body = "Interest due is zero for now because extra interest was already collected. Interest will continue adding from the loan date.",
-                            advance = CurrencyFormatter.detail(advanceInterest, currencyCode, locale),
+                            advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = Emerald500,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Disbursed from",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                moneyTrail.disbursedFrom,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            )
-                        }
-                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    StatementLine("Disbursed from", moneyTrail.disbursedFrom)
+                    StatementLine("Loan date", DateUtils.formatToDisplay(borrower.date))
+                    StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
+                    StatementLine("Interest rate", interestRateLabel(borrower.rate))
+                    StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
                     Spacer(Modifier.height(8.dp))
                     MoneyTrailSummaryCard(
                         rows = listOf(
-                            "Given" to "${CurrencyFormatter.detail(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
-                            "Principal collected" to CurrencyFormatter.detail(moneyTrail.principalCollected, currencyCode, locale),
-                            "Remaining principal" to CurrencyFormatter.detail(moneyTrail.remainingPrincipal, currencyCode, locale),
+                            "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
+                            "Principal collected" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
+                            "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailItem(
-                            "Loan date",
-                            DateUtils.formatToDisplay(borrower.date),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailItem(
-                            "Due date",
-                            borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailItem(
-                            "Interest rate",
-                            interestRateLabel(borrower.rate),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailItem(
-                            "Interest method",
-                            interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
                 }
             }
 
             if (totalOutstanding > 0) {
                 item {
                     DetailActionButton(
-                        text = "Collect Payment",
+                        text = "Collect payment",
                         icon = Icons.Default.Payments,
                         onClick = { showCollectDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         emphasized = true,
                     )
-                }
-            }
-
-            // C12 Stage 3 - Send Reminder is a primary-tier action for the
-            // borrower workflow (chasing repayment is the most common action
-            // after Collect). Placed right under Collect; opens a channel
-            // picker so the user chooses WhatsApp vs SMS once instead of
-            // both icons cluttering the row.
-            item {
-                DetailActionButton(
-                    text = "Send Reminder",
-                    icon = Icons.Default.NotificationsActive,
-                    onClick = { showReminderPicker = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (borrower.rate > 0.0 && interestOutstanding > 0.0) {
-                item {
-                    DetailActionButton(
-                        text = "Waive interest",
-                        icon = Icons.Default.MoneyOff,
-                        onClick = { showWaiveInterestDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            // C12 Stage 3 - NPA + Write Off were per-card actions in the old
-            // LendingCard. They live here now as secondary buttons under the
-            // primary collect/reminder pair. Write Off is only meaningful while
-            // there's outstanding balance to charge off.
-            item {
-                val isDefaulted = borrower.status == "Defaulted"
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DetailActionButton(
-                        text = if (isDefaulted) "Restore Active" else "Mark NPA",
-                        icon = if (isDefaulted) Icons.Default.Block else Icons.Default.Warning,
-                        onClick = { showDefaultConfirm = true },
-                        modifier = Modifier.weight(1f),
-                        warning = !isDefaulted,
-                    )
-                    if (totalOutstanding > 0) {
-                        DetailActionButton(
-                            text = "Write Off",
-                            icon = Icons.Default.MoneyOff,
-                            onClick = { showWriteOffConfirm = true },
-                            modifier = Modifier.weight(1f),
-                            destructive = true,
-                        )
-                    }
                 }
             }
 
@@ -874,7 +733,7 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale) {
             }
         }
         Text(
-            "+${CurrencyFormatter.detail(payment.amount, currencyCode, locale)}",
+            "+${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontWeight = FontWeight.ExtraBold,
                 color = Emerald500
@@ -914,10 +773,10 @@ fun paymentHistoryDetails(
 ): List<String> = buildList {
     val parts = mutableListOf<String>()
     if (principal > 0.01) {
-        parts += "${if (isDebt) "Principal paid" else "Principal collected"} ${CurrencyFormatter.detail(principal, currencyCode, locale)}"
+        parts += "${if (isDebt) "Principal paid" else "Principal collected"} ${CurrencyFormatter.exact(principal, currencyCode, locale)}"
     }
     if (interest > 0.01) {
-        parts += "${if (isDebt) "Interest paid" else "Interest collected"} ${CurrencyFormatter.detail(interest, currencyCode, locale)}"
+        parts += "${if (isDebt) "Interest paid" else "Interest collected"} ${CurrencyFormatter.exact(interest, currencyCode, locale)}"
     }
     if (parts.isNotEmpty()) add(parts.joinToString(" * "))
 

@@ -564,10 +564,10 @@ interface FynloDao {
     @Query("DELETE FROM monthly_closes WHERE id = :id")
     suspend fun deleteMonthlyCloseById(id: String)
 
-    @Query("SELECT * FROM undo_actions WHERE consumedAt = 0 AND expiresAt > :now ORDER BY createdAt DESC LIMIT 1")
+    @Query("SELECT * FROM undo_actions WHERE consumedAt = 0 AND expiresAt > :now ORDER BY createdAt DESC, rowid DESC LIMIT 1")
     suspend fun getLatestUndoAction(now: Long): UndoAction?
 
-    @Query("SELECT * FROM undo_actions WHERE consumedAt = 0 AND expiresAt > :now ORDER BY createdAt DESC")
+    @Query("SELECT * FROM undo_actions WHERE consumedAt = 0 AND expiresAt > :now ORDER BY createdAt DESC, rowid DESC")
     fun getAvailableUndoActions(now: Long): Flow<List<UndoAction>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -3,6 +3,8 @@ package app.fynlo.ui.screens
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,9 @@ import androidx.fragment.app.FragmentActivity
 import app.fynlo.data.PinManager
 import app.fynlo.ui.theme.*
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class PinMode { ENTER, SET, CONFIRM }
 
@@ -60,8 +65,13 @@ fun PinScreen(
     var pin         by remember { mutableStateOf("") }
     var firstPin    by remember { mutableStateOf("") }
     var error       by remember { mutableStateOf("") }
-    var attempts    by remember { mutableIntStateOf(0) }
     var currentMode by remember { mutableStateOf(mode) }
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 660
+    val shortSetup = mode != PinMode.ENTER && compact
+    val keySize = if (shortSetup) 50.dp else if (compact) 56.dp else 68.dp
+    val gap = if (shortSetup) 4.dp else if (compact) 6.dp else 12.dp
 
     // Only show biometric button when:
     // 1. We're in ENTER mode (not setting a new PIN)
@@ -75,11 +85,15 @@ fun PinScreen(
     }
 
     fun triggerBiometric() {
+        if (checking) return
         val activity = context as? FragmentActivity ?: return
         val executor = ContextCompat.getMainExecutor(context)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                onSuccess()
+                if (!checking) {
+                    checking = true
+                    onSuccess()
+                }
             }
             override fun onAuthenticationError(code: Int, msg: CharSequence) {
                 // Cancelled / lockout / no hardware — show PIN, clear error
@@ -131,7 +145,7 @@ fun PinScreen(
 
     fun onKey(key: String) {
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        if (pin.length >= 4) return
+        if (checking || pin.length >= 4) return
         val newPin = pin + key
         pin = newPin
         error = ""
@@ -139,14 +153,18 @@ fun PinScreen(
         if (newPin.length == 4) {
             when (currentMode) {
                 PinMode.ENTER -> {
-                    if (pinMgr.verifyPin(newPin)) {
-                        attempts = 0
-                        onSuccess()
-                    } else {
-                        attempts++
-                        error = if (attempts >= 5) "Too many attempts. Try again later."
-                                else "Wrong PIN. ${app.fynlo.logic.pluralize(5 - attempts, "attempt")} left."
-                        pin = ""
+                    checking = true
+                    scope.launch {
+                        val matches = withContext(Dispatchers.Default) { pinMgr.verifyPin(newPin) }
+                        val resumed = (context as? FragmentActivity)?.lifecycle?.currentState ==
+                            androidx.lifecycle.Lifecycle.State.RESUMED
+                        if (matches && resumed) {
+                            onSuccess()
+                        } else {
+                            error = if (matches) "" else "Wrong PIN. Try again."
+                            pin = ""
+                            checking = false
+                        }
                     }
                 }
                 PinMode.SET -> {
@@ -184,34 +202,29 @@ fun PinScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 22.dp, vertical = 24.dp),
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = gap),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 2.dp,
-            shadowElevation = 0.dp,
-            border = androidx.compose.foundation.BorderStroke(
-                0.5.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            ),
+            modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
+            color = MaterialTheme.colorScheme.background,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                modifier = Modifier.padding(vertical = gap),
             ) {
-                Box(
+                if (!shortSetup) Box(
                     modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(22.dp))
+                        .size(52.dp)
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (currentMode == PinMode.ENTER) Icons.Default.LockOpen else Icons.Default.Lock,
+                        Icons.Default.Lock,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp),
@@ -223,8 +236,8 @@ fun PinScreen(
                         title,
                         style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
+                    if (!shortSetup) Spacer(Modifier.height(6.dp))
+                    if (!shortSetup) Text(
                         subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -239,8 +252,8 @@ fun PinScreen(
                     repeat(4) { i ->
                         Box(
                             modifier = Modifier
-                                .size(width = 30.dp, height = 10.dp)
-                                .clip(RoundedCornerShape(50))
+                                .size(14.dp)
+                                .clip(CircleShape)
                                 .background(
                                     if (i < pin.length) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerHighest
@@ -249,7 +262,7 @@ fun PinScreen(
                     }
                 }
 
-                Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
+                if (!shortSetup || error.isNotBlank()) Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
                     if (error.isNotBlank()) {
                         Text(
                             error,
@@ -259,14 +272,14 @@ fun PinScreen(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                     listOf(
                         listOf("1", "2", "3"),
                         listOf("4", "5", "6"),
                         listOf("7", "8", "9"),
                         listOf("bio", "0", "<")
                     ).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                             row.forEach { key ->
                                 when (key) {
                                     "bio" -> if (canUseBiometric) {
@@ -275,8 +288,8 @@ fun PinScreen(
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 triggerBiometric()
                                             },
-                                            modifier = Modifier.size(68.dp),
-                                            shape    = RoundedCornerShape(20.dp),
+                                            modifier = Modifier.size(keySize),
+                                            shape    = CircleShape,
                                             colors = IconButtonDefaults.filledTonalIconButtonColors(
                                                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                                                 contentColor = MaterialTheme.colorScheme.primary,
@@ -285,17 +298,17 @@ fun PinScreen(
                                             Icon(Icons.Default.Fingerprint, "Use biometric", Modifier.size(30.dp))
                                         }
                                     } else {
-                                        Box(Modifier.size(68.dp))
+                                        Box(Modifier.size(keySize))
                                     }
                                     "<" -> FilledTonalIconButton(
                                         onClick  = {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (pin.isNotEmpty()) pin = pin.dropLast(1)
+                                            if (!checking && pin.isNotEmpty()) pin = pin.dropLast(1)
                                         },
-                                        modifier = Modifier.size(68.dp),
-                                        shape    = RoundedCornerShape(20.dp),
+                                        modifier = Modifier.size(keySize),
+                                        shape    = CircleShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
                                         ),
                                     ) {
@@ -303,15 +316,15 @@ fun PinScreen(
                                     }
                                     else -> Button(
                                         onClick  = { onKey(key) },
-                                        modifier = Modifier.size(68.dp),
-                                        shape    = RoundedCornerShape(20.dp),
+                                        modifier = Modifier.size(keySize),
+                                        shape    = CircleShape,
                                         contentPadding = PaddingValues(0.dp),
                                         colors   = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
                                             contentColor   = MaterialTheme.colorScheme.onSurface,
                                         )
                                     ) {
-                                        Text(key, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                        Text(key, fontSize = 24.sp, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }

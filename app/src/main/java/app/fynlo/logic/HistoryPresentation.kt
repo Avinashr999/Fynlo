@@ -15,12 +15,20 @@ enum class HistoryFilter(val label: String) {
     }
 }
 
-fun Transaction.matchesHistoryQuery(query: String, accountNames: Map<String, String>): Boolean {
-    val text = query.trim()
-    return text.isEmpty() || listOf(
-        category, subcat, person, desc, notes, date, amount.toString(),
-        displayFromAcct(accountNames), displayToAcct(accountNames),
-    ).any { it.contains(text, ignoreCase = true) }
+private val historyWhitespace = Regex("\\s+")
+
+internal fun historyTerms(query: String): List<String> = query.replace(",", "").replace("\u20b9", "")
+    .trim().split(historyWhitespace).filter(String::isNotEmpty)
+
+fun Transaction.matchesHistoryQuery(query: String, accountNames: Map<String, String>): Boolean =
+    matchesHistoryQuery(historyTerms(query), accountNames)
+
+internal fun Transaction.matchesHistoryQuery(terms: List<String>, accountNames: Map<String, String>): Boolean {
+    if (terms.isEmpty()) return true
+    val displayDate = date.split('-').reversed().joinToString("-")
+    val fields = listOf(type, category, subcat, person, desc, notes, date, displayDate,
+        java.math.BigDecimal.valueOf(amount).toPlainString(), displayFromAcct(accountNames), displayToAcct(accountNames))
+    return terms.all { term -> fields.any { it.contains(term, ignoreCase = true) } }
 }
 
 data class HistoryCashTotals(val moneyIn: Double, val moneyOut: Double, val transfers: Double)

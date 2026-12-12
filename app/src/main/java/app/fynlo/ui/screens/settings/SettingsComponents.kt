@@ -63,16 +63,10 @@ private val Amber = SemanticAmber
 
 @Composable
 internal fun SettingsSectionLabel(title: String) {
-    // C18 (3.2.20) - removed the emerald `*` bullet + emerald-coloured text.
-    // The audit called this inconsistent with the rest of the app, where
-    // section headers are plain bold on default surface colour. The Danger
-    // Zone header (further below) keeps its red bullet because it serves
-    // a distinct attention-grabbing role; ordinary "Personalization",
-    // "Notifications", "Formatting" etc. don't need it.
     Text(
         title,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 2.dp, bottom = 10.dp, top = 4.dp),
     )
 }
@@ -81,8 +75,8 @@ internal fun SettingsSectionLabel(title: String) {
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = null,
@@ -107,8 +101,8 @@ internal fun SettingsExpandableCard(
     val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = null,
@@ -147,7 +141,7 @@ internal fun SettingsExpandableCard(
             if (expanded) {
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = TemplateBorder,
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -156,7 +150,6 @@ internal fun SettingsExpandableCard(
             }
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
@@ -164,7 +157,7 @@ internal fun SettingsDivider() {
     HorizontalDivider(
         modifier  = Modifier.padding(start = 54.dp, top = 6.dp, bottom = 6.dp),
         thickness = 0.5.dp,
-        color     = TemplateBorder
+        color     = MaterialTheme.colorScheme.outlineVariant
     )
 }
 
@@ -271,7 +264,7 @@ internal fun SettingsIconBubble(icon: ImageVector, color: Color) {
         Modifier.size(32.dp),
         Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(21.dp), tint = if (color == MaterialTheme.colorScheme.error) color else MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(icon, null, Modifier.size(21.dp), tint = if (color == MaterialTheme.colorScheme.error) color else MaterialTheme.colorScheme.primary)
     }
 }
 

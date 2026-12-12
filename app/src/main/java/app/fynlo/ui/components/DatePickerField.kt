@@ -59,14 +59,13 @@ fun DatePickerField(
         (currentYear - 80)..(currentYear + 50)
     }
 
-    val state = key(initialMillis) {
-        rememberDatePickerState(
-            initialSelectedDateMillis = initialMillis,
-            yearRange = yearRange,
-        )
-    }
-
     if (showPicker) {
+        val state = key(initialMillis) {
+            rememberDatePickerState(
+                initialSelectedDateMillis = initialMillis,
+                yearRange = yearRange,
+            )
+        }
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
             confirmButton = {

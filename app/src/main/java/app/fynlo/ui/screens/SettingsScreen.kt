@@ -475,14 +475,14 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()).imePadding()
-            .padding(horizontal = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         SettingsCard {
             SettingsActionRow(
                 icon = Icons.Default.Lightbulb,
                 color = Green,
                 title = "Ledger guide",
-                subtitle = "Safe entries, backups, Book check, and history"
+                    subtitle = "Payments, backups and history"
             ) { showWhatsNew = true }
         }
         Spacer(Modifier.height(16.dp))

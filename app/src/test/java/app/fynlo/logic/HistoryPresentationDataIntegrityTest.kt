@@ -36,6 +36,8 @@ class HistoryPresentationDataIntegrityTest {
         listOf(" hdfc ", "family cash", "rb", "August", "Payment", "100.25", "2026-09")
             .forEach { assertTrue(it, entry.matchesHistoryQuery(it, names)) }
         assertFalse(entry.matchesHistoryQuery("does not exist", names))
+        assertTrue(entry.copy(amount = 125500.25).matchesHistoryQuery("RB \u20b91,25,500.25 family 26-09-2026", names))
+        assertFalse(entry.matchesHistoryQuery("August missing", names))
         assertTrue(entry.matchesHistoryQuery(" ", names))
         assertTrue(entry.matchesHistoryQuery("Old cash", emptyMap()))
     }

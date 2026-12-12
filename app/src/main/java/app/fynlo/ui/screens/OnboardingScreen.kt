@@ -2,6 +2,8 @@
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -200,6 +202,8 @@ private val pages = listOf(
 fun OnboardingScreen(onComplete: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
     val current = pages[page]
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val compact = config.screenHeightDp < 700 || config.fontScale > 1.15f
 
     Box(Modifier.fillMaxSize().background(
         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -211,12 +215,13 @@ fun OnboardingScreen(onComplete: () -> Unit) {
         )
     )) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
+                .padding(if (compact) 16.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                modifier = Modifier.size(208.dp).clip(RoundedCornerShape(28.dp)),
+                modifier = Modifier.size(if (compact) 116.dp else 208.dp).clip(RoundedCornerShape(28.dp)),
                 color    = current.color.copy(alpha = 0.10f)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -224,7 +229,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 40.dp))
 
             AnimatedContent(targetState = page, label = "page",
                 transitionSpec = { fadeIn() togetherWith fadeOut() }
@@ -241,7 +246,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(if (compact) 16.dp else 40.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pages.indices.forEach { i ->
@@ -254,7 +259,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(if (compact) 12.dp else 32.dp))
 
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 if (page > 0) {
@@ -272,7 +277,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                         }
                     },
                     shape   = RoundedCornerShape(12.dp),
-                    modifier = Modifier.height(48.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     colors  = ButtonDefaults.buttonColors(containerColor = current.color)
                 ) {
                     Text(

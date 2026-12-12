@@ -333,7 +333,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
         .groupBy { it.type.ifBlank { "Other" } }
         .mapValues { e -> e.value.sumOf { it.currentVal } }
         .entries.sortedByDescending { it.value }
-    val chartColors = listOf(Emerald600, SemanticBlue, SemanticAmber, SemanticRed, Carbon500)
+    var showAllocation by rememberSaveable { mutableStateOf(false) }
     val locale = LocalLocale.current.platformLocale
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -345,7 +345,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
             ) {
                 item {
                     PremiumScreenHeader(
-                        title = "Investments",
+                        title = "Portfolio",
                         horizontalPadding = 0.dp,
                         action = {
                             FilledIconButton(
@@ -396,7 +396,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
             ) {
                 item {
                     PremiumScreenHeader(
-                        title = "Investments",
+                        title = "Portfolio",
                         horizontalPadding = 0.dp,
                         action = {
                             FilledIconButton(
@@ -436,87 +436,21 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                     )
                 }
 
-                // C14 allocation visual (audit #2): stacked horizontal bar
-                // by investment type with a legend below. Each segment's
-                // width is proportional to its currentVal share of the
-                // portfolio. Hidden when only one holding type exists
-                // (the bar would just be a single block — no information).
-                if (allocation.size >= 2 && portfolioValue > 0) {
-                    item {
-                        val visibleAllocation = allocation.take(3)
-                        LedgerPanel(Modifier.padding(bottom = 16.dp)) {
-                            LedgerSectionTitle(
-                                "Allocation",
-                                count = if (allocation.size > 3) "Top 3 of ${allocation.size}" else "${allocation.size} types",
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            // Stacked bar
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .height(12.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                visibleAllocation.forEachIndexed { i, (_, value) ->
-                                    val frac = (value / portfolioValue).toFloat().coerceIn(0f, 1f)
-                                    if (frac > 0f) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxHeight()
-                                                .weight(frac)
-                                                .background(chartColors[i % chartColors.size])
-                                        )
-                                    }
-                                }
-                            }
-                            // Legend
-                            Spacer(Modifier.height(8.dp))
-                            visibleAllocation.forEachIndexed { i, (type, value) ->
-                                    val pct = (value / portfolioValue * 100).toInt()
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    Arrangement.SpaceBetween,
-                                    Alignment.CenterVertically,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            Modifier.size(10.dp).clip(CircleShape)
-                                                .background(chartColors[i % chartColors.size])
-                                        )
-                                        Text(type,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-                                    }
-                                    val rowValueText = if (isPrivacy) "Hidden" else "${CurrencyFormatter.detail(value, currencyCode, locale)} - $pct%"
-                                    Text(
-                                        rowValueText,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            if (allocation.size > visibleAllocation.size) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "${allocation.size - visibleAllocation.size} smaller type${if (allocation.size - visibleAllocation.size == 1) "" else "s"} grouped in the portfolio total.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+            if (allocation.size >= 2 && portfolioValue > 0) {
+                item {
+                    TextButton(onClick = { showAllocation = !showAllocation }, modifier = Modifier.fillMaxWidth()) {
+                        Text("By investment type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                        Icon(if (showAllocation) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    }
+                    if (showAllocation) Column(Modifier.padding(bottom = 12.dp)) {
+                        allocation.forEach { (type, value) ->
+                            val share = String.format(locale, "%.1f%%", value / portfolioValue * 100)
+                            StatementLine(type, if (isPrivacy) "Hidden" else
+                                "${CurrencyFormatter.exact(value, currencyCode, locale)} ($share)")
                         }
                     }
                 }
-
-                // Holdings list — section header to mark the transition
-                // from portfolio-level to per-holding info.
-                item {
-                    Text("Holdings",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-                }
+            }
 
                 itemsIndexed(visibleInvestments, key = { _, i -> i.id }) { index, invest ->
                     InvestmentCard(
@@ -560,7 +494,7 @@ private fun CompactPortfolioSummary(
     isPortfolioUp: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val positiveColor = MaterialTheme.colorScheme.onSurface
+    val positiveColor = if (isPrivacy || portfolioGrowth == 0.0) MaterialTheme.colorScheme.onSurface else app.fynlo.ui.theme.LedgerIncome
     val negativeColor = MaterialTheme.colorScheme.error
     var showPerformance by rememberSaveable { mutableStateOf(false) }
     Surface(
@@ -574,52 +508,31 @@ private fun CompactPortfolioSummary(
             modifier = Modifier.padding(vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Portfolio value",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        if (isPrivacy) "Hidden" else CurrencyFormatter.detail(portfolioValue, currencyCode, locale),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        "${if (isPrivacy) "Hidden" else CurrencyFormatter.detail(netInvested, currencyCode, locale)} invested",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Column(Modifier.padding(start = 8.dp, top = 2.dp), horizontalAlignment = Alignment.End) {
-                    Text(
-                        "$holdings holdings",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                        maxLines = 1,
-                    )
-                    IconButton(onClick = { showPerformance = !showPerformance }) {
-                        Icon(if (showPerformance) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "Performance details")
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Portfolio value", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(app.fynlo.logic.pluralize(holdings, "holding"), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!cagr.isNaN() || !xirr.isNaN()) IconButton(onClick = { showPerformance = !showPerformance }) {
+                    Icon(if (showPerformance) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "Performance details")
                 }
             }
+            Text(if (isPrivacy) "Hidden" else CurrencyFormatter.exact(portfolioValue, currencyCode, locale),
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text(if (isPrivacy) "Invested amount hidden" else "Invested ${CurrencyFormatter.exact(netInvested, currencyCode, locale)}",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PortfolioMiniMetric(
-                    label = "Gain",
-                    value = if (isPrivacy) "Hidden" else if (isPortfolioUp) "+${CurrencyFormatter.detail(portfolioGrowth, currencyCode, locale)}" else CurrencyFormatter.negative(portfolioGrowth, currencyCode, locale),
-                    valueColor = if (isPortfolioUp) positiveColor else negativeColor,
+                    label = "Gain / loss",
+                    value = if (isPrivacy) "Hidden" else (if (portfolioGrowth > 0) "+" else "") + CurrencyFormatter.exact(portfolioGrowth, currencyCode, locale),
+                    valueColor = if (isPrivacy || isPortfolioUp) positiveColor else negativeColor,
                     modifier = Modifier.weight(1f),
                 )
                 PortfolioMiniMetric(
                     label = "Return",
-                    value = if (isPrivacy) "Hidden" else "${if (isPortfolioUp) "+" else ""}${String.format(locale, "%.1f", growthPct)}%",
-                    valueColor = if (isPortfolioUp) positiveColor else negativeColor,
+                    value = if (isPrivacy) "Hidden" else "${if (portfolioGrowth > 0) "+" else ""}${String.format(locale, "%.1f", growthPct)}%",
+                    valueColor = if (isPrivacy || isPortfolioUp) positiveColor else negativeColor,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -683,12 +596,12 @@ private fun PortfolioMiniMetric(
         ) {
             Text(
                 label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 value,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = valueColor,
             )
         }
@@ -722,7 +635,7 @@ fun InvestmentCard(
     val moneyTrail = remember(invest, debts, transactions, accountIdToName) {
         MoneyTrail.investment(invest, debts, transactions, accountIdToName)
     }
-    val positiveColor = MaterialTheme.colorScheme.primary
+    val positiveColor = app.fynlo.ui.theme.LedgerIncome
     val negativeColor = MaterialTheme.colorScheme.error
     var menuOpen by remember { mutableStateOf(false) }
     var showReturnDetails by rememberSaveable(invest.id) { mutableStateOf(false) }
@@ -740,18 +653,10 @@ fun InvestmentCard(
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
-                    Box(
-                        Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.TrendingUp, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             invest.name,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2,
                         )
@@ -777,56 +682,22 @@ fun InvestmentCard(
                         DropdownMenuItem(text = { Text("Details & proof") }, onClick = { menuOpen = false; showReturnDetails = !showReturnDetails })
                         DropdownMenuItem(text = { Text("Valuation History") }, onClick = { menuOpen = false; onViewHistory() })
                         DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Delete", color = SemanticRed) }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            val gainLossText = if (isPrivacy) "Hidden"
-            else if (isProfit) "+${CurrencyFormatter.hero(growth, currencyCode)}"
-            else CurrencyFormatter.negative(growth, currencyCode)
-            val growthPctText = if (isPrivacy) "Hidden"
-            else "${if (isProfit) "+" else ""}${String.format(LocalLocale.current.platformLocale, "%.1f", growthPercent)}%"
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        "Current value",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        if (isPrivacy) "Hidden" else CurrencyFormatter.detail(invest.currentVal, currencyCode),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        "Invested ${if (isPrivacy) "Hidden" else CurrencyFormatter.detail(invest.invested, currencyCode)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(0.8f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Gain / loss", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        gainLossText,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (growth < 0) negativeColor else MaterialTheme.colorScheme.onSurface,
-                    )
-                        Text(
-                            growthPctText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                }
-            }
+            val gainLossText = if (isPrivacy) "Hidden" else
+                (if (growth > 0) "+" else "") + CurrencyFormatter.exact(growth, currencyCode)
+            val growthPctText = String.format(LocalLocale.current.platformLocale, "%.1f", growthPercent)
+            StatementLine("Current value", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.currentVal, currencyCode))
+            StatementLine("Invested", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.invested, currencyCode))
+            StatementLine(if (isPrivacy) "Gain / loss" else "Gain / loss ($growthPctText%)", gainLossText,
+                when {
+                    isPrivacy || growth == 0.0 -> MaterialTheme.colorScheme.onSurface
+                    isProfit -> positiveColor
+                    else -> negativeColor
+                })
 
             if (showReturnDetails && moneyTrail.fundedFrom.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
@@ -1032,7 +903,7 @@ fun UpdateInvestmentValueDialog(
 
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     app.fynlo.ui.components.FormDialog(
-        title = "Log New Valuation",
+        title = "Update value",
         onDismiss = onDismiss,
     ) {
         Text(investment.name, style = MaterialTheme.typography.titleSmall,
@@ -1059,7 +930,7 @@ fun UpdateInvestmentValueDialog(
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = notes, onValueChange = { notes = it },
-            placeholder = { Text("Why did the value change-") },
+            placeholder = { Text("Why did the value change?") },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
         )
 

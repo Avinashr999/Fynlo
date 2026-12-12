@@ -150,6 +150,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
     }
     var showOrphanDialog by remember { mutableStateOf(false) }
 
+    if (!isPrivacy) {
     if (showAddTxn) {
         AddTransactionDialog(
             onDismiss = { showAddTxn = false },
@@ -293,6 +294,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
         }
         PortfolioBreakdownSheet(title, data, icon, color, { activeBreakdownType = null }, currencyCode = currencyCode)
     }
+    }
 
     if (!isSyncReady) {
         DashboardLoadingSkeleton()
@@ -313,7 +315,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
         // canonical account row; surface the count + a one-tap repair
         // action so users can re-attach orphans to real accounts (which
         // then reflects in balances + net worth on next recalc).
-        if (orphans.isNotEmpty()) {
+        if (!isPrivacy && orphans.isNotEmpty()) {
             Surface(
                 onClick = { showOrphanDialog = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -380,7 +382,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
             onDebts = { onNavigateToScreen("loans_hub?tab=1") },
         )
-        if (showBalanceBreakdown) {
+        if (!isPrivacy && showBalanceBreakdown) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 NeoInsightRow("Bank balances", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
                 NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
@@ -389,11 +391,11 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Net-worth trend chart card (tap -> full history) -------------------
         val bookNeedsAttention = ledgerReport.criticalCount > 0
-        if (bookNeedsAttention) {
+        if (!isPrivacy && bookNeedsAttention) {
             DashboardConfidenceCard(
                 report = ledgerReport,
                 syncStatus = syncStatus,
@@ -404,8 +406,9 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             Spacer(Modifier.height(12.dp))
         }
 
-        // -- Quick actions -----------------------------------------------------
-        Column {
+            if (isPrivacy) {
+                TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
+            } else {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 NeoAction("Income", Icons.Default.SouthWest, LedgerIncome, Modifier.weight(1f)) { addTxnIncome = true; showAddTxn = true }
                 NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
@@ -416,17 +419,19 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // -- Accounts ----------------------------------------------------------
-        val activeAccountByName = activeAccounts.associateBy { it.name }
-        val visibleAccountEntries = summary.accountBreakdown.entries.filter { activeAccountByName[it.key] != null }
+        val activeAccountByName = remember(activeAccounts) { activeAccounts.associateBy { it.name } }
+        val visibleAccountEntries = remember(summary.accountBreakdown, activeAccountByName) {
+                    summary.accountBreakdown.entries.filter { it.key in activeAccountByName }
+                }
         Column {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(fmt(visibleAccountEntries.sumOf { it.value }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                IconButton(onClick = {
+                if (!isPrivacy) IconButton(onClick = {
                     accountDialogInitial = null
                     accountDialogDefaultType = "Bank"
                     showAccountDialog = true
@@ -434,9 +439,8 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
                     Icon(Icons.Default.Add, contentDescription = "Add Account", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-            Spacer(Modifier.height(4.dp))
             if (visibleAccountEntries.isEmpty()) {
-                EmptyAccountsCard(
+                if (!isPrivacy) EmptyAccountsCard(
                     onAddAccount = {
                         accountDialogInitial = null
                         accountDialogDefaultType = "Bank"
@@ -456,7 +460,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
                         balance = fmt(entry.value),
                         icon = iconFor(entry.key),
                         onClick = { onNavigateToScreen("statement/${android.net.Uri.encode(entry.key)}") },
-                        onEdit = account?.let { account ->
+                        onEdit = account?.takeUnless { isPrivacy }?.let { account ->
                             {
                                 accountDialogInitial = account
                                 showAccountDialog = true
@@ -467,7 +471,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(10.dp))
 
         // -- Insights ----------------------------------------------------------
         val hasDailyInterest =
@@ -478,10 +482,11 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
                 owed = fmt(summary.dailyDebtInterestAccrued),
                 net = fmt(summary.dailyNetWorthInterestEffect),
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
         }
 
-        val recentTransactions = remember(allTransactionsHome) {
+        if (isPrivacy) return@Column
+            val recentTransactions = remember(allTransactionsHome) {
             dashboardRecentActivity(allTransactionsHome)
         }
         val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -1304,7 +1309,7 @@ private fun SectionHeader(title: String) {
 private fun NeoAction(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 80.dp),
+        modifier = modifier.heightIn(min = 72.dp),
         shape = RoundedCornerShape(8.dp),
         color = Color.Transparent,
         tonalElevation = 0.dp,
@@ -1315,8 +1320,8 @@ private fun NeoAction(label: String, icon: ImageVector, color: Color, modifier: 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Box(Modifier.size(48.dp).clip(CircleShape).background(color.copy(alpha = 0.10f)), Alignment.Center) {
-                Icon(icon, null, Modifier.size(24.dp), tint = color)
+            Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = 0.10f)), Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = color)
             }
             Text(
                 label,
@@ -1349,8 +1354,8 @@ private fun NeoAccountRow(
                 onClick = onClick,
                 onLongClick = onEdit,
                 )
-                .heightIn(min = 56.dp)
-                .padding(vertical = 12.dp),
+                .heightIn(min = 52.dp)
+                .padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1373,12 +1378,13 @@ private fun NeoAccountRow(
                 modifier = Modifier.widthIn(max = 160.dp),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
             Icon(Icons.Default.ChevronRight, null, Modifier.padding(start = 8.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    HorizontalDivider(modifier = Modifier.padding(start = 48.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -40,6 +40,8 @@ fun AccountStatementScreen(
     val currencySymbol = app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)
     val account      = accounts.find { it.name == accountName }
     val locale       = LocalLocale.current.platformLocale
+    val hidden by viewModel.isPrivacyMode.collectAsState()
+    fun money(value: Double) = if (hidden) "Hidden" else CurrencyFormatter.exact(value, currencyCode, locale)
 
     // C03b Stage #1b-2 (3.2.88) — match by immutable account id first
     // (rename-safe), fall back to stored name for legacy orphan rows.
@@ -82,38 +84,20 @@ fun AccountStatementScreen(
             }
         }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 18.dp)) {
+        Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(8.dp))
             // Balance — flat hero
             if (account != null) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(
-                        0.7.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    ),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(14.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(13.dp),
-                                color = Emerald500.copy(alpha = 0.12f),
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.AccountBalance,
-                                        contentDescription = null,
-                                        tint = Emerald500,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "Current balance",
@@ -127,34 +111,14 @@ fun AccountStatementScreen(
                                 )
                             }
                         }
-                        Text(
-                            CurrencyFormatter.exact(account.balance, currencyCode, locale),
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = if (account.balance >= 0) Emerald500 else SemanticRed,
-                        )
+                        Text(money(account.balance), Modifier.padding(vertical = 6.dp),
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
+                            color = if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurface)
                         accountTrail?.let { trail ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                AccountTrailMetric(
-                                    label = "Opening",
-                                    value = CurrencyFormatter.detail(trail.openingBalance, currencyCode, locale),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                AccountTrailMetric(
-                                    label = "In",
-                                    value = CurrencyFormatter.detail(trail.moneyIn, currencyCode, locale),
-                                    modifier = Modifier.weight(1f),
-                                    valueColor = Emerald500,
-                                )
-                                AccountTrailMetric(
-                                    label = "Out",
-                                    value = CurrencyFormatter.detail(trail.moneyOut, currencyCode, locale),
-                                    modifier = Modifier.weight(1f),
-                                    valueColor = SemanticRed,
-                                )
-                            }
+                            StatementLine("Opening balance", money(trail.openingBalance))
+                            StatementLine("Money in", money(trail.moneyIn), app.fynlo.ui.theme.LedgerIncome)
+                            StatementLine("Money out", money(trail.moneyOut), MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -187,6 +151,7 @@ fun AccountStatementScreen(
                         TransactionItem(
                             txn            = txn,
                             currencyCode   = currencyCode,
+                            isPrivacy      = hidden,
                             onEdit         = {
                                 viewModel.editTransaction(txn, it)
                                 viewModel.showFeedback("Transaction updated")
@@ -207,42 +172,6 @@ fun AccountStatementScreen(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AccountTrailMetric(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
-        border = androidx.compose.foundation.BorderStroke(
-            0.5.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-            Text(
-                value,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = valueColor,
-                maxLines = 1,
-            )
         }
     }
 }

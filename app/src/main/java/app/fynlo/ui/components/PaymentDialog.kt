@@ -36,7 +36,37 @@ import app.fynlo.logic.InterestPolicy
 import java.util.*
 import app.fynlo.ui.theme.*
 
-// --- Collect Loan Repayment -------------------------------------------------
+@Composable
+private fun PaymentSummary(
+    principal: Double,
+    due: Double,
+    total: Double,
+    interest: InterestPolicy.InterestBreakdown,
+    waived: Double,
+    withInterest: Boolean,
+    payable: Boolean,
+    currency: String,
+    locale: Locale,
+) {
+    fun money(value: Double) = CurrencyFormatter.exact(value, currency, locale)
+    Column(Modifier.fillMaxWidth()) {
+        StatementLine("Principal remaining", money(principal))
+        if (withInterest) {
+            StatementLine("Accrued interest", money(interest.accrued))
+            StatementLine(if (payable) "Interest paid" else "Interest collected", money(interest.paid))
+            if (waived > 0.0) StatementLine("Interest waived", money(waived))
+            if (interest.paidAhead > 0.0) StatementLine("Paid ahead", money(interest.paidAhead))
+            StatementLine(if (payable) "Interest payable" else "Interest due", money(due))
+            if (interest.paidAhead > 0.01 && due == 0.0) {
+                Text("Interest paid ahead covers the interest due so far.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+        StatementLine(if (payable) "Total payable" else "Total receivable", money(total), MaterialTheme.colorScheme.primary)
+    }
+}
+
 
 private fun preferredMoneyAccount(accountOptions: List<Account>): Account {
     val realAccounts = accountOptions.filterNot {
@@ -147,76 +177,76 @@ fun CollectPaymentDialog(
         }
     }
 
-    FormDialog(title = "Collect payment", subtitle = "From: ${borrower.name}", onDismiss = onDismiss) {
-                // -- Outstanding summary --------------------------------------
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Outstanding", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text(if (usePaise) "Principal remaining" else "Principal", style = MaterialTheme.typography.bodySmall)
-                            Text(CurrencyFormatter.detail(principalOutstanding, currencyCode, locale),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = SemanticRed)
-                        }
-                        if (borrower.rate > 0) {
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Accrued interest", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(accruedInterest, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Interest collected", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(interestBreakdown.paid, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Emerald500)
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text(
-                                    if (usePaise) "Interest Due" else "Interest (${borrower.rate}% ${InterestEngine.label(borrower.intType, borrower.compoundFrequency)})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Text(CurrencyFormatter.detail(interestOutstanding, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = SemanticAmber)
-                            }
-                            if (borrower.interestWaived > 0.0) {
-                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                    Text("Reduced / waived", style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "-${CurrencyFormatter.detail(borrower.interestWaived, currencyCode, locale)}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Paid ahead", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(interestBreakdown.paidAhead, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Emerald500)
-                            }
-                            if (interestBreakdown.paidAhead > 0.01) {
-                                Text(
-                                    "Interest due is zero until accrued interest catches up. Accrual still continues from the original loan date.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text("Total Due", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                            Text(CurrencyFormatter.detail(totalOutstanding, currencyCode, locale),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
+    val dateError = remember(borrower.date, paymentAsOf) { InterestPolicy.paymentDateError(borrower.date, paymentAsOf) }
+    var confirmFutureDate by remember { mutableStateOf(false) }
+    val recordPayment: () -> Unit = recordPayment@{
+        if (submitting) return@recordPayment
+        submitting = true
+        val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
+        val split = if (usePaise) {
+            InterestPolicy.previewBorrowerPaymentPaise(
+                borrower,
+                InterestEngine.rupeesToPaise(totalAmount),
+                asOf,
+                payments,
+                purpose = paymentPurpose!!,
+            )
+        } else null
+        val finalPrincipal = split?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
+        val finalInterest = split?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
+        val selectedAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
+            InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
+        val interestPeriod = run {
+            InterestPolicy.periodRangeFor(
+                selectedAllocation,
+                currentInterestStartDate,
+                asOf,
+            )
+        }
+        val payment = Payment(
+            id        = app.fynlo.logic.Ids.newId(),
+            loanId    = borrower.id,
+            name      = borrower.name,
+            date      = asOf,
+            type      = when {
+                finalPrincipal > 0 && finalInterest > 0 -> "Both"
+                finalPrincipal > 0 -> "Principal Only"
+                finalInterest > 0 -> "Interest Only"
+                else -> "Both"
+            },
+            amount    = totalAmount,
+            principal = finalPrincipal,
+            interest  = finalInterest,
+            interestPeriodStartDate = interestPeriod.first,
+            interestPeriodEndDate = interestPeriod.second,
+            interestAllocationType = InterestPolicy.allocationFor(finalPrincipal, finalInterest, selectedAllocation),
+            notes     = split?.let { InterestPolicy.notesWithEngineTags(notes, it) } ?: notes,
+            penaltyPaise = split?.penaltyPaise ?: 0L,
+            roundingPaise = split?.roundingPaise ?: 0L,
+        )
+        onConfirm(payment, selectedAccount.name)
+    }
+    FormDialog(title = "Collect payment", subtitle = "From: ${borrower.name}", onDismiss = onDismiss,
+        footer = {
+            Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
+                    },
+                    enabled = isValid && !submitting && dateError == null,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors()
+                ) { Text("Record ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
+            }
+        },
+    ) {
+        PaymentSummary(
+            principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
+            borrower.interestWaived, borrower.rate > 0, payable = false, currencyCode, locale,
+        )
                 Spacer(Modifier.height(16.dp))
 
                 // -- Auto-suggest buttons -------------------------------------
@@ -238,7 +268,7 @@ fun CollectPaymentDialog(
                     ) {
                         Icon(Icons.Default.Payments, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Interest Only - ${CurrencyFormatter.detail(interestOutstanding, currencyCode, locale)}")
+                        Text("Interest only")
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -260,7 +290,7 @@ fun CollectPaymentDialog(
                     ) {
                         Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Full Settlement - ${CurrencyFormatter.detail(totalOutstanding, currencyCode, locale)}")
+                        Text("Full settlement")
                     }
                     Spacer(Modifier.height(12.dp))
                 }
@@ -310,8 +340,8 @@ fun CollectPaymentDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SemanticRed,
-                                focusedLabelColor  = SemanticRed
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                focusedLabelColor  = MaterialTheme.colorScheme.primary
                             )
                         )
                         OutlinedTextField(
@@ -323,8 +353,8 @@ fun CollectPaymentDialog(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SemanticAmber,
-                                focusedLabelColor  = SemanticAmber
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                focusedLabelColor  = MaterialTheme.colorScheme.primary
                             )
                         )
                     }
@@ -337,9 +367,9 @@ fun CollectPaymentDialog(
                         Text("Total collecting: ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(CurrencyFormatter.detail(totalAmount, currencyCode, locale),
+                        Text(CurrencyFormatter.exact(totalAmount, currencyCode, locale),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = Emerald500)
+                            color = LedgerIncome)
                     }
                 }
                 // Lean v1: show Backend-identical allocation preview (no local invent).
@@ -358,26 +388,26 @@ fun CollectPaymentDialog(
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Toward interest", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.towardInterest), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.towardInterest), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = SemanticAmber,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Toward principal", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.towardPrincipal), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.towardPrincipal), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = SemanticRed,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                             if (split.penaltyPaise > 0L) {
                                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                     Text("Penalty on this account", style = MaterialTheme.typography.bodySmall)
                                     Text(
-                                        CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.penaltyPaise), currencyCode, locale),
+                                        CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.penaltyPaise), currencyCode, locale),
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = SemanticAmber,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
@@ -391,14 +421,14 @@ fun CollectPaymentDialog(
                                 Text(
                                     "Paid in full",
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Emerald500,
+                                    color = LedgerIncome,
                                 )
                             }
                             if (paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY ||
                                 interestAllocationType in setOf(InterestPolicy.CURRENT_PERIOD_INTEREST, InterestPolicy.ADVANCE_INTEREST)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Remaining outstanding after", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 )
                             }
@@ -472,7 +502,7 @@ fun CollectPaymentDialog(
                                         }
                                         Text(CurrencyFormatter.exact(acct.balance, currencyCode, locale),
                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (acct.balance >= 0) Emerald500 else MaterialTheme.colorScheme.error)
+                                            color = if (acct.balance >= 0) LedgerIncome else MaterialTheme.colorScheme.error)
                                     }
                                 },
                                 onClick = {
@@ -491,8 +521,6 @@ fun CollectPaymentDialog(
                     onValueChange = { date = it },
                     label = "Payment Date",
                 )
-                val dateError = remember(borrower.date, paymentAsOf) { InterestPolicy.paymentDateError(borrower.date, paymentAsOf) }
-                var confirmFutureDate by remember { mutableStateOf(false) }
                 if (dateError != null) {
                     Text(
                         dateError,
@@ -508,67 +536,6 @@ fun CollectPaymentDialog(
                     label = { Text("Notes") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(24.dp))
-
-                    val recordPayment: () -> Unit = recordPayment@{
-                            if (submitting) return@recordPayment
-                            submitting = true
-                            val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
-                            val split = if (usePaise) {
-                                InterestPolicy.previewBorrowerPaymentPaise(
-                                    borrower,
-                                    InterestEngine.rupeesToPaise(totalAmount),
-                                    asOf,
-                                    payments,
-                                    purpose = paymentPurpose!!,
-                                )
-                            } else null
-                            val finalPrincipal = split?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
-                            val finalInterest = split?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
-                            val selectedAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
-                                InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
-                            val interestPeriod = run {
-                                InterestPolicy.periodRangeFor(
-                                    selectedAllocation,
-                                    currentInterestStartDate,
-                                    asOf,
-                                )
-                            }
-                            val payment = Payment(
-                                id        = app.fynlo.logic.Ids.newId(),
-                                loanId    = borrower.id,
-                                name      = borrower.name,
-                                date      = asOf,
-                                type      = when {
-                                    finalPrincipal > 0 && finalInterest > 0 -> "Both"
-                                    finalPrincipal > 0 -> "Principal Only"
-                                    finalInterest > 0 -> "Interest Only"
-                                    else -> "Both"
-                                },
-                                amount    = totalAmount,
-                                principal = finalPrincipal,
-                                interest  = finalInterest,
-                                interestPeriodStartDate = interestPeriod.first,
-                                interestPeriodEndDate = interestPeriod.second,
-                                interestAllocationType = InterestPolicy.allocationFor(finalPrincipal, finalInterest, selectedAllocation),
-                                notes     = split?.let { InterestPolicy.notesWithEngineTags(notes, it) } ?: notes,
-                                penaltyPaise = split?.penaltyPaise ?: 0L,
-                                roundingPaise = split?.roundingPaise ?: 0L,
-                            )
-                            onConfirm(payment, selectedAccount.name)
-                    }
-                Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
-                        },
-                        enabled = isValid && !submitting && dateError == null,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors()
-                    ) { Text("Record ${CurrencyFormatter.detail(totalAmount, currencyCode, locale)}") }
-                }
                 if (confirmFutureDate) {
                     FynloConfirmDialog(
                         title = "Future payment date?",
@@ -677,72 +644,76 @@ fun PayDebtDialog(
         }
     }
 
-    FormDialog(title = "Pay debt", subtitle = "To: ${debt.name}", onDismiss = onDismiss) {
-                // Outstanding summary
-                Surface(shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("You Owe", style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text(if (usePaise) "Principal remaining" else "Principal", style = MaterialTheme.typography.bodySmall)
-                            Text(CurrencyFormatter.detail(principalOutstanding, currencyCode, locale),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-                        }
-                        if (debt.rate > 0) {
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Accrued interest", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(accruedInterest, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Interest paid", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(interestBreakdown.paid, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.error)
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text(
-                                    if (usePaise) "Interest Due" else "Interest (${debt.rate}%)",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                                Text(CurrencyFormatter.detail(interestOutstanding, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.error)
-                            }
-                            if (debt.interestWaived > 0.0) {
-                                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                    Text("Reduced / waived", style = MaterialTheme.typography.bodySmall)
-                                    Text(
-                                        "-${CurrencyFormatter.detail(debt.interestWaived, currencyCode, locale)}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Paid ahead", style = MaterialTheme.typography.bodySmall)
-                                Text(CurrencyFormatter.detail(interestBreakdown.paidAhead, currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Emerald500)
-                            }
-                            if (interestBreakdown.paidAhead > 0.01) {
-                                Text(
-                                    "Interest due is zero until accrued interest catches up. Accrual still continues from the original debt date.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                            Text("Total Due", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                            Text(CurrencyFormatter.detail(totalOutstanding, currencyCode, locale),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                        }
-                    }
-                }
+    val dateError = remember(debt.date, paymentAsOf) { InterestPolicy.paymentDateError(debt.date, paymentAsOf) }
+    var confirmFutureDate by remember { mutableStateOf(false) }
+    val recordPayment: () -> Unit = recordPayment@{
+        if (submitting) return@recordPayment
+        submitting = true
+        val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
+        val split = if (usePaise) {
+            InterestPolicy.previewDebtPaymentPaise(
+                debt,
+                InterestEngine.rupeesToPaise(totalAmount),
+                asOf,
+                payments,
+                purpose = paymentPurpose!!,
+            )
+        } else null
+        val finalPrincipal = split?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
+        val finalInterest = split?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
+        val selectedAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
+            InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
+        val interestPeriod = run {
+            InterestPolicy.periodRangeFor(
+                selectedAllocation,
+                currentInterestStartDate,
+                asOf,
+            )
+        }
+        val payment = DebtPayment(
+            id        = app.fynlo.logic.Ids.newId(),
+            debtId    = debt.id,
+            name      = debt.name,
+            date      = asOf,
+            type      = when {
+                finalPrincipal > 0 && finalInterest > 0 -> "Both"
+                finalPrincipal > 0 -> "Principal Only"
+                finalInterest > 0 -> "Interest Only"
+                else -> "Both"
+            },
+            amount    = totalAmount,
+            principal = finalPrincipal,
+            interest  = finalInterest,
+            interestPeriodStartDate = interestPeriod.first,
+            interestPeriodEndDate = interestPeriod.second,
+            interestAllocationType = InterestPolicy.allocationFor(finalPrincipal, finalInterest, selectedAllocation),
+            notes     = split?.let { InterestPolicy.notesWithEngineTags(notes, it) } ?: notes,
+            penaltyPaise = split?.penaltyPaise ?: 0L,
+            roundingPaise = split?.roundingPaise ?: 0L,
+        )
+        onConfirm(payment, selectedAccount.name)
+    }
+    FormDialog(title = "Pay debt", subtitle = "To: ${debt.name}", onDismiss = onDismiss,
+        footer = {
+            Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
+                    },
+                    enabled = isValid && !submitting && dateError == null,
+                    shape   = RoundedCornerShape(14.dp),
+                    colors  = ButtonDefaults.buttonColors()
+                ) { Text("Pay ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
+            }
+        },
+    ) {
+        PaymentSummary(
+            principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
+            debt.interestWaived, debt.rate > 0, payable = true, currencyCode, locale,
+        )
                 Spacer(Modifier.height(12.dp))
 
                 // Auto-suggest buttons
@@ -758,7 +729,7 @@ fun PayDebtDialog(
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
                         Icon(Icons.Default.Payments, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Interest Only - ${CurrencyFormatter.detail(interestOutstanding, currencyCode, locale)}")
+                        Text("Interest only")
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -777,7 +748,7 @@ fun PayDebtDialog(
                     colors = ButtonDefaults.filledTonalButtonColors()) {
                         Icon(Icons.Default.DoneAll, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Spacer(Modifier.width(6.dp))
-                        Text("Full Settlement - ${CurrencyFormatter.detail(totalOutstanding, currencyCode, locale)}", color = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Text("Full settlement", color = MaterialTheme.colorScheme.onSecondaryContainer)
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -837,7 +808,7 @@ fun PayDebtDialog(
                     Row(Modifier.fillMaxWidth(), Arrangement.End) {
                         Text("Total paying: ", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(CurrencyFormatter.detail(totalAmount, currencyCode, locale),
+                        Text(CurrencyFormatter.exact(totalAmount, currencyCode, locale),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.error)
                     }
@@ -857,14 +828,14 @@ fun PayDebtDialog(
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Toward interest", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.towardInterest), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.towardInterest), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Toward principal", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.towardPrincipal), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.towardPrincipal), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 )
                             }
@@ -872,9 +843,9 @@ fun PayDebtDialog(
                                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                     Text("Penalty on this account", style = MaterialTheme.typography.bodySmall)
                                     Text(
-                                        CurrencyFormatter.detail(InterestEngine.paiseToRupees(split.penaltyPaise), currencyCode, locale),
+                                        CurrencyFormatter.exact(InterestEngine.paiseToRupees(split.penaltyPaise), currencyCode, locale),
                                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = SemanticAmber,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
@@ -888,14 +859,14 @@ fun PayDebtDialog(
                                 Text(
                                     "Paid in full",
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Emerald500,
+                                    color = LedgerIncome,
                                 )
                             }
                             if (paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY ||
                                 interestAllocationType in setOf(InterestPolicy.CURRENT_PERIOD_INTEREST, InterestPolicy.ADVANCE_INTEREST)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text("Remaining outstanding after", style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    CurrencyFormatter.detail(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
+                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
                                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 )
                             }
@@ -964,7 +935,7 @@ fun PayDebtDialog(
                                         }
                                         Text(CurrencyFormatter.exact(acct.balance, currencyCode, locale),
                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = if (acct.balance >= 0) Emerald500 else MaterialTheme.colorScheme.error)
+                                            color = if (acct.balance >= 0) LedgerIncome else MaterialTheme.colorScheme.error)
                                     }
                                 },
                                 onClick = {
@@ -982,8 +953,6 @@ fun PayDebtDialog(
                     onValueChange = { date = it },
                     label = "Payment Date",
                 )
-                val dateError = remember(debt.date, paymentAsOf) { InterestPolicy.paymentDateError(debt.date, paymentAsOf) }
-                var confirmFutureDate by remember { mutableStateOf(false) }
                 if (dateError != null) {
                     Text(
                         dateError,
@@ -996,67 +965,6 @@ fun PayDebtDialog(
 
                 OutlinedTextField(value = notes, onValueChange = { notes = it },
                     label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(24.dp))
-
-                    val recordPayment: () -> Unit = recordPayment@{
-                            if (submitting) return@recordPayment
-                            submitting = true
-                            val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
-                            val split = if (usePaise) {
-                                InterestPolicy.previewDebtPaymentPaise(
-                                    debt,
-                                    InterestEngine.rupeesToPaise(totalAmount),
-                                    asOf,
-                                    payments,
-                                    purpose = paymentPurpose!!,
-                                )
-                            } else null
-                            val finalPrincipal = split?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
-                            val finalInterest = split?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
-                            val selectedAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
-                                InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
-                            val interestPeriod = run {
-                                InterestPolicy.periodRangeFor(
-                                    selectedAllocation,
-                                    currentInterestStartDate,
-                                    asOf,
-                                )
-                            }
-                            val payment = DebtPayment(
-                                id        = app.fynlo.logic.Ids.newId(),
-                                debtId    = debt.id,
-                                name      = debt.name,
-                                date      = asOf,
-                                type      = when {
-                                    finalPrincipal > 0 && finalInterest > 0 -> "Both"
-                                    finalPrincipal > 0 -> "Principal Only"
-                                    finalInterest > 0 -> "Interest Only"
-                                    else -> "Both"
-                                },
-                                amount    = totalAmount,
-                                principal = finalPrincipal,
-                                interest  = finalInterest,
-                                interestPeriodStartDate = interestPeriod.first,
-                                interestPeriodEndDate = interestPeriod.second,
-                                interestAllocationType = InterestPolicy.allocationFor(finalPrincipal, finalInterest, selectedAllocation),
-                                notes     = split?.let { InterestPolicy.notesWithEngineTags(notes, it) } ?: notes,
-                                penaltyPaise = split?.penaltyPaise ?: 0L,
-                                roundingPaise = split?.roundingPaise ?: 0L,
-                            )
-                            onConfirm(payment, selectedAccount.name)
-                    }
-                Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
-                        },
-                        enabled = isValid && !submitting && dateError == null,
-                        shape   = RoundedCornerShape(14.dp),
-                        colors  = ButtonDefaults.buttonColors()
-                    ) { Text("Pay ${CurrencyFormatter.detail(totalAmount, currencyCode, locale)}") }
-                }
                 if (confirmFutureDate) {
                     FynloConfirmDialog(
                         title = "Future payment date?",
@@ -1130,17 +1038,17 @@ private fun InterestImpactPreview(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 Text("Interest built up", style = MaterialTheme.typography.labelSmall)
-                Text(CurrencyFormatter.detail(accrued, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+                Text(CurrencyFormatter.exact(accrued, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
             }
             if (affectsCurrentPeriod) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     Text("Interest due after save", style = MaterialTheme.typography.labelSmall)
-                    Text(CurrencyFormatter.detail(dueAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text(CurrencyFormatter.exact(dueAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
                 }
                 if (paidAheadAfter > 0.01) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                         Text("Paid ahead after save", style = MaterialTheme.typography.labelSmall)
-                        Text(CurrencyFormatter.detail(paidAheadAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = Emerald500)
+                        Text(CurrencyFormatter.exact(paidAheadAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = LedgerIncome)
                     }
                 }
             } else {
@@ -1159,13 +1067,13 @@ private fun PeriodCompletionNotice() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        color = app.fynlo.ui.theme.SemanticAmber.copy(alpha = 0.12f),
+        color = LedgerPending.copy(alpha = 0.12f),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 "Check this interest payment",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = app.fynlo.ui.theme.SemanticAmber,
+                color = LedgerPending,
             )
             Text(
                 "If it fully covers interest due, pays ahead, or belongs to an older period, choose the right option here. Loan and debt dates are never changed silently.",
@@ -1198,14 +1106,14 @@ fun WaiveInterestDialog(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = Emerald500.copy(alpha = 0.10f),
+                    color = LedgerIncome.copy(alpha = 0.10f),
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         Text("Available to waive", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            CurrencyFormatter.detail(maxWaivable, currencyCode, locale),
+                            CurrencyFormatter.exact(maxWaivable, currencyCode, locale),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = Emerald500,
+                            color = LedgerIncome,
                         )
                     }
                 }

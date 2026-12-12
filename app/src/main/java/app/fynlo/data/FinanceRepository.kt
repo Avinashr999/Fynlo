@@ -3380,6 +3380,12 @@ class FinanceRepository(
         require(listOf(totals.netWorth, totals.totalAssets, totals.totalDebtPrincipal, totals.totalDebtInterest).all { it.isFinite() }) {
             "History could not be saved because a total needs review."
         }
+        if (previous != null && previous.captureSource == app.fynlo.logic.NetWorthHistoryPolicy.LIVE &&
+            app.fynlo.logic.NetWorthHistoryPolicy.isTrusted(previous) &&
+            previous.netWorth == totals.netWorth && previous.totalAssets == totals.totalAssets &&
+            previous.totalLiabilities == totals.totalDebtPrincipal + totals.totalDebtInterest
+        ) return@withTransaction previous
+
         NetWorthSnapshot(date = date, netWorth = totals.netWorth, totalAssets = totals.totalAssets,
             totalLiabilities = totals.totalDebtPrincipal + totals.totalDebtInterest, projectId = pid,
             createdAt = System.currentTimeMillis(),

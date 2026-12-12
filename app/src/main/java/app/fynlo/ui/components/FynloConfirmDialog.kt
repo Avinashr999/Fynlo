@@ -63,11 +63,9 @@ fun FynloConfirmDialog(
             Surface(
                 modifier = Modifier
                     .widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxHeight * 0.9f),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 0.dp,
-                shadowElevation = 4.dp,
-                border = BorderStroke(0.8.dp, TemplateBorder),
             ) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
@@ -93,15 +91,16 @@ fun FynloConfirmDialog(
                         if (showDismissButton) {
                             OutlinedButton(
                                 onClick = onDismiss,
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(0.8.dp, TemplateBorder),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Text(dismissText)
                             }
                         }
                         Button(
                             onClick = onConfirm,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 contentColor = if (destructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,

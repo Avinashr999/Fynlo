@@ -32,12 +32,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-val TemplateScreenPadding = 18.dp
+val TemplateScreenPadding = 16.dp
 val TemplateCardRadius = 16.dp
-val TemplatePanelRadius = 24.dp
-val TemplateHeroRadius = 26.dp
-val TemplateMotionDurationMs = 220
-val TemplateBorder = Color(0xFFE2EAE4)
+val TemplatePanelRadius = 18.dp
+val TemplateHeroRadius = 20.dp
+val TemplateMotionDurationMs = 200
+val TemplateBorder = Color(0xFFDDE1E7)
 val TemplateMutedText = Carbon600
 val TemplateCanvas = LightBackground
 val TemplateAction = LedgerBlue
@@ -47,16 +47,16 @@ val TemplateActionDark = Color(0xFF123A87)
 fun PremiumSoftGlassPanel(
     modifier: Modifier = Modifier,
     radius: Dp = TemplatePanelRadius,
-    borderAlpha: Float = 0.48f,
+    borderAlpha: Float = 0.32f,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(radius),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.92f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
-        shadowElevation = 1.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
             0.7.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = borderAlpha),
@@ -315,7 +315,7 @@ fun DetailActionButton(
 ) {
     val contentColor = when {
         destructive -> MaterialTheme.colorScheme.error
-        warning -> SemanticAmber
+        warning -> LedgerPending
         else -> MaterialTheme.colorScheme.primary
     }
     val background = if (emphasized) contentColor else MaterialTheme.colorScheme.surface
@@ -329,7 +329,7 @@ fun DetailActionButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = 50.dp),
         shape = RoundedCornerShape(16.dp),
         color = background,
         tonalElevation = if (emphasized) 0.dp else 1.dp,
@@ -437,7 +437,7 @@ fun PremiumCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(TemplateCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(0.7.dp, borderColor.copy(alpha = 0.82f)),
@@ -508,7 +508,7 @@ fun LedgerPanel(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(TemplateCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(
@@ -581,7 +581,7 @@ fun LedgerMetricCard(
     Surface(
         modifier = modifier.heightIn(min = 78.dp),
         shape = RoundedCornerShape(TemplateCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(
@@ -615,7 +615,7 @@ fun LedgerHeroPanel(
     value: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = Emerald700,
+    containerColor: Color = LedgerBlue,
     supporting: (@Composable ColumnScope.() -> Unit)?= null,
 ) {
     Surface(
@@ -623,7 +623,7 @@ fun LedgerHeroPanel(
         shape = RoundedCornerShape(TemplateHeroRadius),
         color = containerColor,
         tonalElevation = 0.dp,
-        shadowElevation = 1.dp,
+        shadowElevation = 0.dp,
     ) {
         Column(
             Modifier
@@ -683,13 +683,13 @@ fun LedgerRow(
     value: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    iconTint: Color = Emerald500,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
     valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(TemplateCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.94f),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = BorderStroke(

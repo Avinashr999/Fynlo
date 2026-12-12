@@ -11,6 +11,7 @@ private val FynloFont = FontFamily.SansSerif
 val Typography = Typography(
     displaySmall = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
@@ -18,6 +19,7 @@ val Typography = Typography(
     ),
     headlineMedium = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 28.sp,
         lineHeight = 34.sp,
@@ -25,6 +27,7 @@ val Typography = Typography(
     ),
     headlineSmall = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 24.sp,
         lineHeight = 30.sp,
@@ -32,6 +35,7 @@ val Typography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
         lineHeight = 26.sp,
@@ -39,6 +43,7 @@ val Typography = Typography(
     ),
     titleMedium = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 17.sp,
         lineHeight = 22.sp,
@@ -46,6 +51,7 @@ val Typography = Typography(
     ),
     titleSmall = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
@@ -53,6 +59,7 @@ val Typography = Typography(
     ),
     bodyLarge = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
         lineHeight = 22.sp,
@@ -60,6 +67,7 @@ val Typography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 19.sp,
@@ -67,6 +75,7 @@ val Typography = Typography(
     ),
     bodySmall = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -74,6 +83,7 @@ val Typography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
@@ -81,6 +91,7 @@ val Typography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -88,6 +99,7 @@ val Typography = Typography(
     ),
     labelSmall = TextStyle(
         fontFamily = FynloFont,
+        fontFeatureSettings = "tnum",
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,

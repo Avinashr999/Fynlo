@@ -17,13 +17,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 
-// -- Carbon + Emerald - Light -------------------------------------------------
+// -- Graphite + Ledger blue - Light -------------------------------------------------
 internal val LightColorScheme = lightColorScheme(
-    primary                  = LedgerBlue,
+    primary                  = Color(0xFF075DE5),
     onPrimary                = Color.White,
     primaryContainer         = Color(0xFFE8EFFF),
     onPrimaryContainer       = Color(0xFF123A87),
-    secondary                = LedgerBlue,
+    secondary                = Color(0xFF075DE5),
     onSecondary              = Color.White,
     secondaryContainer       = Color(0xFFE8EFFF),
     onSecondaryContainer     = Color(0xFF123A87),
@@ -40,9 +40,9 @@ internal val LightColorScheme = lightColorScheme(
     surfaceContainerHighest  = Color(0xFFE0E4E6),
     surfaceContainerLow      = Color(0xFFF1F3F4),
     surfaceContainerLowest   = Color.White,
-    outline                  = Carbon400.copy(alpha = 0.82f),
+    outline                  = Color(0xFF727B87),
     outlineVariant           = Carbon200,
-    error                    = Color(0xFFB93838),
+    error                    = Color(0xFFB32640),
     onError                  = Color.White,
     inverseSurface           = Carbon900,
     inverseOnSurface         = Carbon50,
@@ -50,7 +50,7 @@ internal val LightColorScheme = lightColorScheme(
     scrim                    = Color.Black
 )
 
-// -- Carbon + Emerald - Dark --------------------------------------------------
+// -- Graphite + Ledger blue - Dark --------------------------------------------------
 internal val DarkColorScheme = darkColorScheme(
     primary                  = LedgerBlueDark,
     onPrimary                = Carbon950,
@@ -62,20 +62,20 @@ internal val DarkColorScheme = darkColorScheme(
     onSecondaryContainer     = Color(0xFFE4EDFF),
     tertiary                 = Color(0xFF9FCBFF),
     onTertiary               = Carbon950,
-    background               = Color(0xFF111517),
+    background               = DarkBackground,
     onBackground             = Color(0xFFF3F5F7),
-    surface                  = Color(0xFF1A2022),
+    surface                  = DarkSurface,
     onSurface                = Color(0xFFF3F5F7),
-    surfaceVariant           = Color(0xFF2C3437),
+    surfaceVariant           = Color(0xFF2A3038),
     onSurfaceVariant         = Color(0xFFBDC6D0),
-    surfaceContainer         = Color(0xFF21282B),
-    surfaceContainerHigh     = Color(0xFF293135),
-    surfaceContainerHighest  = Color(0xFF333D41),
-    surfaceContainerLow      = Color(0xFF181E20),
-    surfaceContainerLowest   = Color(0xFF14191B),
+    surfaceContainer         = Color(0xFF23272C),
+    surfaceContainerHigh     = Color(0xFF2C3138),
+    surfaceContainerHighest  = Color(0xFF353B44),
+    surfaceContainerLow      = Color(0xFF1D2024),
+    surfaceContainerLowest   = Color(0xFF191C20),
     outline                  = Color(0xFF8995A2),
     outlineVariant           = Color(0xFF48515A),
-    error                    = Color(0xFFFFB4AB),
+    error                    = Color(0xFFFFAAB5),
     onError                  = Color(0xFF690005),
     errorContainer           = Color(0xFF4A1719),
     onErrorContainer         = Color(0xFFFFDAD6),

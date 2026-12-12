@@ -35,6 +35,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.fynlo.FinanceViewModel
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.ui.components.AddDebtDialog
@@ -165,10 +166,10 @@ fun LoansHubScreen(
             countLabel = if (tab == 0) "borrowers" else "debts",
             count = heroCount,
             principalLabel = "Principal remaining",
-            principalValue = if (isPrivacy) "Hidden" else CurrencyFormatter.detail(principalAmount, currencyCode, locale),
+            principalValue = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(principalAmount, currencyCode, locale),
             principalColor = MaterialTheme.colorScheme.onSurface,
             interestLabel = if (tab == 0) "Interest due" else "Interest payable",
-            interestValue = if (isPrivacy) "Hidden" else CurrencyFormatter.detail(interestAmount, currencyCode, locale),
+            interestValue = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(interestAmount, currencyCode, locale),
             interestColor = MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -275,6 +276,9 @@ private fun LoanMoneyStat(
             )
             Text(
                 value,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+                    11.sp,
+                    MaterialTheme.typography.titleMedium.fontSize), maxLines = 1,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = color,
             )

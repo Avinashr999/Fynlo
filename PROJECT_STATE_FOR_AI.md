@@ -1,3 +1,26 @@
+## 2026-12-12 - Personal 3.3.29 / 269
+
+- Final rerun: 637 tests per variant, zero failures/errors/skips. Both debug APKs upgraded in place. Confirmed period selector and PDF button visible on production phone and compact light emulator. No Play build.
+
+- Continues the 267 history and 268 Material work. Compact account rows and overdue labels, expandable investment types, report period and PDF controls, expense comparisons, structured history search and filters, fixed payment actions and quieter settings. Privacy starts hidden until preferences load; non-home ledger routes require explicitly showing balances. PIN verification runs off the UI thread.
+- Resolves the 268 Undo finding: both Room queries order timestamp ties by descending insertion rowid. The payment note edit test forces a tie and checks receipt, payments and cash. No schema migration, interest formula change or data repair.
+- Added encrypted export, empty Room restore and replay with corrected receipt and dated snapshot; weekly synthetic GitHub Actions drill. Test cancellation and full retry with a simulated remote plus offline listener recovery. These checks do not restore the owner's backups or interrupt a live cloud connection.
+- QA: isolated API 34 dev guest, light mode, 320 dp wide and 130% font. Tested welcome navigation, setup, keypad, biometric cancellation, rejected PIN, correct PIN, simulated fingerprint and privacy gate. Production phone: tabs, history filters, both payment sheets, keyboard above debt actions, Synced. No payment submitted.
+
+## 2026-12-12 - Personal 3.3.28 / 268, Material Minimal
+
+- Final full rerun: 634 tests per debug variant, no failures or skips. Both installed in place. Production phone (dark): dashboard, account statement, transaction details, loans and debts, borrower menu, both payment sheets without submission, investments, reports, expenses, settings and history. Developer guest: expense form, keyboard dismissal on scroll, calendar cancel. Compared local data before and after; checked ledger and snapshot tables identical. Production returned to Synced. PIN and light-mode layouts not manually exercised; automated palette checks passed.
+
+- Visual-only update over 267. Shared Material forms, statement rows with paise, quieter dashboard and floating tabs, PIN and settings, loan and debt actions in overflow, investment summaries, reports and history. Expenses uses the same spending filter and ledger ordering but shows complete dated groups instead of truncating the month to 20 items.
+- No changes to calculations, persistence, authentication or sync for 268. No store release. Tests cover a full expense day beyond the old cutoff and additional light/dark contrast pairs.
+- Open, deliberately deferred by owner: PaymentResplitV330DataIntegrityTest (debt history notes and undo) failed intermittently at the receipt lookup after undo. Both undo queries order by createdAt alone. In a separate SQLite reproduction a timestamp tie selected the earlier create instead of the later edit. Investigate deterministic ordering for latest and available actions together before relying on undo for rapid edits. Do not alter historical payments or loosen the regression assertion.
+
+## 2026-12-12 - Personal 3.3.27 / 267, Net Worth History
+
+- Saved days compares adjacent verified saves with exact dates and paise. Monthly uses the last verified save in each month, not an assumed month end. Expand for asset and debt changes. No interpolation or six-month estimate; unverified originals remain separate under Older records.
+- Refresh the ledger date on resume and across midnight while active. Changes in dashboard balance components trigger a fresh transactional ledger read. Identical same-day live totals keep their timestamp. No schema, loan, payment or sync changes.
+- Both debug variants built and passed 633 tests each. Installed both in place. Verified production daily and monthly figures against private device snapshots, expanded changes, checked developer local empty state. Financial rows and historical amounts preserved; all snapshot rows unchanged across reopening on 267.
+
 ## 2026-12-12 - Personal 3.3.26 / 266 installed and verified
 
 - Supersedes the deployment and installation status in the initial review below. Live Firestore rules matched the prior committed version before deployment. Firestore-only deployment and readback matched the reviewed rules. Both debug flavors updated in place from 265 to 266.

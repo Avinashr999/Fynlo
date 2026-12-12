@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -126,8 +129,8 @@ fun FirstLaunchSetupScreen(onComplete: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 48.dp, bottom = 32.dp),
+                .safeDrawingPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Skip on last step
@@ -146,10 +149,10 @@ fun FirstLaunchSetupScreen(onComplete: () -> Unit) {
                     }
                 }
             } else {
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
 
             // Animated step content
             AnimatedContent(
@@ -183,7 +186,7 @@ fun FirstLaunchSetupScreen(onComplete: () -> Unit) {
             // Progress dots
             Row(
                 horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(vertical = 24.dp)
+                modifier = Modifier.padding(vertical = 10.dp)
             ) {
                 repeat(TOTAL_STEPS) { index ->
                     Box(
@@ -418,7 +421,7 @@ private fun ProfileStep(name: String, onNameChange: (String) -> Unit) {
     val focusManager = LocalFocusManager.current
     StepLayout(
         icon = Icons.Default.Person,
-        title = "What Should We Call You-",
+        title = "What should we call you?",
         subtitle = "Used for greetings only"
     ) {
         OutlinedTextField(
@@ -462,7 +465,7 @@ private fun StepLayout(
     content: @Composable () -> Unit
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(16.dp))
@@ -497,11 +500,10 @@ private fun StepLayout(
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(16.dp))
 
         content()
 
-        Spacer(Modifier.weight(1f))
     }
 }
 

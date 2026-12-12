@@ -16,7 +16,7 @@ import kotlinx.coroutines.delay
 class ProjectSyncDelegate(private val ctx: ViewModelContext) {
 
     val isPrivacyMode: StateFlow<Boolean> = app.fynlo.data.UserPreferences.privacyModeEnabled(ctx.context)
-        .stateIn(ctx.scope, SharingStarted.WhileSubscribed(5000), false)
+        .stateIn(ctx.scope, SharingStarted.Eagerly, true)
 
     fun togglePrivacyMode() {
         ctx.scope.launch {
