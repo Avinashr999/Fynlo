@@ -30,6 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.fynlo.FynloApplication
 import app.fynlo.data.Analytics
+import app.fynlo.data.remote.CloudProgress
+import app.fynlo.data.SyncStatus
+import app.fynlo.ui.cloudStatusPresentation
+import app.fynlo.ui.lastSyncLabel
 import app.fynlo.data.GoogleSignInHelper
 import app.fynlo.data.GoogleSignInResult
 import app.fynlo.data.PinManager
@@ -58,6 +62,10 @@ fun ProfileScreen(
     val authUser by app.authManager.user.collectAsState()
     val isGoogle = authUser?.providerData
         ?.any { it.providerId == com.google.firebase.auth.GoogleAuthProvider.PROVIDER_ID } == true
+    val cloud = viewModel?.cloudProgress?.collectAsState(initial = CloudProgress())
+        ?.value?.takeIf { isGoogle && it.uid == authUser?.uid }
+    val status = viewModel?.syncStatus?.collectAsState()?.value ?: SyncStatus.Initialising
+    val presentation = cloudStatusPresentation(status, isGoogle, cloud?.delayed == true)
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var signingIn by remember { mutableStateOf(false) }
@@ -250,7 +258,7 @@ fun ProfileScreen(
                 Column {
                     Text("Cloud Sync", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text(
-                        if (isGoogle) "Syncing across all your devices via Google account"
+                        if (isGoogle) presentation.message
                         else if (signingIn) "Opening Google sign-in..."
                         else "Device-only. Sign in to start cloud backup.",
                         style = MaterialTheme.typography.bodySmall,
@@ -304,7 +312,7 @@ fun ProfileScreen(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
             ) {
                 Text(
-                    "Cloud backup active",
+                    lastSyncLabel(cloud?.lastSuccess ?: 0L),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onPrimaryContainer

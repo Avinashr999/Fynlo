@@ -1,6 +1,10 @@
 ﻿package app.fynlo.data.remote
 
 import app.fynlo.data.model.*
+import app.fynlo.data.local.FynloDao
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.tasks.await
@@ -17,6 +21,25 @@ import kotlinx.serialization.json.*
 class FirestoreRepository(private val userId: String) {
 
     private val db = Firebase.firestore
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    // Retry only this document, never an entire multi-record user action. A later
+    // save/undo of the same ID supersedes a delayed retry.
+    private suspend fun write(ref: com.google.firebase.firestore.DocumentReference, fields: Map<String, Any?>?) {
+        val ticket = Any()
+        inFlight[ref.path] = ticket
+        try {
+            retryCloudWrite {
+                currentCoroutineContext().ensureActive()
+                check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
+                if (inFlight[ref.path] === ticket) {
+                    if (fields == null) ref.delete().await() else ref.set(fields).await()
+                }
+            }
+        } finally {
+            inFlight.remove(ref.path, ticket)
+        }
+    }
 
     // ── Collection references ─────────────────────────────────────────────────
 
@@ -51,95 +74,198 @@ class FirestoreRepository(private val userId: String) {
         is JsonObject     -> mapValues { it.value.toAny() }
     }
 
+    // Room remains the durable source for interrupted uploads. Only serialize changed rows.
+    internal suspend fun pendingDocuments(
+        dao: FynloDao,
+        server: Map<String, Map<String, CloudRevision>>,
+    ): List<PendingDocument> {
+        val changes = mutableListOf<PendingDocument>()
+        val deleted = dao.deletionMarkers().map { it.collection to it.id }.toSet()
+        fun candidate(name: String, id: String, modified: Long, project: String?, fields: () -> Map<String, Any?>) {
+            val previous = server.getValue(name)[id]
+            if ((name to id) !in deleted && needsUpload(CloudRevision(modified, project), previous)) {
+                changes.add(PendingDocument(name, id, previous, fields()))
+            }
+        }
+        dao.getAllAccountsList().forEach {
+            candidate("accounts", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllTransactionsList().forEach {
+            candidate("transactions", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getSnapshotBorrowers().forEach {
+            candidate("borrowers", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getSnapshotDebts().forEach {
+            candidate("debts", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getSnapshotPayments().forEach {
+            candidate("payments", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getSnapshotDebtPayments().forEach {
+            candidate("debt_payments", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getSnapshotInvestments().forEach {
+            candidate("investments", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllPeople().first().forEach {
+            candidate("people", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllBudgets().first().forEach {
+            candidate("budgets", it.category, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllGoals().first().forEach {
+            candidate("goals", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllProjects().first().forEach {
+            candidate("projects", it.id, it.updatedAt, null) { it.toFirestoreMap() }
+        }
+        dao.getAllRecurringTransactionsOnce().forEach {
+            candidate("recurring_transactions", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllValuationsOnce().forEach {
+            candidate("investment_valuations", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllAuditEventsOnce().forEach {
+            candidate("audit_events", it.id, it.timestamp, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllMonthlyCloses().first().forEach {
+            candidate("monthly_closes", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        dao.getAllProofAttachments().first().forEach {
+            candidate("proof_attachments", it.id, it.updatedAt, it.projectId) { it.toFirestoreMap() }
+        }
+        return changes
+    }
+
+    internal suspend fun uploadChanges(
+        dao: FynloDao,
+        server: Map<String, Map<String, CloudRevision>>,
+        sameSession: () -> Boolean,
+    ) {
+        val pending = pendingDocuments(dao, server)
+        if (app.fynlo.BuildConfig.DEBUG) {
+            android.util.Log.d("FynloSync", "Startup comparison: ${pending.size} pending documents")
+        }
+        for (group in pending.chunked(40)) {
+            retryCloudWrite {
+                val job = currentCoroutineContext()
+                job.ensureActive()
+                check(sameSession())
+                // Re-check changed documents in a transaction. Do not overwrite a concurrent
+                // edit, recreate a newly deleted document, or replay a completed chunk.
+                db.runTransaction { tx ->
+                    job.ensureActive()
+                    check(sameSession())
+                    val docs = group.map { row -> row to tx.get(col(row.collection).document(row.id)) }
+                    for ((row, doc) in docs) {
+                        val current = doc.data?.revision(row.collection)
+                        if (current == row.expected) {
+                            if (current != null && current.modified == row.fields.revision(row.collection).modified) {
+                                tx.update(doc.reference, "projectId", checkNotNull(row.fields["projectId"]))
+                            } else {
+                                tx.set(doc.reference, row.fields)
+                            }
+                        } else if (needsUpload(row.fields.revision(row.collection), current)) {
+                            error("Cloud record changed during sync")
+                        }
+                    }
+                    Unit
+                }.await()
+            }
+        }
+    }
+
+
     // ── Borrowers ─────────────────────────────────────────────────────────────
 
-    suspend fun setBorrower(b: Borrower)   { col("borrowers").document(b.id).set(b.toFirestoreMap()).await() }
-    suspend fun deleteBorrower(id: String) { col("borrowers").document(id).delete().await() }
-    suspend fun deletePayment(id: String)  { col("payments").document(id).delete().await() }
-    suspend fun deleteDebtPayment(id: String) { col("debt_payments").document(id).delete().await() }
+    suspend fun setBorrower(b: Borrower)   { write(col("borrowers").document(b.id), b.toFirestoreMap()) }
+    suspend fun deleteBorrower(id: String) { write(col("borrowers").document(id), null) }
+    suspend fun deletePayment(id: String)  { write(col("payments").document(id), null) }
+    suspend fun deleteDebtPayment(id: String) { write(col("debt_payments").document(id), null) }
 
     // ── Payments ──────────────────────────────────────────────────────────────
 
-    suspend fun setPayment(p: Payment)     { col("payments").document(p.id).set(p.toFirestoreMap()).await() }
+    suspend fun setPayment(p: Payment)     { write(col("payments").document(p.id), p.toFirestoreMap()) }
 
     // ── Debt Payments ─────────────────────────────────────────────────────────
 
-    suspend fun setDebtPayment(p: DebtPayment) { col("debt_payments").document(p.id).set(p.toFirestoreMap()).await() }
+    suspend fun setDebtPayment(p: DebtPayment) { write(col("debt_payments").document(p.id), p.toFirestoreMap()) }
 
     // ── Accounts ─────────────────────────────────────────────────────────────
 
-    suspend fun setAccount(a: Account)         { col("accounts").document(a.id).set(a.toFirestoreMap()).await() }
-    suspend fun deleteAccount(id: String)      { col("accounts").document(id).delete().await() }
+    suspend fun setAccount(a: Account)         { write(col("accounts").document(a.id), a.toFirestoreMap()) }
+    suspend fun deleteAccount(id: String)      { write(col("accounts").document(id), null) }
 
     // ── Transactions ─────────────────────────────────────────────────────────
 
-    suspend fun setTransaction(t: Transaction)     { col("transactions").document(t.id).set(t.toFirestoreMap()).await() }
-    suspend fun deleteTransaction(id: String)      { col("transactions").document(id).delete().await() }
+    suspend fun setTransaction(t: Transaction)     { write(col("transactions").document(t.id), t.toFirestoreMap()) }
+    suspend fun deleteTransaction(id: String)      { write(col("transactions").document(id), null) }
 
     // ── Investments ───────────────────────────────────────────────────────────
 
-    suspend fun setInvestment(i: Investment)       { col("investments").document(i.id).set(i.toFirestoreMap()).await() }
-    suspend fun deleteInvestment(id: String)       { col("investments").document(id).delete().await() }
+    suspend fun setInvestment(i: Investment)       { write(col("investments").document(i.id), i.toFirestoreMap()) }
+    suspend fun deleteInvestment(id: String)       { write(col("investments").document(id), null) }
 
     // ── Investment Valuations ────────────────────────────────────────────────
 
-    suspend fun setValuation(v: InvestmentValuation) { col("investment_valuations").document(v.id).set(v.toFirestoreMap()).await() }
+    suspend fun setValuation(v: InvestmentValuation) { write(col("investment_valuations").document(v.id), v.toFirestoreMap()) }
 
     // ── Debts ─────────────────────────────────────────────────────────────────
 
-    suspend fun setDebt(d: Debt)           { col("debts").document(d.id).set(d.toFirestoreMap()).await() }
-    suspend fun deleteDebt(id: String)     { col("debts").document(id).delete().await() }
+    suspend fun setDebt(d: Debt)           { write(col("debts").document(d.id), d.toFirestoreMap()) }
+    suspend fun deleteDebt(id: String)     { write(col("debts").document(id), null) }
 
     // ── People ────────────────────────────────────────────────────────────────
 
-    suspend fun setPerson(p: Person)       { col("people").document(p.id).set(p.toFirestoreMap()).await() }
-    suspend fun deletePerson(id: String)   { col("people").document(id).delete().await() }
+    suspend fun setPerson(p: Person)       { write(col("people").document(p.id), p.toFirestoreMap()) }
+    suspend fun deletePerson(id: String)   { write(col("people").document(id), null) }
 
     // ── Budgets ───────────────────────────────────────────────────────────────
 
-    suspend fun setBudget(b: Budget)       { col("budgets").document(b.category).set(b.toFirestoreMap()).await() }
+    suspend fun setBudget(b: Budget)       { write(col("budgets").document(b.category), b.toFirestoreMap()) }
     suspend fun deleteBudget(cat: String)  { col("budgets").document(cat).delete().await() }
 
     // ── Goals ─────────────────────────────────────────────────────────────────
 
-    suspend fun setGoal(g: Goal)           { col("goals").document(g.id).set(g.toFirestoreMap()).await() }
-    suspend fun deleteGoal(id: String)     { col("goals").document(id).delete().await() }
+    suspend fun setGoal(g: Goal)           { write(col("goals").document(g.id), g.toFirestoreMap()) }
+    suspend fun deleteGoal(id: String)     { write(col("goals").document(id), null) }
 
     // ── Projects ──────────────────────────────────────────────────────────────
 
-    suspend fun setProject(p: Project)     { col("projects").document(p.id).set(p.toFirestoreMap()).await() }
-    suspend fun deleteProject(id: String)  { col("projects").document(id).delete().await() }
+    suspend fun setProject(p: Project)     { write(col("projects").document(p.id), p.toFirestoreMap()) }
+    suspend fun deleteProject(id: String)  { write(col("projects").document(id), null) }
 
     // ── Recurring transactions ─────────────────────────────────────────────────
 
     suspend fun setRecurring(r: app.fynlo.data.model.RecurringTransaction) {
-        col("recurring_transactions").document(r.id).set(r.toFirestoreMap()).await()
+        write(col("recurring_transactions").document(r.id), r.toFirestoreMap())
     }
     suspend fun deleteRecurring(id: String) {
-        col("recurring_transactions").document(id).delete().await()
+        write(col("recurring_transactions").document(id), null)
     }
 
     // ── Audit trail ───────────────────────────────────────────────────────────
 
     suspend fun setAuditEvent(event: AuditEvent) {
-        col("audit_events").document(event.id).set(event.toFirestoreMap()).await()
+        write(col("audit_events").document(event.id), event.toFirestoreMap())
     }
 
     // ── Book controls ────────────────────────────────────────────────────────
 
     suspend fun setMonthlyClose(close: MonthlyClose) {
-        col("monthly_closes").document(close.id).set(close.toFirestoreMap()).await()
+        write(col("monthly_closes").document(close.id), close.toFirestoreMap())
     }
 
     suspend fun deleteMonthlyClose(id: String) {
-        col("monthly_closes").document(id).delete().await()
+        write(col("monthly_closes").document(id), null)
     }
 
     suspend fun setProofAttachment(attachment: ProofAttachment) {
-        col("proof_attachments").document(attachment.id).set(attachment.toFirestoreMap()).await()
+        write(col("proof_attachments").document(attachment.id), attachment.toFirestoreMap())
     }
 
     suspend fun deleteProofAttachment(id: String) {
-        col("proof_attachments").document(id).delete().await()
+        write(col("proof_attachments").document(id), null)
     }
 }

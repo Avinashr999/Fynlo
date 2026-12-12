@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.fynlo.data.AuthManager
+import app.fynlo.data.remote.CloudProgress
 import app.fynlo.logic.toRecurringTemplate
 import androidx.navigation.NavController
 import androidx.navigation.NavType
@@ -223,6 +224,12 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         currentRoute?.startsWith("statement/") == true
 
     val syncStatus by viewModel.syncStatus.collectAsState()
+    val cloud by viewModel.cloudProgress.collectAsState(initial = CloudProgress())
+    val confirmed = cloud.takeIf { hasCloudAccount && it.uid == authUser?.uid }
+    val delayed = confirmed?.delayed == true
+    LaunchedEffect(delayed, isPinUnlocked) {
+        if (delayed && isPinUnlocked) viewModel.showFeedback(cloudStatusPresentation(syncStatus, true, true).message)
+    }
     var startupSyncStartedFeedbackShown by remember { mutableStateOf(false) }
     var startupSyncFinishedFeedbackShown by remember { mutableStateOf(false) }
 
@@ -569,6 +576,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         canNavigateBack = canNavigateBack,
                         isPrivacy = privacy.value,
                         syncStatus = syncStatus,
+                        delayed = delayed,
                         hasCloudAccount = hasCloudAccount,
                         onBack = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -596,8 +604,9 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         },
                         onSyncClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val msg = cloudStatusPresentation(syncStatus, hasCloudAccount).message
-                            viewModel.showFeedback(msg)
+                            val msg = cloudStatusPresentation(syncStatus, hasCloudAccount, delayed).message
+                            val last = if (hasCloudAccount) "\n" + lastSyncLabel(confirmed?.lastSuccess ?: 0L) else ""
+                            viewModel.showFeedback(msg + last)
                         },
                     )
                 }
@@ -1010,6 +1019,7 @@ private fun LedgerAppTopBar(
     canNavigateBack: Boolean,
     isPrivacy: Boolean,
     syncStatus: SyncStatus,
+    delayed: Boolean,
     hasCloudAccount: Boolean,
     onBack: () -> Unit,
     onMenu: () -> Unit,
@@ -1045,7 +1055,7 @@ private fun LedgerAppTopBar(
         scrollBehavior = scrollBehavior,
         actions = {
             IconButton(onClick = onSyncClick) {
-                SyncStatusBadge(status = syncStatus, hasCloudAccount = hasCloudAccount)
+                SyncStatusBadge(status = syncStatus, hasCloudAccount = hasCloudAccount, delayed = delayed)
             }
             Box {
                 IconButton(onClick = { showTools = true }) {

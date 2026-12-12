@@ -255,6 +255,9 @@ interface FynloDao {
     @Query("SELECT EXISTS(SELECT 1 FROM deleted_remote_docs WHERE collection = :collection AND id = :id)")
     suspend fun isRemoteDocDeleted(collection: String, id: String): Boolean
 
+    @Query("SELECT * FROM deleted_remote_docs")
+    suspend fun deletionMarkers(): List<DeletedRemoteDoc>
+
     // ─── Investments ──────────────────────────────────────────────────────────
 
     @Query("SELECT * FROM investments")

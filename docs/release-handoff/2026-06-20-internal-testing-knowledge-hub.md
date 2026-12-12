@@ -1,3 +1,9 @@
+## 2026-12-13 - Personal 3.3.30 / 270
+
+- Phone verification: after a temporary Firestore DNS failure, the same production process returned to Synced without a manual refresh or restart. Confirmation advanced from 00:11:00 to 00:12:28 IST. Cloud icon and Profile & Security both showed 00:12. All 13 checked tables in each app still matched pre-install checksums. No live payment was submitted.
+
+No store release. Verify incremental startup using the debug pending-document count, the cloud icon and Profile & Security. Check offline recovery with firestore-tests/incremental.rules.test.mjs against demo-fynlo only. Never use manual cloud replacement as a retry. Both debug APKs installed in place; 642 tests passed per flavor and local Firestore emulator checks passed.
+
 ## 2026-12-12 - Personal 3.3.29 / 269
 
 Private debug builds only. This includes the pending 267 and 268 changes. Undo tie fixed and covered. For future updates, verify monthly comparisons, history account/category filters, period selector and PDF access, keyboard-safe payment actions, privacy and PIN fallback. Weekly restore-drill.yml uses synthetic data only. Use an isolated emulator for enrollment, interrupted writes and restores; never clear the personal phone.

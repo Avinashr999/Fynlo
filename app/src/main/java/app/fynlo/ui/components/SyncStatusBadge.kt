@@ -21,8 +21,12 @@ import app.fynlo.ui.cloudStatusPresentation
 import app.fynlo.ui.theme.*
 
 @Composable
-fun SyncStatusBadge(status: SyncStatus, modifier: Modifier = Modifier, hasCloudAccount: Boolean = true) {
-    val description = cloudStatusPresentation(status, hasCloudAccount).label
+fun SyncStatusBadge(status: SyncStatus, modifier: Modifier = Modifier, hasCloudAccount: Boolean = true, delayed: Boolean = false) {
+    val description = cloudStatusPresentation(status, hasCloudAccount, delayed).label
+    if (hasCloudAccount && delayed && (status == SyncStatus.Initialising || status == SyncStatus.Syncing)) {
+        Icon(Icons.Default.Warning, description, modifier.size(22.dp), tint = SemanticAmber)
+        return
+    }
     if (!hasCloudAccount) {
         Icon(Icons.Default.CloudOff, description, modifier.size(22.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant)

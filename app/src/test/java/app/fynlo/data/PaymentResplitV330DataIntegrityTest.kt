@@ -10,6 +10,9 @@ import app.fynlo.data.model.Debt
 import app.fynlo.data.model.DebtPayment
 import app.fynlo.data.model.Payment
 import app.fynlo.data.remote.FirestoreRepository
+import app.fynlo.data.remote.CloudRevision
+import app.fynlo.data.remote.liveDocumentIds
+import app.fynlo.data.remote.revision
 import app.fynlo.data.remote.SyncManager
 import app.fynlo.logic.InterestEngine
 import app.fynlo.logic.InterestPolicy
@@ -48,6 +51,33 @@ class PaymentResplitV330DataIntegrityTest {
     }
 
     @After fun tearDown() { db.close() }
+
+    @Test fun `restart uploads only changed records and never replays an acknowledged payment`() = runBlocking {
+        seedLoan("Simple Interest")
+        repository.insertPaymentWithDest(pay("p1", "2026-02-03", 200.0)
+            .copy(type = "Interest Only", interest = 200.0), "Personal Cash")
+        val fs = FirestoreRepository("")
+        val server = app.fynlo.data.model.BackupData().liveDocumentIds().keys.associateWith {
+            mutableMapOf<String, CloudRevision>()
+        }
+        val initial = fs.pendingDocuments(db.dao(), server)
+        assertTrue(initial.any { it.collection == "payments" && it.id == "p1" })
+        initial.forEach { server.getValue(it.collection)[it.id] = it.fields.revision(it.collection) }
+        assertTrue(fs.pendingDocuments(db.dao(), server).isEmpty())
+        val cash = db.dao().getAllAccountsList().single()
+        db.dao().insertAccount(cash.copy(notes = "Changed", updatedAt = cash.updatedAt + 1))
+        val pending = fs.pendingDocuments(db.dao(), server).single()
+        assertEquals("accounts", pending.collection)
+        assertEquals(cash.id, pending.id)
+        assertEquals("Changed", pending.fields["notes"])
+        server.getValue("accounts")[cash.id] = CloudRevision(cash.updatedAt + 2, cash.projectId)
+        assertTrue(fs.pendingDocuments(db.dao(), server).isEmpty())
+        server.getValue("payments").clear()
+        assertEquals("p1", fs.pendingDocuments(db.dao(), server).single().id)
+        db.dao().insertDeletedRemoteDoc(app.fynlo.data.model.DeletedRemoteDoc("payments", "p1"))
+        assertTrue(fs.pendingDocuments(db.dao(), server).isEmpty())
+        assertEquals(cash.balance, db.dao().getAllAccountsList().single().balance, 0.0)
+    }
 
     @Test fun `interrupted upload retries existing receipt without posting another payment`() = runBlocking {
         seedLoan("Simple Interest")

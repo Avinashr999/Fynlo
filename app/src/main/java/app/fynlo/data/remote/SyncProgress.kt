@@ -5,7 +5,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Independent callbacks must not clear a different collection's error or pending write. */
-internal class SyncProgress {
+internal class SyncProgress(private val onConfirmed: (Long) -> Unit = {}) {
+    private var reconciling = false
+
+    @Synchronized fun reconciling(active: Boolean) {
+        reconciling = active
+        publish()
+    }
+
     private val state = MutableStateFlow<SyncStatus>(SyncStatus.Initialising)
     val status: StateFlow<SyncStatus> = state
     private val reads = MutableStateFlow(false)
@@ -33,11 +40,15 @@ internal class SyncProgress {
 
     private fun publish() {
         reads.value = issues.isEmpty() && pending == 0 && !failedWrite
-        state.value = when {
+        val next = when {
             failedWrite -> SyncStatus.Error("Some changes could not be saved to the cloud.")
             issues.values.any { it is SyncStatus.Error } -> issues.values.first { it is SyncStatus.Error }
             pending > 0 -> SyncStatus.Syncing
-            else -> issues.values.firstOrNull() ?: SyncStatus.Synced
+            issues.isNotEmpty() -> issues.values.first()
+            reconciling -> SyncStatus.Syncing
+            else -> SyncStatus.Synced
         }
+        if (next == SyncStatus.Synced && state.value != next) onConfirmed(System.currentTimeMillis())
+        state.value = next
     }
 }

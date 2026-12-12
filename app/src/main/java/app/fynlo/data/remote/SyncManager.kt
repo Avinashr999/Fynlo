@@ -6,6 +6,11 @@ import app.fynlo.data.model.*
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
@@ -23,14 +28,46 @@ import kotlinx.serialization.json.Json
  */
 class SyncManager(
     val userId: String,
-    private val dao: FynloDao
+    private val dao: FynloDao,
+    private val preferences: android.content.SharedPreferences? = null,
 ) {
     private val db     = Firebase.firestore
     private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val listeners = mutableListOf<ListenerRegistration>()
 
-    private val progress = SyncProgress()
+    private val lastKey = "last_confirmed_$userId"
+    private val confirmed = MutableStateFlow(preferences?.getLong(lastKey, 0L) ?: 0L)
+    val lastSuccessfulSync: StateFlow<Long> = confirmed
+    private val slow = MutableStateFlow(false)
+    val syncTakingLonger: StateFlow<Boolean> = slow
+    private val revisions = ServerRevisions()
+    private var refreshRetry: Job? = null
+    private val refreshLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var comparing = false
+    private val progress = SyncProgress { now ->
+        if (userId.isNotBlank()) {
+            confirmed.value = now
+            preferences?.edit()?.putLong(lastKey, now)?.apply()
+        }
+    }
     val status = progress.status
+
+    internal suspend fun reconcileStartup(sameSession: () -> Boolean) {
+        awaitInitialRead()
+        check(comparing && sameSession())
+        val snapshot = revisions.snapshot()
+        FirestoreRepository(userId).uploadChanges(dao, snapshot) { comparing && sameSession() }
+        check(comparing && sameSession())
+        finishStartup()
+    }
+
+    internal fun finishStartup(failed: Boolean = false) {
+        if (failed) progress.listener("startup", SyncStatus.Error("Cloud backup needs attention."))
+        comparing = false
+        revisions.clear()
+        progress.reconciling(false)
+    }
+
     private val conflictJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     internal suspend fun trackUpload(full: Boolean = false, block: suspend () -> Unit) {
@@ -50,16 +87,44 @@ class SyncManager(
 
     suspend fun refresh() {
         if (userId.isBlank()) return
-        progress.listener("refresh", SyncStatus.Syncing)
+        if (!refreshLock.tryLock()) return
+        val sessionScope = scope
+        try {
+            refreshRetry?.cancelAndJoin()
+            progress.listener("refresh", SyncStatus.Syncing)
+            // A navigation change can cancel the spinner, not the session's server check.
+            val initial = sessionScope.async { confirmServer() }
+            refreshRetry = sessionScope.launch {
+                if (initial.await()) return@launch
+                var wait = 5_000L
+                while (isActive) {
+                    delay(wait)
+                    if (confirmServer()) break
+                    wait = (wait * 2).coerceAtMost(120_000L)
+                }
+            }
+            initial.join()
+        } finally {
+            refreshLock.unlock()
+        }
+    }
+
+    private suspend fun confirmServer(): Boolean {
         try {
             withTimeout(12_000) {
                 db.waitForPendingWrites().await()
                 db.collection("users").document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
             }
             progress.listener("refresh", null)
+            return true
         } catch (e: Exception) {
-            progress.listener("refresh", SyncStatus.Offline)
             currentCoroutineContext().ensureActive()
+            if (e is com.google.firebase.firestore.FirebaseFirestoreException && !e.isTransient()) {
+                progress.listener("refresh", SyncStatus.Error("Check your cloud account."))
+                return true
+            }
+            progress.listener("refresh", SyncStatus.Offline)
+            return false
         }
     }
 
@@ -77,6 +142,14 @@ class SyncManager(
                 queue.lock()
                 try {
                     withContext(Dispatchers.IO) {
+                        if (comparing && !snap.metadata.isFromCache && !snap.metadata.hasPendingWrites()) {
+                            revisions.replace(name, snap.documents.associate { doc ->
+                                doc.id to CloudRevision(
+                                    doc.lng(if (name == "audit_events") "timestamp" else "updatedAt"),
+                                    doc.getString("projectId"),
+                                )
+                            })
+                        }
                         for (change in snap.documentChanges) {
                             ensureActive()
                             try {
@@ -150,7 +223,7 @@ class SyncManager(
     }
 
     /** Start real-time listeners for every collection. */
-    fun startListening() {
+    fun startListening(compareLocal: Boolean = false) {
         if (userId.isEmpty()) return
         if (scope.coroutineContext[Job]?.isCancelled == true) {
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -158,6 +231,18 @@ class SyncManager(
         if (listeners.isNotEmpty()) return
 
         progress.listener("setup", SyncStatus.Initialising)
+        comparing = compareLocal
+        progress.reconciling(compareLocal)
+        scope.launch {
+            status.map { it == SyncStatus.Initialising || it == SyncStatus.Syncing }
+                .distinctUntilChanged().collectLatest { busy ->
+                    slow.value = false
+                    if (busy) {
+                        delay(30_000)
+                        slow.value = true
+                    }
+                }
+        }
         listen("borrowers") { change ->
             val doc = change.document
             if (change.type == DocumentChange.Type.REMOVED) { dao.deleteBorrowerById(doc.id); return@listen }
@@ -687,6 +772,10 @@ class SyncManager(
     /** Call from Application.onTerminate or when user signs out. */
     fun stopListening() {
         progress.listener("setup", SyncStatus.Initialising)
+        progress.listener("refresh", null)
+        progress.listener("startup", null)
+        finishStartup()
+        slow.value = false
         listeners.forEach { it.remove() }
         listeners.clear()
         scope.cancel()

@@ -1,3 +1,11 @@
+## 2026-12-13 - Personal 3.3.30 / 270, incremental cloud sync
+
+- Phone verification: after a temporary Firestore DNS failure, the same production process returned to Synced without a manual refresh or restart. Confirmation advanced from 00:11:00 to 00:12:28 IST. Cloud icon and Profile & Security both showed 00:12. All 13 checked tables in each app still matched pre-install checksums. No live payment was submitted.
+
+- Normal startup uses the existing 16 confirmed Firestore collection snapshots, not a full upload. Compare IDs and updatedAt (audit timestamp for audit events), skip marked deletions, and re-read changed candidates inside bounded transactions. Keep manual replacement separate. Still reads local rows and listens to full collections. No new Room schema, no ledger migration.
+- Firestore queues offline writes. Completed transient failures retry with backoff; newer operations supersede delayed same-document retries. A timed-out manual refresh rechecks the server in the active session. After 30 seconds of continuous connecting/syncing, show a delay notice. Profile and cloud icon use per-account last-confirmed time, not local activity or backup creation time.
+- 642 tests passed for each debug flavor. Local demo Firestore emulator: owner transaction, offline queue and reconnect, same-ID replay, cross-account denial. Both phone apps upgraded in place. Production debug startup comparison logged 0 pending documents. Read-only checksums of 13 local tables matched before/after in each app. No personal payment posted or live offline write forced.
+
 ## 2026-12-12 - Personal 3.3.29 / 269
 
 - Final rerun: 637 tests per variant, zero failures/errors/skips. Both debug APKs upgraded in place. Confirmed period selector and PDF button visible on production phone and compact light emulator. No Play build.

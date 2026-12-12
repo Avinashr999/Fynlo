@@ -82,6 +82,13 @@ class FinanceRepository(
         session.flatMapLatest { it.status }.stateIn(ioScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, syncManager.status.value)
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val cloudProgress = session.flatMapLatest { manager ->
+        kotlinx.coroutines.flow.combine(manager.lastSuccessfulSync, manager.syncTakingLonger) { last, slow ->
+            app.fynlo.data.remote.CloudProgress(manager.userId, last, slow)
+        }
+    }
+
     private val ledgerDateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     /** Called after anonymous auth completes — swaps in the real instances. */

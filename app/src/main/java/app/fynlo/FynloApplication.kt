@@ -135,9 +135,9 @@ class FynloApplication : Application() {
                 syncManager.stopListening()
             }
             val newFirestore = FirestoreRepository(uid)
-            syncManager = SyncManager(uid, dao)
+            syncManager = SyncManager(uid, dao, getSharedPreferences("cloud_progress", MODE_PRIVATE))
             repository.updateRemote(newFirestore, syncManager)
-            syncManager.startListening()
+            syncManager.startListening(compareLocal = true)
         } catch (e: Exception) {
             Log.e("FynloApp", "initRemote setup failed: ${e.message}", e)
             FirebaseCrashlytics.getInstance().recordException(e)
@@ -182,7 +182,7 @@ class FynloApplication : Application() {
                 }
 
                 if (manager !== syncManager || authManager.userId != uid) return@launch
-                repository.pushAllLocalToFirestore()
+                manager.reconcileStartup { manager === syncManager && authManager.userId == uid }
                 if (manager !== syncManager || authManager.userId != uid) return@launch
                 try {
                     repository.takeBackupIfNeeded(uid)
@@ -193,6 +193,7 @@ class FynloApplication : Application() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (manager === syncManager) manager.finishStartup(failed = true)
                 Log.e("FynloApp", "initRemote coroutine failed: ${e.message}", e)
                 FirebaseCrashlytics.getInstance().recordException(e)
             }
