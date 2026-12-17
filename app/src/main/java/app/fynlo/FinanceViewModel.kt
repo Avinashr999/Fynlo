@@ -255,7 +255,9 @@ class FinanceViewModel @Inject constructor(
     fun deleteBudget(budget: Budget) = planningDelegate.deleteBudget(budget)
     fun addGoal(goal: Goal) = planningDelegate.addGoal(goal)
     fun deleteGoal(goal: Goal) = planningDelegate.deleteGoal(goal)
-    val recurringTransactions = ctx.repository.getAllRecurringTransactions().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val recurringTransactions = combine(ctx.repository.getAllRecurringTransactions(), currentProjectId) { list, project ->
+        list.filter { ProjectScope.belongsToSelectedProject(it.projectId, project) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun addRecurringTransaction(r: RecurringTransaction) = planningDelegate.addRecurringTransaction(r)
     fun deleteRecurringTransaction(r: RecurringTransaction) = planningDelegate.deleteRecurringTransaction(r)
     fun triggerDueRecurring() = planningDelegate.triggerDueRecurring()

@@ -23,15 +23,15 @@ class PaymentPurposeUiTest {
 
     private fun choosePreviousMonthInterest(command: String) {
         compose.onNodeWithText("Amount").performScrollTo().performTextInput("29000")
-        compose.onNode(hasText("$command\u20b9", substring = true) and hasClickAction()).performScrollTo().assertIsNotEnabled()
+        compose.onNode(hasText("$command\u20b9", substring = true) and hasClickAction()).assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText("Payment for").performScrollTo().performClick()
-        compose.onNodeWithText("Interest only").performClick()
+        compose.onNode(hasText("Interest only") and hasAnyAncestor(isPopup())).performClick()
         compose.onNodeWithText("Interest for").performScrollTo().performClick()
         val month = start.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
         compose.onNodeWithText("$month interest (settled)").performClick()
         // Editing the amount must not discard the chosen purpose.
         compose.onNodeWithText("Amount").performScrollTo().performTextReplacement("29000")
-        compose.onNode(hasText("$command\u20b9", substring = true) and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("$command\u20b9", substring = true) and hasClickAction()).assertIsDisplayed().performClick()
     }
 
     @Test fun borrowerSeptemberInterestKeepsPrincipalUntouched() {

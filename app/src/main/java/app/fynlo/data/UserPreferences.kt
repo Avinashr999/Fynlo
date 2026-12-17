@@ -29,6 +29,7 @@ object UserPreferences {
 
     // Keys
     private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+    private val LOCAL_GUEST = booleanPreferencesKey("local_guest")
     private val SETUP_DONE = booleanPreferencesKey("setup_done")
     private val APP_LANGUAGE = stringPreferencesKey("app_language")
     private val DARK_MODE = stringPreferencesKey("dark_mode") // "light", "dark", "system"
@@ -152,6 +153,14 @@ object UserPreferences {
 
     fun getOnboardingDoneSync(context: Context): Boolean = runBlocking {
         context.dataStore.data.first()[ONBOARDING_DONE] ?: false
+    }
+
+    fun getLocalGuestSync(context: Context): Boolean = runBlocking {
+        context.dataStore.data.first()[LOCAL_GUEST] ?: false
+    }
+
+    suspend fun setLocalGuest(context: Context, enabled: Boolean) {
+        context.dataStore.edit { it[LOCAL_GUEST] = enabled }
     }
 
     fun getSetupDoneSync(context: Context): Boolean = runBlocking {

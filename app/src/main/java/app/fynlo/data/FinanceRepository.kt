@@ -10,7 +10,6 @@ import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.isGeneratedJournalEntry
 import app.fynlo.logic.isLinkedFunding
 import app.fynlo.logic.isLinkedRepayment
-import app.fynlo.logic.resolveAccountIdsWith
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -197,6 +196,19 @@ class FinanceRepository(
     )
 
     private fun monthKey(date: String): String = date.take(7)
+
+    private fun requirePositivePrincipal(amount: Double) {
+        require(amount.isFinite() && amount > 0.0) { "Enter a valid positive amount." }
+    }
+
+    private fun requireInvestmentValue(value: Double) {
+        require(value.isFinite() && value >= 0.0) { "Enter a valid investment value." }
+    }
+
+    private fun validateInvestment(investment: Investment) {
+        requirePositivePrincipal(investment.invested)
+        requireInvestmentValue(investment.currentVal)
+    }
 
     private suspend fun requireOpenDate(date: String, projectId: String) {
         val month = monthKey(date)
@@ -1007,6 +1019,7 @@ class FinanceRepository(
     }
 
     suspend fun updateBorrowerWithSource(borrower: Borrower, sourceAccount: String) {
+        requirePositivePrincipal(borrower.amount)
         requireOpenDate(borrower.date, borrower.projectId)
         val before = dao.getBorrowerById(borrower.id)
         val now = System.currentTimeMillis()
@@ -1094,6 +1107,7 @@ class FinanceRepository(
     }
 
     suspend fun updateDebtWithDestination(debt: Debt, requestedDestinationAccount: String) {
+        requirePositivePrincipal(debt.amount)
         requireOpenDate(debt.date, debt.projectId)
         var destinationAccount = ""
         var oldDestinationAccount = ""
@@ -1202,6 +1216,7 @@ class FinanceRepository(
     }
 
     suspend fun insertBorrowerWithSource(borrower: Borrower, sourceAccount: String, projectId: String = borrower.projectId) {
+        requirePositivePrincipal(borrower.amount)
         requireOpenDate(borrower.date, projectId)
         db.withTransaction {
             if (dao.getBorrowerById(borrower.id) != null) return@withTransaction
@@ -2123,6 +2138,7 @@ class FinanceRepository(
     }
     // ─── Investment — funded by own account ────────────────────────────────────
     suspend fun insertInvestmentFundedByAccount(investment: Investment, accountName: String, projectId: String = investment.projectId, accountId: String = "") {
+        validateInvestment(investment)
         requireOpenDate(investment.date, projectId)
         db.withTransaction {
             if (dao.getInvestmentById(investment.id) != null) return@withTransaction
@@ -2163,6 +2179,7 @@ class FinanceRepository(
 
     // ─── Investment — funded by existing recorded debt ──────────────────────────
     suspend fun insertInvestmentFundedByExistingDebt(investment: Investment, debt: app.fynlo.data.model.Debt, projectId: String = investment.projectId) {
+        validateInvestment(investment)
         requireOpenDate(investment.date, projectId)
         db.withTransaction {
             if (dao.getInvestmentById(investment.id) != null) return@withTransaction
@@ -2201,6 +2218,8 @@ class FinanceRepository(
 
     // ─── Investment — auto-create new loan + link to investment ─────────────────
     suspend fun insertInvestmentFundedByNewLoan(investment: Investment, newDebt: app.fynlo.data.model.Debt, projectId: String = investment.projectId) {
+        validateInvestment(investment)
+        requirePositivePrincipal(newDebt.amount)
         requireOpenDate(investment.date, projectId)
         requireOpenDate(newDebt.date, projectId)
         db.withTransaction {
@@ -2445,12 +2464,14 @@ class FinanceRepository(
     }
 
     suspend fun updateInvestmentValue(investment: Investment, newCurrentVal: Double) {
+        requireInvestmentValue(newCurrentVal)
         val updated = investment.copy(currentVal = newCurrentVal, updatedAt = System.currentTimeMillis())
         dao.insertInvestment(updated)
         sync { setInvestment(updated) }
     }
 
     suspend fun updateInvestment(investment: Investment) {
+        validateInvestment(investment)
         val updated = investment.copy(updatedAt = System.currentTimeMillis())
         dao.insertInvestment(updated)
         sync { setInvestment(updated) }
@@ -2462,6 +2483,7 @@ class FinanceRepository(
         projectId: String = investment.projectId,
         accountId: String = "",
     ) {
+        validateInvestment(investment)
         requireOpenDate(investment.date, projectId)
         val before = dao.getInvestmentById(investment.id)
         val now = System.currentTimeMillis()
@@ -2549,6 +2571,7 @@ class FinanceRepository(
         debt: Debt,
         projectId: String = investment.projectId,
     ) {
+        validateInvestment(investment)
         val before = dao.getInvestmentById(investment.id)
         val now = System.currentTimeMillis()
         val remoteTransactions = mutableListOf<Transaction>()
@@ -2646,6 +2669,8 @@ class FinanceRepository(
         sourceName: String,
         debtDetails: Debt?= null
     ) {
+        validateInvestment(investment)
+        debtDetails?.let { requirePositivePrincipal(it.amount) }
         requireOpenDate(investment.date, investment.projectId)
         debtDetails?.let { requireOpenDate(it.date, it.projectId.ifBlank { investment.projectId }) }
         val createdTransactions = mutableListOf<Transaction>()
@@ -2776,6 +2801,7 @@ class FinanceRepository(
         deleteInvestmentOnly(investment)
     }
     suspend fun insertDebtWithDestination(debt: Debt, destinationAccount: String, projectId: String = debt.projectId) {
+        requirePositivePrincipal(debt.amount)
         requireOpenDate(debt.date, projectId)
         db.withTransaction {
             if (dao.getDebtById(debt.id) != null) return@withTransaction
@@ -3409,8 +3435,9 @@ class FinanceRepository(
     internal suspend fun postScheduledEntry(template: RecurringTransaction, date: String): Boolean {
         val posted = db.withTransaction {
             val current = dao.recurringById(template.id) ?: return@withTransaction null
-            if (!current.isActive || current != template || current.lastRun >= date ||
-                !current.amount.isFinite() || current.amount <= 0.0) return@withTransaction null
+            if (current != template || !app.fynlo.logic.RecurringSchedule.due(current, LocalDate.parse(date))) {
+                return@withTransaction null
+            }
             requireOpenDate(date, current.projectId)
             val now = System.currentTimeMillis()
             val id = java.util.UUID.nameUUIDFromBytes("recurring:${current.id}:$date".toByteArray()).toString()
@@ -3439,15 +3466,14 @@ class FinanceRepository(
         // time, mirroring the Transaction insertTransaction path. Future
         // RecurringWorker auto-fires will use the stored ids for
         // rename-safe balance updates.
-        val fromId = if (r.fromAcct.isEmpty()) null else dao.getAccountByName(r.fromAcct)?.id
-        val toId   = if (r.toAcct.isEmpty())   null else dao.getAccountByName(r.toAcct)?.id
-        val resolved = r.resolveAccountIdsWith { name ->
-            when (name) {
-                r.fromAcct -> fromId
-                r.toAcct   -> toId
-                else       -> null
-            }
-        }
+        // An account name is only unique within its ledger. Keep explicit IDs
+        // across renames and reject mismatched or ambiguous account references.
+        suspend fun resolve(name: String, id: String): String =
+            if (name.isBlank() && id.isBlank()) "" else dao.requireAccount(name, r.projectId, id).id
+        val resolved = r.copy(
+            fromAcctId = resolve(r.fromAcct, r.fromAcctId),
+            toAcctId = resolve(r.toAcct, r.toAcctId),
+        )
         val rec = resolved.copy(updatedAt = System.currentTimeMillis())
         dao.insertRecurringTransaction(rec); sync { setRecurring(rec) }
     }

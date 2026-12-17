@@ -4,13 +4,12 @@ import app.fynlo.data.model.Person
 import app.fynlo.data.model.Budget
 import app.fynlo.data.model.Goal
 import app.fynlo.data.model.RecurringTransaction
-import app.fynlo.data.model.Transaction
-import app.fynlo.logic.Ids
+import app.fynlo.data.ProjectScope
+import app.fynlo.logic.RecurringSchedule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 class PlanningDelegate(private val ctx: ViewModelContext) {
 
@@ -51,7 +50,11 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
     }
     
     fun addRecurringTransaction(r: RecurringTransaction) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.insertRecurringTransaction(r) }
+        val entry = r.copy(projectId = ctx.currentProjectId())
+        ctx.runMoneyAction {
+            ctx.repository.insertRecurringTransaction(entry)
+            ctx.showFeedback("Recurring entry added")
+        }
     }
 
     fun deleteRecurringTransaction(r: RecurringTransaction) {
@@ -59,50 +62,25 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
     }
 
     fun triggerDueRecurring() {
-        ctx.scope.launch(Dispatchers.IO) {
+        val project = ctx.currentProjectId()
+        ctx.runMoneyAction {
             val today = LocalDate.now()
-            val fmt   = DateTimeFormatter.ofPattern("dd-MM-yyyy")
-            val all   = ctx.repository.getAllRecurringTransactions().first()
-
-            var logged = 0
-            for (r in all) {
-                if (!r.isActive) continue
-
-                val lastRun = if (r.lastRun.isBlank()) null else
-                    runCatching { LocalDate.parse(r.lastRun, fmt) }.getOrNull()
-
-                val nextDue: java.time.LocalDate = when {
-                    lastRun == null -> today
-                    r.frequency == "Daily"   -> lastRun.plusDays(1)
-                    r.frequency == "Weekly"  -> lastRun.plusWeeks(1)
-                    r.frequency == "Monthly" -> lastRun.plusMonths(1)
-                    r.frequency == "Yearly"  -> lastRun.plusYears(1)
-                    else -> lastRun.plusMonths(1)
-                }
-
-                if (!today.isBefore(nextDue)) {
-                    val txn = Transaction(
-                        id       = Ids.newId(),
-                        date     = today.format(fmt),
-                        type     = r.type,
-                        amount   = r.amount,
-                        fromAcct = if (r.type == "Expense") r.fromAcct else "",
-                        toAcct   = if (r.type == "Income")  r.toAcct  else "",
-                        category = r.category,
-                        notes    = "Auto: ${r.name}",
-                        projectId = r.projectId
-                    )
-                    ctx.repository.insertTransaction(txn)
-
-                    ctx.repository.insertRecurringTransaction(
-                        r.copy(lastRun = today.format(fmt), updatedAt = System.currentTimeMillis())
-                    )
-                    logged++
+            val entries = ctx.repository.getAllRecurringTransactions().first().filter {
+                ProjectScope.belongsToSelectedProject(it.projectId, project) && RecurringSchedule.due(it, today)
+            }
+            var posted = 0
+            var skipped = 0
+            for (entry in entries) {
+                try {
+                    if (ctx.repository.postScheduledEntry(entry, today.toString())) posted++
+                } catch (_: IllegalArgumentException) {
+                    skipped++
+                } catch (_: app.fynlo.data.FinanceRepository.ClosedPeriodException) {
+                    skipped++
                 }
             }
-            if (logged > 0) {
-                android.util.Log.i("Recurring", "Auto-logged $logged recurring transactions")
-            }
+            ctx.showFeedback(if (skipped == 0) "Recurring entries posted: $posted"
+                else "Posted $posted, skipped $skipped. Check accounts and closed periods.")
         }
     }
 }

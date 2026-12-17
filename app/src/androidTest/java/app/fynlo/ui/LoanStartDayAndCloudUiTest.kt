@@ -42,8 +42,8 @@ class LoanStartDayAndCloudUiTest {
             }
         }
         compose.onNodeWithText("Accrued interest").assertIsDisplayed()
-        compose.onNodeWithText("Interest Due").assertIsDisplayed()
-        compose.onAllNodesWithText("\u20b9493").assertCountEquals(2)
+        compose.onNodeWithText("Interest due").assertIsDisplayed()
+        compose.onAllNodesWithText("\u20b9493.15").assertCountEquals(2)
     }
 
     @Test fun sameDayDebtPaymentShowsAccruedAndDue493() {
@@ -55,7 +55,7 @@ class LoanStartDayAndCloudUiTest {
             }
         }
         compose.onNodeWithText("Accrued interest").assertIsDisplayed()
-        compose.onNodeWithText("Interest Due").assertIsDisplayed()
-        compose.onAllNodesWithText("\u20b9493").assertCountEquals(2)
+        compose.onNodeWithText("Interest payable").assertIsDisplayed()
+        compose.onAllNodesWithText("\u20b9493.15").assertCountEquals(2)
     }
 }

@@ -27,7 +27,7 @@ import app.fynlo.ui.theme.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import app.fynlo.logic.RecurringSchedule
 import java.time.temporal.ChronoUnit
 
 
@@ -37,10 +37,12 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
     val recurringList by viewModel.recurringTransactions.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
     val today = LocalDate.now()
-    val fmt   = DateTimeFormatter.ofPattern("dd-MM-yyyy")
+    val accounts by viewModel.accounts.collectAsState()
+    val project by viewModel.currentProject.collectAsState()
 
     if (showAddDialog) {
         AddRecurringDialog(
+            accountNames = accounts.map { it.name },
             onDismiss = { showAddDialog = false },
             onConfirm = { r ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -50,26 +52,13 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                 // "Custom" was picked, else the chip label).
                 viewModel.recordRecurringCategory(r.type == "Income", r.category)
                 viewModel.addRecurringTransaction(r)
-                viewModel.showFeedback("Recurring entry added")
                 showAddDialog = false
             },
             rememberLastCategory = { isIncome -> viewModel.rememberLastRecurringCategory(isIncome) },
         )
     }
 
-    fun nextDue(r: RecurringTransaction): LocalDate {
-        val last = if (r.lastRun.isBlank()) null else runCatching { LocalDate.parse(r.lastRun, fmt) }.getOrNull()
-        return when {
-            last == null          -> today
-            r.frequency == "Daily"   -> last.plusDays(1)
-            r.frequency == "Weekly"  -> last.plusWeeks(1)
-            r.frequency == "Monthly" -> last.plusMonths(1)
-            r.frequency == "Yearly"  -> last.plusYears(1)
-            else -> last.plusMonths(1)
-        }
-    }
-
-    val dueCount = recurringList.count { rec -> rec.isActive && !today.isBefore(nextDue(rec)) }
+    val dueCount = recurringList.count { RecurringSchedule.due(it, today) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.weight(1f)) {
@@ -117,7 +106,6 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         viewModel.triggerDueRecurring()
-                                        viewModel.showFeedback("Due recurring entries processed")
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -126,10 +114,10 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                     }
                 }
                 itemsIndexed(recurringList, key = { _, it -> it.id }) { index, r ->
-                    val nd = nextDue(r)
-                    val isDue = !today.isBefore(nd)
+                    val nd = RecurringSchedule.next(r, today)
+                    val isDue = RecurringSchedule.due(r, today)
                     val daysUntil = ChronoUnit.DAYS.between(today, nd)
-                    RecurringCard(r, isDue = isDue, daysUntil = daysUntil,
+                    RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil,
                         onDelete = {
                             viewModel.deleteRecurringTransaction(r)
                             viewModel.showFeedback("Recurring entry deleted")
@@ -165,7 +153,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
 }
 
 @Composable
-private fun RecurringCard(r: RecurringTransaction, isDue: Boolean = false, daysUntil: Long = 0, onDelete: () -> Unit) {
+private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Boolean = false, daysUntil: Long = 0, onDelete: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     if (showDeleteConfirm) {
@@ -194,11 +182,13 @@ private fun RecurringCard(r: RecurringTransaction, isDue: Boolean = false, daysU
                 }
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                    Text("${r.frequency} " + if (r.amount > 0) "• Rs${r.amount.toLong()}" else "• Amount on run",
+                    Text("${r.frequency} " + if (r.amount > 0) "• ${app.fynlo.logic.CurrencyFormatter.exact(r.amount, currency)}" else "• Amount on run",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(r.category.ifBlank { r.type }, style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outlineVariant)
                     val dueLabel = when {
+                        !r.isActive -> "Paused"
+                        r.amount <= 0 -> "Amount required"
                         isDue -> "Due today"
                         daysUntil == 1L -> "Due tomorrow"
                         else -> "In $daysUntil days"
@@ -218,6 +208,7 @@ private fun RecurringCard(r: RecurringTransaction, isDue: Boolean = false, daysU
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddRecurringDialog(
+    accountNames: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (RecurringTransaction) -> Unit,
     // C04 Stage 3: optional recency hook. Default no-op keeps the dialog
@@ -329,13 +320,11 @@ private fun AddRecurringDialog(
         }
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Account")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = fromAcct, onValueChange = { fromAcct = it },
-            placeholder = { Text("e.g. HDFC Bank") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)
+        app.fynlo.ui.components.FynloChoiceDropdown(
+            label = "Account", options = accountNames, selected = fromAcct,
+            onPick = { fromAcct = it }, placeholder = "Select account"
         )
+        if (accountNames.isEmpty()) Text("Add an account before scheduling a payment.")
 
         Spacer(Modifier.height(14.dp))
         app.fynlo.ui.components.FormSectionLabel("Frequency")
@@ -389,38 +378,10 @@ private fun AddRecurringDialog(
         // C22 Stage 2 (3.2.47) — preview next 3 occurrences (audit §C22 #220).
         val previewDates = remember(frequency, dayOfMonth) {
             val today  = java.time.LocalDate.now()
-            val target = dayOfMonth.toIntOrNull() ?: 1
-            val out    = mutableListOf<java.time.LocalDate>()
-            when (frequency) {
-                "Daily" -> for (i in 1..3) out += today.plusDays(i.toLong())
-                "Weekly" -> {
-                    var d = today.plusDays(1)
-                    while (out.size < 3) {
-                        if (d.dayOfWeek.value == 1) out += d
-                        d = d.plusDays(1)
-                    }
-                }
-                "Monthly" -> {
-                    var ym = java.time.YearMonth.from(today)
-                    while (out.size < 3) {
-                        val day = minOf(target, ym.lengthOfMonth())
-                        val date = ym.atDay(day)
-                        if (date.isAfter(today)) out += date
-                        ym = ym.plusMonths(1)
-                    }
-                }
-                "Yearly" -> {
-                    var y = today.year
-                    while (out.size < 3) {
-                        val ym = java.time.YearMonth.of(y, 1)
-                        val day = minOf(target, ym.lengthOfMonth())
-                        val date = ym.atDay(day)
-                        if (date.isAfter(today)) out += date
-                        y += 1
-                    }
-                }
-            }
-            out
+            val template = RecurringTransaction(frequency = frequency, dayOfMonth = dayOfMonth.toIntOrNull() ?: 1)
+            generateSequence(RecurringSchedule.next(template, today.plusDays(1))) {
+                RecurringSchedule.next(template, it.plusDays(1))
+            }.take(3).toList()
         }
         if (previewDates.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
@@ -450,7 +411,8 @@ private fun AddRecurringDialog(
                     ))
                 }
             },
-            enabled = name.isNotBlank(),
+            enabled = name.isNotBlank() && (amount.isBlank() ||
+                (amount.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true && fromAcct in accountNames)),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(),

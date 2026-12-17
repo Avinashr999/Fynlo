@@ -131,7 +131,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         if (privacy.value) snackbarHostState.currentSnackbarData?.dismiss()
     }
     val app = context.applicationContext as app.fynlo.FynloApplication
-    var isLoggedIn by remember { mutableStateOf(app.authManager.isSignedInWithGoogle) }
+    // A remembered local choice never authorizes sync or bypasses the PIN.
+    var isLoggedIn by remember {
+        mutableStateOf(app.authManager.isSignedInWithGoogle || UserPreferences.getLocalGuestSync(app))
+    }
     val authUser by app.authManager.user.collectAsState()
     val hasCloudAccount = authUser?.providerData
         ?.any { it.providerId == com.google.firebase.auth.GoogleAuthProvider.PROVIDER_ID } == true
@@ -149,6 +152,16 @@ fun MainNavigation(viewModel: FinanceViewModel) {
 
     // Start locked if PIN is set
     var isPinUnlocked by remember { mutableStateOf(!pinManager.isPinSet) }
+
+    fun leaveLedger() {
+        isLoggedIn = false
+        isPinUnlocked = !pinManager.isPinSet
+        scope.launch { UserPreferences.setLocalGuest(app, false) }
+    }
+
+    LaunchedEffect(hasCloudAccount) {
+        if (hasCloudAccount) UserPreferences.setLocalGuest(app, false)
+    }
 
     // Re-lock when app comes back from background (AppLockState set by MainActivity.onStop)
     if (AppLockState.isLocked && pinManager.isPinSet) {
@@ -270,7 +283,12 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     }
 
     if (!isLoggedIn) {
-        LoginScreen(onSignedIn = { isLoggedIn = true })
+        LoginScreen(onSignedIn = {
+            scope.launch {
+                UserPreferences.setLocalGuest(app, !app.authManager.isSignedInWithGoogle)
+                isLoggedIn = true
+            }
+        })
         return
     }
 
@@ -555,7 +573,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                             color = SemanticRed,
                             fontWeight = FontWeight.SemiBold) },
                         selected = false,
-                        onClick  = { isLoggedIn = false; scope.launch { drawerState.close() } },
+                        onClick  = { leaveLedger(); scope.launch { drawerState.close() } },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                     )
 
@@ -844,7 +862,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 ledgerPage(Screen.People.route) { PeopleScreen(viewModel) }
                 ledgerPage(Screen.Budgets.route) { BudgetScreen(viewModel) }
                 ledgerPage(Screen.Goals.route) { GoalScreen(viewModel) }
-                ledgerPage(Screen.Profile.route) { ProfileScreen(onLogout = { isLoggedIn = false }, viewModel = viewModel) }
+                ledgerPage(Screen.Profile.route) { ProfileScreen(onLogout = { leaveLedger() }, viewModel = viewModel) }
                 ledgerPage(Screen.Projects.route) { ProjectsScreen(viewModel) }
                 ledgerPage(Screen.Recurring.route)  { RecurringScreen(viewModel) }
                 ledgerPage(Screen.Monthly.route)    { MonthlySummaryScreen(viewModel) }

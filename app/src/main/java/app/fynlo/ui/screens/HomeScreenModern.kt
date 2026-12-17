@@ -567,7 +567,7 @@ private fun buildAutomationSummary(
     proofs: List<app.fynlo.data.model.ProofAttachment>,
     today: java.time.LocalDate,
 ): AutomationSummary {
-    val recurringDue = recurring.count { it.isActive && !today.isBefore(nextRecurringDueDate(it, today)) }
+    val recurringDue = recurring.count { app.fynlo.logic.RecurringSchedule.due(it, today) }
     val currentMonth = java.time.YearMonth.from(today)
     val monthlyExpenseByCategory = transactions
         .filter { it.isSpendingExpense() }
@@ -593,23 +593,6 @@ private fun buildAutomationSummary(
         budgetAlerts = budgetAlerts,
         recentLargeEntriesWithoutProof = recentLargeEntriesWithoutProof,
     )
-}
-
-private fun nextRecurringDueDate(
-    recurring: app.fynlo.data.model.RecurringTransaction,
-    today: java.time.LocalDate,
-): java.time.LocalDate {
-    val base = runCatching { java.time.LocalDate.parse(recurring.lastRun) }.getOrNull()
-        ?: today.withDayOfMonth(recurring.dayOfMonth.coerceIn(1, today.lengthOfMonth()))
-    return when (recurring.frequency) {
-        "Daily" -> base.plusDays(1)
-        "Weekly" -> base.plusWeeks(1)
-        "Yearly" -> base.plusYears(1)
-        else -> {
-            val next = base.plusMonths(1)
-            next.withDayOfMonth(recurring.dayOfMonth.coerceIn(1, next.lengthOfMonth()))
-        }
-    }
 }
 
 private fun List<app.fynlo.data.model.Transaction>.moneyMovementForDate(
