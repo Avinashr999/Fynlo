@@ -240,7 +240,7 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
                 items(displayed, key = { it.id }) { borrower ->
                     LendingCard(
                         borrower     = borrower,
-                        payments     = payments.filter { it.loanId == borrower.id },
+                        payments     = paymentsByLoan[borrower.id].orEmpty(),
                         currencyCode = currencyCode,
                         isOverdue    = borrower.due.isNotBlank() && borrower.due < today &&
                             app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(borrower, paymentsByLoan[borrower.id].orEmpty()) > 0.01,
@@ -275,6 +275,7 @@ fun LendingCard(
     val snapshot = remember(borrower, payments, today) {
         app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments, today)
     }
+    val collections = app.fynlo.logic.LoanCollections.calculate(borrower, payments, today)
     val principalOutstanding = snapshot.principalOutstanding
     val outstanding = snapshot.totalReceivable
 
@@ -289,6 +290,9 @@ fun LendingCard(
         principal = if (isPrivacy) "" else CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
         interest = if (isPrivacy) "" else CurrencyFormatter.exact(snapshot.interestDue, currencyCode, locale),
         amountLabel = "To collect",
+        collectionsLabel = if (isPrivacy) "" else
+            "Collected this period ${CurrencyFormatter.exact(collections.currentPeriod, currencyCode, locale)}" +
+                "  ·  Lifetime ${CurrencyFormatter.exact(collections.lifetime, currencyCode, locale)}",
         dateLabel = dateLabel,
         accountLabel = "From ${borrower.sourceAccount.ifBlank { "Unknown account" }}",
         overdue = isOverdue,

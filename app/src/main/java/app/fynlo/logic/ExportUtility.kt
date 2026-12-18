@@ -954,7 +954,7 @@ object ExportUtility {
     fun generateLoanStatementPDF(
         outputStream: OutputStream,
         borrower: Borrower,
-        repayments: List<Transaction>,
+        payments: List<Payment>,
         interest: Double,
         outstanding: Double,
         currencyCode: String = "INR",
@@ -984,6 +984,9 @@ object ExportUtility {
         )
         b.nl(20f)
 
+        val asOf = LocalDate.now().toString()
+        val repayments = payments.filter { it.loanId == borrower.id && it.date <= asOf }
+        val collections = LoanCollections.calculate(borrower, repayments, asOf)
         // Borrower detail table
         b.sectionHeader("Borrower Details")
         val mid = PAGE_W / 2f
@@ -994,12 +997,13 @@ object ExportUtility {
         val details = listOf(
             "Borrower Name"   to borrower.name,
             "Phone"           to borrower.phone.ifBlank { "-" },
-            "Lent On"         to DateUtils.format(borrower.date, DateUtils.Style.Compact, dateFormat),
+            "Current period starts" to DateUtils.format(borrower.date, DateUtils.Style.Compact, dateFormat),
             "Due Date"        to (if (borrower.due.isBlank()) "Not specified" else DateUtils.format(borrower.due, DateUtils.Style.Compact, dateFormat)),
             "Principal"       to fmt(borrower.amount, currencyCode),
             "Interest Rate"   to "${borrower.rate}% p.a. ($typeLabel)",
             "Interest Accrued" to fmt(interest, currencyCode),
-            "Total Paid"      to fmt(borrower.paid, currencyCode),
+            "Lifetime collections" to fmt(collections.lifetime, currencyCode),
+            "Collected this period" to fmt(collections.currentPeriod, currencyCode),
             "Outstanding"     to fmt(outstanding, currencyCode)
         )
         details.forEachIndexed { i, (label, value) ->
@@ -1015,9 +1019,9 @@ object ExportUtility {
             b.sectionHeader("Repayment History")
             val usable = PAGE_W - MARGIN * 2
             val rw = listOf(usable * 0.25f, usable * 0.25f, usable * 0.50f)
-            b.drawTableRow(listOf("Date", "Amount", "Notes"), rw, isHeader = true)
+            b.drawTableRow(listOf("Date", "Amount", "Collection period"), rw, isHeader = true)
             repayments.sortedByDescending { it.date }.forEachIndexed { i, t ->
-                b.drawTableRow(listOf(DateUtils.format(t.date, DateUtils.Style.Compact, dateFormat), fmt(t.amount, currencyCode), t.notes.ifBlank{"-"}), rw, altBg = i % 2 == 0)
+                b.drawTableRow(listOf(DateUtils.format(t.date, DateUtils.Style.Compact, dateFormat), fmt(t.amount, currencyCode), if (t.date >= borrower.date) "Current" else "Earlier"), rw, altBg = i % 2 == 0)
             }
         } else {
             b.canvas().drawText("No repayments recorded yet.", MARGIN, b.y, bodyPaint(COLOR_GRAY, 10f))

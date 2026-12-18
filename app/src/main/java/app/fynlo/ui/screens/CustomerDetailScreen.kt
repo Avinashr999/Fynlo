@@ -84,6 +84,11 @@ val borrowers by viewModel.borrowers.collectAsState()
     val loanPayments = allPayments
         .filter { it.loanId == borrowerId }
         .sortedByDescending { it.date }
+    val collections = app.fynlo.logic.LoanCollections.calculate(borrower, loanPayments)
+    val hideCollections by viewModel.isPrivacyMode.collectAsState()
+    val currentCollected = CurrencyFormatter.exact(collections.currentPeriod, currencyCode, locale)
+    val lifetimeCollected = CurrencyFormatter.exact(collections.lifetime, currencyCode, locale)
+    val periodStart = DateUtils.formatToDisplay(borrower.date)
     val loanProofs = proofAttachments.filter { it.ownerType == "loan" && it.ownerId == borrowerId }
 
     val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(borrower.intType)
@@ -208,7 +213,10 @@ val borrowers by viewModel.borrowers.collectAsState()
                 appendLine("*Loan Summary:*")
                 appendLine("* Principal: ${CurrencyFormatter.detail(borrower.amount, currencyCode, locale)}")
                 if (borrower.rate > 0) appendLine("* Interest accrued (${borrower.rate}% ${InterestEngine.label(borrower.intType, borrower.compoundFrequency)}): ${CurrencyFormatter.detail(interest, currencyCode, locale)}")
-                if (borrower.paid > 0)  appendLine("* Amount paid so far: ${CurrencyFormatter.detail(borrower.paid, currencyCode, locale)}")
+                if (collections.lifetime > 0) {
+                    appendLine("* Paid since $periodStart: $currentCollected")
+                    appendLine("* Lifetime paid (includes this period): $lifetimeCollected")
+                }
                 appendLine("* *Total outstanding: ${CurrencyFormatter.detail(totalOutstanding, currencyCode, locale)}*")
                 appendLine()
                 append("Please arrange payment at your earliest. ")
@@ -226,7 +234,10 @@ val borrowers by viewModel.borrowers.collectAsState()
                 appendLine("*Loan Summary:*")
                 appendLine("* Principal: ${CurrencyFormatter.detail(borrower.amount, currencyCode, locale)}")
                 if (borrower.rate > 0) appendLine("* Interest so far ($daysSince days @ ${borrower.rate}%): ${CurrencyFormatter.detail(interest, currencyCode, locale)}")
-                if (borrower.paid > 0)  appendLine("* Paid: ${CurrencyFormatter.detail(borrower.paid, currencyCode, locale)}")
+                if (collections.lifetime > 0) {
+                    appendLine("* Paid since $periodStart: $currentCollected")
+                    appendLine("* Lifetime paid (includes this period): $lifetimeCollected")
+                }
                 appendLine("* *Outstanding: ${CurrencyFormatter.detail(totalOutstanding, currencyCode, locale)}*")
                 appendLine()
                 append("Kindly arrange repayment at your convenience. Thank you!")
@@ -411,7 +422,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                         )
                         file.outputStream().use { os ->
                             app.fynlo.logic.ExportUtility.generateLoanStatementPDF(
-                                os, borrower, emptyList(), interest, totalOutstanding,
+                                os, borrower, loanPayments, interest, totalOutstanding,
                                 currencyCode = currencyCode,
                                 projectName  = currentProject?.name ?: "Personal",
                                 userEmail    = app.fynlo.data.AuthManager().userEmail,
@@ -473,6 +484,11 @@ val borrowers by viewModel.borrowers.collectAsState()
                         )
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
+                    StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
+                    Text("Lifetime includes the current period.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
                     StatementLine("Disbursed from", moneyTrail.disbursedFrom)
                     StatementLine("Loan date", DateUtils.formatToDisplay(borrower.date))
                     StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
@@ -482,7 +498,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     MoneyTrailSummaryCard(
                         rows = listOf(
                             "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
-                            "Principal collected" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
+                            "Principal collected this period" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
                             "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )

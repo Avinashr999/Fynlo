@@ -41,6 +41,7 @@ fun LoanFilterTabs(options: List<String>, selectedIndex: Int, onSelected: (Int) 
 fun LoanLedgerRow(
     name: String, amount: String, amountLabel: String, dateLabel: String, accountLabel: String,
     principal: String, interest: String, overdue: Boolean, onClick: () -> Unit,
+    collectionsLabel: String = "",
 ) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -60,6 +61,8 @@ fun LoanLedgerRow(
             Text("Principal $principal  ·  Interest $interest", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (collectionsLabel.isNotBlank()) Text(collectionsLabel, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (accountLabel.isNotBlank()) Text(accountLabel, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
