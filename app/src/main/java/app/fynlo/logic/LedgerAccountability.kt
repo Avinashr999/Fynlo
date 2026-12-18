@@ -367,7 +367,16 @@ object LedgerAccountability {
                         )
                     }
                 }
+                val receipt = txByRef[investment.linkedDebtId].orEmpty().singleOrNull {
+                    it.category == "Debt Received" && it.type.equals("Income", true)
+                }
                 val movingTrace = investmentRows.firstOrNull { row ->
+                    if (investment.sourceType == "existing_debt" && receipt != null &&
+                        row.type.equals("Expense", true) && !hasTag(row, "journal_only") &&
+                        row.toAcct.isBlank() && row.toAcctId.isBlank() &&
+                        (if (receipt.toAcctId.isNotBlank()) row.fromAcctId == receipt.toAcctId
+                         else receipt.toAcct.isNotBlank() && row.fromAcct == receipt.toAcct)
+                    ) return@firstOrNull false
                     !row.type.equals("Info", true) ||
                         !hasTag(row, "journal_only") ||
                         row.fromAcct.isNotBlank() ||
@@ -379,7 +388,7 @@ object LedgerAccountability {
                     addIssue(
                         LedgerIssueSeverity.CRITICAL,
                         "Debt-funded investment moves account balance",
-                        "${investment.name} has a debt-funded investment trace that is not journal-only.",
+                        "${investment.name} has a cash movement that does not match the loan receipt.",
                         "investment",
                         investment.id,
                     )

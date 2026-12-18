@@ -221,6 +221,12 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
     }
 
     deletingInvest?.let { inv ->
+        val fundingAccount = transactions.singleOrNull {
+            it.ref == inv.id && it.category == "Investment" && it.type == "Expense"
+        }?.fromAcct?.takeIf { it.isNotBlank() }
+        val canRestore = inv.sourceType == "existing_debt" && fundingAccount != null && inv.withdrawn == 0.0
+        val deleteMode = if (canRestore) "account" else inv.sourceType
+        val restoreTo = fundingAccount ?: inv.fundingSource
         var deleteInProgress by remember(inv.id) { mutableStateOf(false) }
         FormDialog(
             title = "Delete investment",
@@ -232,9 +238,9 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                         "${inv.name}  •  ${CurrencyFormatter.detail(inv.invested, currencyCode)}",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
-                    when (inv.sourceType) {
+                    when (deleteMode) {
                         "account"  -> Text(
-                            "This was funded from ${inv.fundingSource}. Do you want to restore ${CurrencyFormatter.detail(inv.invested, currencyCode)} back to that account?",
+                            "This was funded from $restoreTo. Do you want to restore ${CurrencyFormatter.detail(inv.invested, currencyCode)} back to that account?",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -252,7 +258,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                     // Action buttons inside text area to avoid overlap
                     HorizontalDivider()
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when (inv.sourceType) {
+                        when (deleteMode) {
                             "account" -> Button(
                                 onClick = {
                                     if (!deleteInProgress) {
@@ -266,7 +272,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("Delete + Restore ${CurrencyFormatter.detail(inv.invested, currencyCode)} to ${inv.fundingSource.take(14)}")
+                                Text("Delete + Restore ${CurrencyFormatter.detail(inv.invested, currencyCode)} to ${restoreTo.take(14)}")
                             }
                             "new_loan" -> Button(
                                 onClick = {

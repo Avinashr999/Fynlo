@@ -522,7 +522,7 @@ private fun InvestmentMoneyMovementPreview(
     val sourceText = when (sourceType) {
         SOURCE_EXISTING_DEBT -> {
             val debtName = selectedDebt?.name ?: "selected debt"
-            "$money will be tracked as funded by debt: $debtName. Account cash will not change."
+            "If the loan from $debtName was deposited into an account, a new investment will use $money from that account. Direct loans leave cash unchanged."
         }
         SOURCE_NEW_LOAN -> {
             val lender = lenderName.ifBlank { "new lender" }

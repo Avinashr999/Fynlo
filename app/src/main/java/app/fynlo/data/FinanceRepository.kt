@@ -1659,20 +1659,25 @@ class FinanceRepository(
     }
 
     /**
-     * Debt-funded investments are journal trace rows: they explain which
-     * liability funded an asset, but they must not move account balances.
+     * Direct loans and legacy investments use journal traces. Investments
+     * paid from a deposited loan already have an account posting.
      * Some legacy/edit paths left the right journal amount attached to the
      * wrong investment id, which made the money trail unclear even when the
      * account totals were correct.
      */
     suspend fun repairDebtFundedInvestmentJournalTraceRefs(): Int {
-        val investments = dao.getAllInvestments().first()
+        val candidates = dao.getAllInvestments().first()
             .filter { it.sourceType in setOf("existing_debt", "new_loan") && it.linkedDebtId.isNotBlank() }
         val remoteTransactions = mutableListOf<Transaction>()
         var repaired = 0
 
         db.withTransaction {
             val txCache = dao.getAllTransactionsList().toMutableList()
+
+            // Cash-funded rows already document the loan use. Do not add a second journal.
+            val funded = txCache.filter { it.category == "Investment" && it.type.equals("Expense", true) }
+                .mapTo(mutableSetOf()) { it.ref }
+            val investments = candidates.filterNot { it.id in funded }
 
             fun replaceCached(updated: Transaction) {
                 val index = txCache.indexOfFirst { it.id == updated.id }
@@ -2181,16 +2186,14 @@ class FinanceRepository(
     suspend fun insertInvestmentFundedByExistingDebt(investment: Investment, debt: app.fynlo.data.model.Debt, projectId: String = investment.projectId) {
         validateInvestment(investment)
         requireOpenDate(investment.date, projectId)
+        var posting: Transaction? = null
         db.withTransaction {
             if (dao.getInvestmentById(investment.id) != null) return@withTransaction
             val i = investment.copy(sourceType = "existing_debt", fundingSource = debt.name, linkedDebtId = debt.id, projectId = projectId, updatedAt = System.currentTimeMillis(), createdAt = if (investment.createdAt == 0L) System.currentTimeMillis() else investment.createdAt)
             dao.insertInvestment(i)
-            val t = Transaction(app.fynlo.logic.Ids.newId(), investment.date, "Info", investment.invested,
-                category = "Investment",
-                desc = "Invested in ${investment.name} using ${debt.name} loan funds",
-                ref = i.id, notes = investment.notes, tags = "journal_only",
-                projectId = projectId, updatedAt = System.currentTimeMillis())
+            val t = dao.postExistingDebtFunding(i)
             dao.insertTransaction(t)
+            posting = t
             recordAudit(
                 action = "CREATE",
                 entityType = "investment",
@@ -2213,6 +2216,7 @@ class FinanceRepository(
             )
             sync { setInvestment(i); setTransaction(t) }
         }
+        posting?.let { syncTouchedAccounts(listOf(it)) }
         Analytics.investmentCreated(type = investment.type)
     }
 
@@ -2502,6 +2506,7 @@ class FinanceRepository(
             val resolvedAccountId = dao.requireAccount(newSource, projectId, accountId).id
             val i = investment.copy(
                 sourceType = "account",
+                linkedDebtId = "",
                 fundingSource = newSource,
                 projectId = projectId,
                 updatedAt = now,
@@ -2575,18 +2580,26 @@ class FinanceRepository(
         val before = dao.getInvestmentById(investment.id)
         val now = System.currentTimeMillis()
         val remoteTransactions = mutableListOf<Transaction>()
-        val touchedAccounts = mutableSetOf<String>()
+        val touchedAccounts = mutableListOf<Transaction>()
         var updatedInvestment: Investment?= null
         db.withTransaction {
+            val original = requireNotNull(dao.getInvestmentById(investment.id))
+            require(original.projectId == projectId) { "Select an investment from this ledger." }
             val linkedTxns = dao.getTransactionsByRef(investment.id)
+            require(linkedTxns.count { it.category == "Investment" } <= 1) {
+                "Review duplicate investment funding entries first."
+            }
             val oldFundingTxn = linkedTxns.firstOrNull {
                 it.category == "Investment" && it.type.equals("Expense", ignoreCase = true)
             }
             val journalTxn = linkedTxns.firstOrNull { isInvestmentJournalTrace(it) }
 
+            require(linkedTxns.none { it.category == "Investment" } || oldFundingTxn != null || journalTxn != null) {
+                "Review the original investment funding first."
+            }
             if (oldFundingTxn != null) {
                 applyAccountDelta(oldFundingTxn.fromAcctId, oldFundingTxn.fromAcct, oldFundingTxn.amount)
-                touchedAccounts += oldFundingTxn.fromAcct
+                touchedAccounts += oldFundingTxn
             }
 
             val i = investment.copy(
@@ -2600,35 +2613,8 @@ class FinanceRepository(
             dao.insertInvestment(i)
             updatedInvestment = i
 
-            val trace = (journalTxn ?: oldFundingTxn)?.copy(
-                date = i.date,
-                type = "Info",
-                amount = i.invested,
-                fromAcct = "",
-                toAcct = "",
-                fromAcctId = "",
-                toAcctId = "",
-                category = "Investment",
-                desc = "Invested in ${i.name} using ${debt.name} loan funds",
-                ref = i.id,
-                notes = i.notes,
-                tags = addTag((journalTxn ?: oldFundingTxn)?.tags.orEmpty(), "journal_only"),
-                projectId = projectId,
-                updatedAt = now,
-            ) ?: Transaction(
-                id = app.fynlo.logic.Ids.newId(),
-                date = i.date,
-                type = "Info",
-                amount = i.invested,
-                category = "Investment",
-                desc = "Invested in ${i.name} using ${debt.name} loan funds",
-                ref = i.id,
-                notes = i.notes,
-                tags = "journal_only",
-                projectId = projectId,
-                updatedAt = now,
-                createdAt = now,
-            )
+            val trace = dao.postExistingDebtFunding(i, original, journalTxn ?: oldFundingTxn)
+            touchedAccounts += trace
             dao.insertTransaction(trace)
             remoteTransactions += trace
             recordAudit(
@@ -2647,7 +2633,7 @@ class FinanceRepository(
             updatedInvestment?.let { setInvestment(it) }
             remoteTransactions.forEach { setTransaction(it) }
         }
-        touchedAccounts.filter { it.isNotBlank() }.forEach { syncAccountByName(it) }
+        syncTouchedAccounts(touchedAccounts)
     }
 
     private fun addTag(existing: String, tag: String): String =

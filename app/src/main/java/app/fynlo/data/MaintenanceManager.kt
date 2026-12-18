@@ -190,13 +190,18 @@ internal class MaintenanceManager(
     }
 
     suspend fun repairDebtFundedInvestmentJournalTraceRefs(): Int {
-        val investments = ctx.dao.getAllInvestments().first()
+        val candidates = ctx.dao.getAllInvestments().first()
             .filter { it.sourceType in setOf("existing_debt", "new_loan") && it.linkedDebtId.isNotBlank() }
         val remoteTransactions = mutableListOf<Transaction>()
         var repaired = 0
 
         ctx.db.withTransaction {
             val txCache = ctx.dao.getAllTransactionsList().toMutableList()
+
+            // Cash-funded rows already document the loan use. Do not add a second journal.
+            val funded = txCache.filter { it.category == "Investment" && it.type.equals("Expense", true) }
+                .mapTo(mutableSetOf()) { it.ref }
+            val investments = candidates.filterNot { it.id in funded }
 
             fun replaceCached(updated: Transaction) {
                 val index = txCache.indexOfFirst { it.id == updated.id }

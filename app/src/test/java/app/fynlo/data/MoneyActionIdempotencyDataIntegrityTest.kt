@@ -316,6 +316,67 @@ class MoneyActionIdempotencyDataIntegrityTest {
     }
 
     @Test
+    fun `loan deposit is consumed once and partial funding preserves net worth through edits and repair`() = runBlocking {
+        val dao = db.dao()
+        dao.insertAccount(Account(id = "cash", name = "Bank", type = "Bank", balance = 100.0))
+        val debt = Debt(id = "loan", name = "Lender", amount = 500.0, rate = 0.0, date = "2026-01-01")
+        val holding = Investment(id = "site", name = "Site", type = "Business",
+            invested = 300.0, currentVal = 300.0, date = debt.date)
+        repository.insertDebtWithDestination(debt, "Bank")
+        suspend fun verify(cash: Double) {
+            val totals = app.fynlo.logic.NetWorthTotals.calculate(dao.getAllAccountsList(),
+                dao.getSnapshotInvestments(), emptyList(), dao.getSnapshotDebts(),
+                emptyList(), emptyList(), debt.date)
+            assertEquals(cash, totals.totalCash, 0.001)
+            assertEquals(100.0, totals.netWorth, 0.001)
+            assertEquals(500.0, totals.totalDebtPrincipal, 0.001)
+        }
+        verify(600.0)
+        repeat(2) { repository.insertInvestmentFundedByExistingDebt(holding, debt) }
+        verify(300.0)
+        val posting = dao.getTransactionsByRef(holding.id).single()
+        assertEquals("cash", posting.fromAcctId)
+        assertEquals("Expense", posting.type)
+        assertEquals("Investment", posting.category)
+        assertEquals(0, repository.repairDebtFundedInvestmentJournalTraceRefs())
+        val report = app.fynlo.logic.LedgerAccountability.inspect(
+            dao.getAllAccountsList(), dao.getAllTransactionsList(), emptyList(), dao.getSnapshotDebts(),
+            dao.getSnapshotInvestments(), emptyList(), emptyList(), SyncStatus.Synced)
+        assertTrue(report.issues.none { it.recordId == holding.id })
+        val edited = holding.copy(invested = 400.0, currentVal = 400.0)
+        repeat(2) { repository.updateInvestmentFundedByExistingDebt(edited, debt) }
+        verify(200.0)
+        assertEquals(posting.id, dao.getTransactionsByRef(holding.id).single().id)
+        val second = holding.copy(id = "second")
+        assertTrue(runCatching { repository.insertInvestmentFundedByExistingDebt(second, debt) }.isFailure)
+        assertNull(dao.getInvestmentById(second.id))
+        verify(200.0)
+        repository.insertInvestmentFundedByExistingDebt(second.copy(invested = 100.0, currentVal = 100.0), debt)
+        verify(100.0)
+        assertTrue(repository.undoLastMoneyAction())
+        verify(200.0)
+        repository.deleteInvestmentAndReverseAccount(dao.getInvestmentById(holding.id)!!)
+        verify(600.0)
+    }
+
+    @Test
+    fun `editing a legacy journal with a loan receipt does not retroactively debit cash`() = runBlocking {
+        val dao = db.dao()
+        dao.insertAccount(Account(id = "cash", name = "Bank", type = "Bank", balance = 0.0))
+        val debt = Debt(id = "loan", name = "Lender", amount = 500.0, rate = 0.0, date = "2026-01-01")
+        repository.insertDebtWithDestination(debt, "Bank")
+        val holding = Investment(id = "site", name = "Site", type = "Business",
+            invested = 500.0, currentVal = 500.0, date = debt.date,
+            sourceType = "existing_debt", linkedDebtId = debt.id, fundingSource = debt.name)
+        dao.insertInvestment(holding)
+        dao.insertTransaction(Transaction(id = "history", date = debt.date, type = "Info",
+            amount = 500.0, category = "Investment", ref = holding.id, tags = "journal_only"))
+        repository.updateInvestmentFundedByExistingDebt(holding.copy(notes = "Reviewed"), debt)
+        assertEquals(500.0, dao.getAccountById("cash")!!.balance, 0.001)
+        assertEquals("Info", dao.getTransactionsByRef(holding.id).single().type)
+    }
+
+    @Test
     fun `funding investment from existing debt creates journal trace without moving accounts`() = runBlocking {
         db.dao().insertAccount(Account(id = "business", name = "Business Investment", type = "Bank", balance = 1725000.0))
         db.dao().insertAccount(Account(id = "family", name = "Family Cash", type = "Cash", balance = 2990000.0))

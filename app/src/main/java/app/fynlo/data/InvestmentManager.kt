@@ -72,16 +72,14 @@ internal class InvestmentManager(
 
     suspend fun insertInvestmentFundedByExistingDebt(investment: Investment, debt: Debt, projectId: String = investment.projectId) {
         helper.requireOpenDate(investment.date, projectId)
+        var posting: Transaction? = null
         ctx.db.withTransaction {
             if (ctx.dao.getInvestmentById(investment.id) != null) return@withTransaction
             val i = investment.copy(sourceType = "existing_debt", fundingSource = debt.name, linkedDebtId = debt.id, projectId = projectId, updatedAt = System.currentTimeMillis(), createdAt = if (investment.createdAt == 0L) System.currentTimeMillis() else investment.createdAt)
             ctx.dao.insertInvestment(i)
-            val t = Transaction(app.fynlo.logic.Ids.newId(), investment.date, "Info", investment.invested,
-                category = "Investment",
-                desc = "Invested in ${investment.name} using ${debt.name} loan funds",
-                ref = i.id, notes = investment.notes, tags = "journal_only",
-                projectId = projectId, updatedAt = System.currentTimeMillis())
+            val t = ctx.dao.postExistingDebtFunding(i)
             ctx.dao.insertTransaction(t)
+            posting = t
             helper.recordAudit(
                 action = "CREATE",
                 entityType = "investment",
@@ -104,6 +102,7 @@ internal class InvestmentManager(
             )
             helper.sync { setInvestment(i); setTransaction(t) }
         }
+        posting?.let { helper.syncTouchedAccounts(listOf(it)) }
         Analytics.investmentCreated(type = investment.type)
     }
 
@@ -354,6 +353,7 @@ internal class InvestmentManager(
             val resolvedAccountId = accountId.ifBlank { ctx.dao.getAccountByName(newSource)?.id ?: "" }
             val i = investment.copy(
                 sourceType = "account",
+                linkedDebtId = "",
                 fundingSource = newSource,
                 projectId = projectId,
                 updatedAt = now,
@@ -426,18 +426,26 @@ internal class InvestmentManager(
         val before = ctx.dao.getInvestmentById(investment.id)
         val now = System.currentTimeMillis()
         val remoteTransactions = mutableListOf<Transaction>()
-        val touchedAccounts = mutableSetOf<String>()
+        val touchedAccounts = mutableListOf<Transaction>()
         var updatedInvestment: Investment?= null
         ctx.db.withTransaction {
+            val original = requireNotNull(ctx.dao.getInvestmentById(investment.id))
+            require(original.projectId == projectId) { "Select an investment from this ledger." }
             val linkedTxns = ctx.dao.getTransactionsByRef(investment.id)
+            require(linkedTxns.count { it.category == "Investment" } <= 1) {
+                "Review duplicate investment funding entries first."
+            }
             val oldFundingTxn = linkedTxns.firstOrNull {
                 it.category == "Investment" && it.type.equals("Expense", ignoreCase = true)
             }
             val journalTxn = linkedTxns.firstOrNull { isInvestmentJournalTrace(it) }
 
+            require(linkedTxns.none { it.category == "Investment" } || oldFundingTxn != null || journalTxn != null) {
+                "Review the original investment funding first."
+            }
             if (oldFundingTxn != null) {
                 helper.applyAccountDelta(oldFundingTxn.fromAcctId, oldFundingTxn.fromAcct, oldFundingTxn.amount)
-                touchedAccounts += oldFundingTxn.fromAcct
+                touchedAccounts += oldFundingTxn
             }
 
             val i = investment.copy(
@@ -451,35 +459,8 @@ internal class InvestmentManager(
             ctx.dao.insertInvestment(i)
             updatedInvestment = i
 
-            val trace = (journalTxn ?: oldFundingTxn)?.copy(
-                date = i.date,
-                type = "Info",
-                amount = i.invested,
-                fromAcct = "",
-                toAcct = "",
-                fromAcctId = "",
-                toAcctId = "",
-                category = "Investment",
-                desc = "Invested in ${i.name} using ${debt.name} loan funds",
-                ref = i.id,
-                notes = i.notes,
-                tags = addTag((journalTxn ?: oldFundingTxn)?.tags.orEmpty(), "journal_only"),
-                projectId = projectId,
-                updatedAt = now,
-            ) ?: Transaction(
-                id = app.fynlo.logic.Ids.newId(),
-                date = i.date,
-                type = "Info",
-                amount = i.invested,
-                category = "Investment",
-                desc = "Invested in ${i.name} using ${debt.name} loan funds",
-                ref = i.id,
-                notes = i.notes,
-                tags = "journal_only",
-                projectId = projectId,
-                updatedAt = now,
-                createdAt = now,
-            )
+            val trace = ctx.dao.postExistingDebtFunding(i, original, journalTxn ?: oldFundingTxn)
+            touchedAccounts += trace
             ctx.dao.insertTransaction(trace)
             remoteTransactions += trace
             helper.recordAudit(
@@ -498,7 +479,7 @@ internal class InvestmentManager(
             updatedInvestment?.let { setInvestment(it) }
             remoteTransactions.forEach { setTransaction(it) }
         }
-        touchedAccounts.filter { it.isNotBlank() }.forEach { helper.syncAccountByName(it) }
+        helper.syncTouchedAccounts(touchedAccounts)
     }
 
     suspend fun executeLinkedInvestment(

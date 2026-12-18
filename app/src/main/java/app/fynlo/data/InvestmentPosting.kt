@@ -69,3 +69,61 @@ internal suspend fun FynloDao.postValuation(v: InvestmentValuation): Pair<Invest
     insertInvestment(updated)
     return row to updated
 }
+
+// Called inside the investment Room transaction, after reversing any prior cash posting.
+internal suspend fun FynloDao.postExistingDebtFunding(
+    holding: Investment, previous: Investment? = null, old: Transaction? = null,
+): Transaction {
+    val debt = requireNotNull(getDebtById(holding.linkedDebtId)) { "Reopen the investment and select its loan." }
+    require(ProjectScope.belongsToSelectedProject(debt.projectId, holding.projectId)) {
+        "Select a loan from this ledger."
+    }
+    val sameDebt = previous?.linkedDebtId == debt.id
+    // An old journal may already have been reconciled manually. Never turn a
+    // metadata edit into a retrospective debit.
+    val legacy = sameDebt && (old == null || old.type.equals("Info", true))
+    if (legacy) {
+        require(previous?.invested == holding.invested) {
+            "Review the original funding before changing this historical principal."
+        }
+    } else {
+        val allocated = getSnapshotInvestments().filter {
+            it.id != holding.id && it.linkedDebtId == debt.id
+        }.sumOf { it.invested }
+        require(holding.invested.isFinite() && holding.invested > 0 &&
+            allocated + holding.invested <= debt.amount + 0.005) {
+            "This exceeds the unallocated loan principal."
+        }
+    }
+    val receipts = getTransactionsByRef(debt.id).filter { it.category.equals("Debt Received", true) }
+    val account = when {
+        legacy -> null
+        sameDebt && old != null -> requireAccount(old.fromAcct, holding.projectId, old.fromAcctId)
+        receipts.isEmpty() -> null // Direct loan without a cash receipt.
+        else -> {
+            val receipt = receipts.singleOrNull()
+            require(receipt != null && receipt.type.equals("Income", true) &&
+                ProjectScope.belongsToSelectedProject(receipt.projectId, holding.projectId) &&
+                kotlin.math.abs(receipt.amount - debt.amount) < 0.005 &&
+                !receipt.tags.contains("journal_only", true)) {
+                "Review the loan receipt before using these funds."
+            }
+            requireAccount(receipt.toAcct, holding.projectId, receipt.toAcctId)
+        }
+    }
+    if (account != null) {
+        require(updateAccountBalanceById(account.id, -holding.invested) == 1) { "Funding account unavailable." }
+    }
+    val tags = old?.tags.orEmpty().split(",").map { it.trim() }
+        .filter { it.isNotBlank() && !it.equals("journal_only", true) }
+    val now = System.currentTimeMillis()
+    return Transaction(
+        id = old?.id ?: Ids.newId(), date = holding.date, amount = holding.invested,
+        type = if (account == null) "Info" else "Expense", category = "Investment",
+        fromAcct = account?.name.orEmpty(), fromAcctId = account?.id.orEmpty(),
+        desc = "Invested in ${holding.name} using ${debt.name} loan funds",
+        ref = holding.id, notes = holding.notes, projectId = holding.projectId,
+        tags = (if (account == null) tags + "journal_only" else tags).joinToString(","),
+        createdAt = old?.createdAt ?: now, updatedAt = maxOf(now, (old?.updatedAt ?: 0L) + 1),
+    )
+}
