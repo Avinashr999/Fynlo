@@ -1373,4 +1373,21 @@ class MoneyActionIdempotencyDataIntegrityTest {
         assertEquals(1000.0, db.dao().getAccountById("acc-1")!!.balance, 0.0001)
         assertNull(db.dao().getInvestmentById("inv-1"))
     }
+
+    @Test fun lateDuplicateRequiresApprovalAndSeparatePurchasesPostOnce() = runBlocking {
+        db.dao().insertAccount(cash)
+        val first = Transaction("first", "2026-01-02", "Expense", 100.0,
+            fromAcct = cash.name, category = "Shopping")
+        val second = first.copy(id = "second", desc = "Sandals")
+        repository.insertReviewedTransaction(first, emptySet())
+        assertTrue(runCatching { repository.insertReviewedTransaction(second, emptySet()) }.isFailure)
+        assertEquals(900.0, db.dao().getAccountById(cash.id)!!.balance, 0.001)
+        assertNull(db.dao().getTransactionById(second.id))
+        val key = app.fynlo.logic.DuplicatePair(first, second).key
+        repeat(2) { repository.insertReviewedTransaction(second, setOf(key)) }
+        assertEquals(800.0, db.dao().getAccountById(cash.id)!!.balance, 0.001)
+        val saved = db.dao().getAllTransactionsList()
+        assertEquals(2, saved.size)
+        assertTrue(app.fynlo.logic.DuplicateReview.scan(saved, setOf(key)).isEmpty())
+    }
 }

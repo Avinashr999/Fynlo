@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.fynlo.data.AuthManager
 import app.fynlo.data.remote.CloudProgress
-import app.fynlo.logic.toRecurringTemplate
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -315,17 +314,15 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         val allInvestments by viewModel.investments.collectAsState()
         AddTransactionDialog(
             onDismiss = { showExpenseDialog = false },
-            onConfirm = { txn ->
-                viewModel.addTransaction(txn)
-                viewModel.showFeedback(if (txn.type.equals("income", ignoreCase = true)) "Income added" else "Expense added")
+            projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
+            accountIds = navAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            onConfirm = { txn, approved, repeatMonthly ->
+                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
                 showExpenseDialog = false
             },
             initialIsIncome = addTxnIsIncome,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
-            // 3.2.81 (C13 #5) — "Repeat monthly?" → also create a recurring template.
-            // `_root_ide_package_.app.fynlo.logic.…` not needed; use the import alias via toRecurringTemplate.
-            onRepeatMonthly = { txn -> viewModel.addRecurringTransaction(toRecurringTemplate(txn)) },
             currencyCode    = navCurrencyCode,
             cashAccounts    = navAccounts.filter { it.type.equals("Cash", ignoreCase = true) }.map { it.name },
             bankAccounts    = navAccounts.map { it.name },

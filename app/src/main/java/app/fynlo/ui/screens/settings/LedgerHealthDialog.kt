@@ -64,6 +64,9 @@ private val Amber = SemanticAmber
 @Composable
 internal fun LedgerHealthDialog(
     report: app.fynlo.logic.LedgerAccountabilityReport,
+    currency: String,
+    privacy: Boolean,
+    onSeparate: (String) -> Unit,
     repairInFlight: Boolean,
     repairSummary: String?,
     showAdvancedTools: Boolean,
@@ -122,12 +125,20 @@ internal fun LedgerHealthDialog(
             }
             if (report.duplicates.isNotEmpty()) {
                 LedgerDialogSectionTitle("Possible duplicates")
-                report.duplicates.take(5).forEach { duplicate ->
-                    LedgerInfoCard(
-                        title = duplicate.title,
-                        detail = duplicate.detail,
-                        accent = Amber,
-                    )
+                if (privacy) {
+                    Text("Turn off privacy mode to compare entries.")
+                } else {
+                    var position by remember { mutableIntStateOf(0) }
+                    val index = position.coerceIn(0, report.duplicates.lastIndex)
+                    val pair = report.duplicates[index].pair
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { position = index - 1 }, enabled = index > 0) { Text("Previous") }
+                        Text("${index + 1} of ${report.duplicates.size}")
+                        TextButton(onClick = { position = index + 1 }, enabled = index < report.duplicates.lastIndex) { Text("Next") }
+                    }
+                    app.fynlo.ui.components.DuplicateComparison(pair, currency, "Compare", false,
+                        { onSeparate(pair.key) }, savedPair = true)
                 }
             }
             if (showAdvancedTools && report.trails.isNotEmpty()) {

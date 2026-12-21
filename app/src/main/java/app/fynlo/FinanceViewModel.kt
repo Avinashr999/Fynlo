@@ -163,15 +163,56 @@ class FinanceViewModel @Inject constructor(
         list.filter { ProjectScope.belongsToSelectedProject(it.projectId, pid) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    private val duplicatePrefs = context.getSharedPreferences("duplicate_review", android.content.Context.MODE_PRIVATE)
+    private val decisions = MutableStateFlow(duplicatePrefs.getStringSet("separate", emptySet()).orEmpty().toSet())
+    internal val separatePurchases = decisions.asStateFlow()
+
+    @Synchronized
+    internal fun markSeparate(keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val updated = decisions.value + keys
+        duplicatePrefs.edit().putStringSet("separate", updated).apply()
+        decisions.value = updated
+    }
+
+    internal fun addReviewedTransaction(transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean) {
+        runMoneyAction {
+            check(transaction.projectId == pid) { "Project changed. Reopen the transaction." }
+            repository.insertReviewedTransaction(transaction, approved)
+            markSeparate(approved)
+            if (repeatMonthly) repository.insertRecurringTransaction(app.fynlo.logic.toRecurringTemplate(transaction))
+            showFeedback("Transaction saved")
+        }
+    }
+
+    internal suspend fun importReviewed(rows: List<app.fynlo.logic.BankStatementImport.RowResult.Ok>): Int {
+        var count = 0
+        for (row in rows) {
+            if (row.transaction.projectId != pid) break
+            val approved = row.matches.mapTo(mutableSetOf()) { it.key }
+            try {
+                repository.insertReviewedTransaction(row.transaction, approved)
+                markSeparate(approved)
+                count++
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                break
+            }
+        }
+        return count
+    }
+
     val ledgerAccountabilityReport: StateFlow<LedgerAccountabilityReport> = combine(
         combine(accounts, transactions, borrowers) { accts, txns, loans -> Triple(accts, txns, loans) },
         combine(debts, investments, payments) { debtRows, investmentRows, loanPayments -> Triple(debtRows, investmentRows, loanPayments) },
         combine(debtPayments, syncStatus) { debtPaymentRows, sync -> debtPaymentRows to sync },
-    ) { left, middle, right ->
+        decisions,
+    ) { left, middle, right, separate ->
         LedgerAccountability.inspect(
             accounts = left.first, transactions = left.second, borrowers = left.third,
             debts = middle.first, investments = middle.second, payments = middle.third,
-            debtPayments = right.first, syncStatus = right.second,
+            debtPayments = right.first, syncStatus = right.second, separate = separate,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LedgerAccountability.inspect(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SyncStatus.Initialising))
 

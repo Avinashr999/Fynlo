@@ -42,7 +42,9 @@ object BankStatementImport {
      * row index so the importer UI can surface "Row 12: bad date".
      */
     sealed class RowResult {
-        data class Ok(val transaction: Transaction, val isDuplicate: Boolean = false) : RowResult()
+        data class Ok(val transaction: Transaction, val matches: List<DuplicatePair> = emptyList()) : RowResult() {
+            val isDuplicate get() = matches.isNotEmpty()
+        }
         data class Skip(val rowIndex: Int, val reason: String) : RowResult()
     }
 
@@ -58,8 +60,10 @@ object BankStatementImport {
         existingTransactions: List<Transaction> = emptyList(),
         projectId:     String = "personal",
         hasHeader:     Boolean = true,
+        targetAccountId: String = "",
     ): List<RowResult> {
         val out = mutableListOf<RowResult>()
+        val review = DuplicateReview(existingTransactions)
         val data = if (hasHeader) rows.drop(1) else rows
         data.forEachIndexed { i, row ->
             val displayRowIndex = i + 1 + if (hasHeader) 1 else 0  // 1-based, accounts for header
@@ -98,15 +102,15 @@ object BankStatementImport {
                 amount    = absAmount,
                 fromAcct  = if (isIncome) "" else targetAccount,
                 toAcct    = if (isIncome) targetAccount else "",
+                fromAcctId = if (isIncome) "" else targetAccountId,
+                toAcctId = if (isIncome) targetAccountId else "",
                 category  = category,
                 desc      = rawDesc,
                 projectId = projectId,
             )
 
-            // C22 (3.2.69) — duplicate detection.
-            val isDup = isDuplicate(transaction, existingTransactions)
-            
-            out += RowResult.Ok(transaction, isDup)
+            out += RowResult.Ok(transaction, review.matches(transaction))
+            review.add(transaction)
         }
         return out
     }
@@ -139,19 +143,6 @@ object BankStatementImport {
         }
         
         return "Uncategorized"
-    }
-
-    /**
-     * Checks if a transaction likely already exists in the system.
-     */
-    private fun isDuplicate(txn: Transaction, history: List<Transaction>): Boolean {
-        return history.any { old ->
-            old.date == txn.date &&
-            kotlin.math.abs(old.amount - txn.amount) < 0.01 &&
-            old.toAcct == txn.toAcct &&
-            old.fromAcct == txn.fromAcct &&
-            (old.desc.contains(txn.desc, ignoreCase = true) || txn.desc.contains(old.desc, ignoreCase = true))
-        }
     }
 
     // Accepted date formats — ordered by likelihood across Indian / US /

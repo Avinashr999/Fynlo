@@ -74,9 +74,10 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         CorrectionState.Review(engine.recovery(), ctx.currentProjectId())
     }
 
-    internal fun approve(review: CorrectionState.Review) = run(review) {
+    internal fun approve(review: CorrectionState.Review, onSaved: () -> Unit = {}) = run(review) {
         check(ctx.currentProjectId() == review.project) { "Project changed. Preview again." }
         engine.apply(review.plan, review.project)
+        onSaved()
         CorrectionState.Message("Correction saved and checked. A verified backup is on this device.")
     }
 

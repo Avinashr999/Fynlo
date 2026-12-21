@@ -25,6 +25,7 @@ data class LedgerDuplicateCandidate(
     val title: String,
     val detail: String,
     val transactionIds: List<String>,
+    val pair: DuplicatePair,
 )
 
 data class LedgerMoneyTrail(
@@ -70,6 +71,7 @@ object LedgerAccountability {
         debtPayments: List<DebtPayment>,
         syncStatus: SyncStatus,
         today: LocalDate = LocalDate.now(),
+        separate: Set<String> = emptySet(),
     ): LedgerAccountabilityReport {
         val issues = mutableListOf<LedgerIssue>()
         val trails = mutableListOf<LedgerMoneyTrail>()
@@ -415,18 +417,15 @@ object LedgerAccountability {
             }
         }
 
-        val duplicates = transactions
-            .groupBy { duplicateKey(it) }
-            .filterValues { rows -> rows.size > 1 }
-            .values
-            .map { rows ->
-                val first = rows.first()
-                LedgerDuplicateCandidate(
-                    title = "${first.category} ${first.date}",
-                    detail = "${rows.size} similar entries for ${CurrencyFormatter.detail(first.amount)}",
-                    transactionIds = rows.map { it.id },
-                )
-            }
+        val duplicates = DuplicateReview.scan(transactions, separate).map { pair ->
+            val first = pair.original
+            LedgerDuplicateCandidate(
+                title = "${first.category} ${first.date}",
+                detail = "Same account, date and amount · ${CurrencyFormatter.exact(first.amount)}",
+                transactionIds = listOf(first.id, pair.candidate.id),
+                pair = pair,
+            )
+        }
 
         duplicates.take(10).forEach { duplicate ->
             addIssue(
@@ -494,18 +493,6 @@ object LedgerAccountability {
     fun borrowerRef(borrower: Borrower): String = "LOAN-${borrower.date.take(4)}-${borrower.id.takeLast(4).uppercase()}"
     fun debtRef(debt: Debt): String = "DEBT-${debt.date.take(4)}-${debt.id.takeLast(4).uppercase()}"
     fun investmentRef(investment: Investment): String = "INV-${investment.date.take(4)}-${investment.id.takeLast(4).uppercase()}"
-
-    private fun duplicateKey(t: Transaction): String =
-        listOf(
-            t.projectId,
-            t.date,
-            t.type.lowercase(),
-            t.amount.toString(),
-            t.category.lowercase(),
-            t.fromAcct.lowercase(),
-            t.toAcct.lowercase(),
-            t.desc.trim().lowercase(),
-        ).joinToString("|")
 
     private fun hasTag(transaction: Transaction, tag: String): Boolean =
         transaction.tags.split(",").any { it.trim().equals(tag, ignoreCase = true) }

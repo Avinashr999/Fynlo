@@ -31,6 +31,14 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
         is CorrectionState.Review -> {
             val plan = current.plan
             val rows = remember(plan) { plan.entries().groupBy({ it.first }, { it.second }) }
+            val decisions by viewModel.separatePurchases.collectAsState()
+            val matches = remember(plan, decisions) {
+                val previous = plan.before.transactions.associateBy { it.id }
+                val index = app.fynlo.logic.DuplicateReview(plan.after.transactions)
+                plan.after.transactions.filter { previous[it.id] != it }
+                    .flatMap { index.matches(it, decisions) }.distinctBy { it.key }
+            }
+            var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
             val scroll = rememberScrollState()
             AlertDialog(
                 onDismissRequest = delegate::dismiss,
@@ -39,6 +47,12 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                     if (privacy) Text("Turn off privacy mode and preview again to review the amounts.")
                     else Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Nothing saved yet. Before → After · " + plan.date)
+                        matches.forEach { pair ->
+                            val currency = plan.after.projects.find { it.id == pair.candidate.projectId }?.currency ?: "INR"
+                            app.fynlo.ui.components.DuplicateComparison(pair, currency, "Proposed", pair.key in accepted, {
+                                accepted = if (pair.key in accepted) accepted - pair.key else accepted + pair.key
+                            }, candidatePending = pair.candidate.createdAt == 0L && plan.before.transactions.none { it.id == pair.candidate.id })
+                        }
                         rows.forEach { (id, lines) ->
                             val project = plan.before.projects.find { it.id == id }
                             val currency = project?.currency ?: "INR"
@@ -70,9 +84,9 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                 },
                 dismissButton = { TextButton(onClick = delegate::dismiss) { Text("Cancel") } },
                 confirmButton = {
-                    if (!privacy) Button(onClick = { delegate.approve(current) },
-                        enabled = scroll.maxValue != Int.MAX_VALUE && !scroll.canScrollForward) {
-                        Text(if (scroll.canScrollForward) "Review below" else "Back up and apply")
+                    if (!privacy) Button(onClick = { delegate.approve(current) { viewModel.markSeparate(accepted) } },
+                        enabled = matches.all { it.key in accepted } && scroll.maxValue != Int.MAX_VALUE && !scroll.canScrollForward) {
+                        Text(if (matches.any { it.key !in accepted }) "Review duplicates" else if (scroll.canScrollForward) "Review below" else "Back up and apply")
                     }
                 },
             )

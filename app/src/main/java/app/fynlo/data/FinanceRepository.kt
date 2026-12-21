@@ -742,7 +742,12 @@ class FinanceRepository(
             toAcct = to?.name.orEmpty(), toAcctId = to?.id.orEmpty())
     }
 
-    suspend fun insertTransaction(transaction: Transaction) {
+    suspend fun insertTransaction(transaction: Transaction) = postTransaction(transaction, null)
+
+    internal suspend fun insertReviewedTransaction(transaction: Transaction, approved: Set<String>) =
+        postTransaction(transaction, approved)
+
+    private suspend fun postTransaction(transaction: Transaction, approved: Set<String>?) {
         // C03a Stage 2: scrub forbidden literal categories ("Expense" / "Income"
         // / "Transfer" — those are types, not categories) before persisting.
         // C03b Stage #1a: resolve account-name strings into immutable
@@ -754,6 +759,12 @@ class FinanceRepository(
             if (dao.getTransactionById(sanitized.id) != null) return@withTransaction null
             val now = System.currentTimeMillis()
             val t = sanitized.withResolvedAccountIds().copy(updatedAt = now, createdAt = if (sanitized.createdAt == 0L) now else sanitized.createdAt)
+            if (approved != null) {
+                val matches = app.fynlo.logic.DuplicateReview(dao.getAllTransactionsList()).matches(t)
+                require(matches.all { it.key in approved }) {
+                    "A similar transaction appeared. Review the entries again before saving."
+                }
+            }
             dao.insertTransaction(t)
             // Record the resolved account and direction for each balance change.
             val srcTag = app.fynlo.logic.BalanceAuditLog.Source.MANUAL_TXN

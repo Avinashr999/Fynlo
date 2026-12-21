@@ -83,16 +83,20 @@ private val Amber = SemanticAmber
  *
  * Live preview of the first 3 mapped rows updates as the user changes
  * mappings - gives them confidence the columns are right before they
- * commit. Skipped-row count surfaces in the button label.
+ * commit. Duplicate checks include every mapped row.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun CsvImportDialog(
     rows: List<List<String>>,
     accounts: List<String>,
+    accountIds: Map<String, String>,
     existingTransactions: List<app.fynlo.data.model.Transaction> = emptyList(),
     onDismiss: () -> Unit,
-    onConfirm: (app.fynlo.logic.BankStatementImport.ColumnMap, String) -> Unit,
+    projectId: String,
+    currency: String,
+    privacy: Boolean,
+    onConfirm: (List<app.fynlo.logic.BankStatementImport.RowResult.Ok>, Int, Int) -> Unit,
     initialSummary: String?,
 ) {
     val header = rows.firstOrNull().orEmpty()
@@ -117,13 +121,20 @@ internal fun CsvImportDialog(
         amountCol = amountCol,
         categoryCol = if (categoryCol < 0) null else categoryCol,
     )
-    val preview = remember(rows, mapping, targetAccount, existingTransactions) {
-        if (rows.size > 1 && targetAccount.isNotBlank()) {
-            app.fynlo.logic.BankStatementImport.mapRows(rows.take(4), mapping, targetAccount, existingTransactions)
-        } else emptyList()
+    val preview by key(rows, mapping, targetAccount, existingTransactions, projectId, accountIds) {
+        produceState<List<app.fynlo.logic.BankStatementImport.RowResult>>(emptyList()) {
+            if (rows.size > 1 && targetAccount.isNotBlank()) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    app.fynlo.logic.BankStatementImport.mapRows(rows, mapping, targetAccount, existingTransactions, projectId, targetAccountId = accountIds[targetAccount].orEmpty())
+                }
+            }
+        }
     }
     val previewOk = preview.filterIsInstance<app.fynlo.logic.BankStatementImport.RowResult.Ok>()
     val previewSkipped = preview.size - previewOk.size
+    val duplicates = previewOk.filter { it.isDuplicate }
+    var accepted by remember(preview) { mutableStateOf(emptySet<String>()) }
+    val selected = previewOk.filter { row -> row.matches.all { it.key in accepted } }
 
     app.fynlo.ui.components.FormDialog(
         title = "Map CSV columns",
@@ -193,17 +204,18 @@ internal fun CsvImportDialog(
             }
         }
 
-        if (preview.isNotEmpty()) {
+        if (privacy) Text("Turn off privacy mode to review the import.")
+        else if (preview.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            app.fynlo.ui.components.FormSectionLabel("Preview (first ${preview.size} rows)")
+            app.fynlo.ui.components.FormSectionLabel("Preview · first ${preview.size.coerceAtMost(3)} rows")
             Spacer(Modifier.height(6.dp))
-            preview.forEach { r ->
+            preview.take(3).forEach { r ->
                 when (r) {
                     is app.fynlo.logic.BankStatementImport.RowResult.Ok -> {
                         val t = r.transaction
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${if (r.isDuplicate) "Duplicate" else "Ready"}  -  ${t.date}  -  ${t.category}  -  ${"%.2f".format(t.amount)}",
+                                "${if (r in selected) "Ready" else "Review"}  -  ${t.date}  -  ${t.category}  -  ${"%.2f".format(t.amount)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (r.isDuplicate) SemanticAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -229,16 +241,35 @@ internal fun CsvImportDialog(
         }
 
         Spacer(Modifier.height(16.dp))
-        val canConfirm = dataRowCount > 0 && targetAccount.isNotBlank() && previewOk.isNotEmpty()
+        if (!privacy && duplicates.isNotEmpty()) {
+            var position by remember(preview) { mutableIntStateOf(0) }
+            val row = duplicates[position]
+            Text("Possible duplicates are skipped unless you confirm each match for that row.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(enabled = position > 0, onClick = { position-- }) { Text("Previous") }
+                Text("${position + 1} of ${duplicates.size}")
+                TextButton(enabled = position < duplicates.lastIndex, onClick = { position++ }) { Text("Next") }
+            }
+            val savedIds = remember(existingTransactions) { existingTransactions.mapTo(hashSetOf()) { it.id } }
+            row.matches.forEach { pair ->
+                app.fynlo.ui.components.DuplicateComparison(pair, currency, "CSV row ${preview.indexOf(row) + 2}",
+                    pair.key in accepted, {
+                        accepted = if (pair.key in accepted) accepted - pair.key else accepted + pair.key
+                    }, originalPending = pair.original.id !in savedIds, candidatePending = true)
+            }
+            Text("${previewOk.size - selected.size} possible duplicates will be skipped.")
+        }
+        val canConfirm = !privacy && targetAccount.isNotBlank() && selected.isNotEmpty()
         Button(
-            onClick = { onConfirm(mapping, targetAccount) },
+            onClick = { onConfirm(selected, previewOk.size - selected.size, previewSkipped) },
             enabled = canConfirm,
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(),
         ) {
             Text(
-                "Import $dataRowCount rows into $targetAccount",
+                "Import ${selected.size} rows into $targetAccount",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
         }
@@ -247,7 +278,10 @@ internal fun CsvImportDialog(
             Text(
                 when {
                     targetAccount.isBlank() -> "Pick a target account."
-                    previewOk.isEmpty()     -> "Preview rows all skip - check your column picks."
+                    privacy -> "Preview hidden."
+                    preview.isEmpty() -> "Checking rows…"
+                    previewOk.isEmpty() -> "Check the date and amount columns."
+                    duplicates.isNotEmpty() -> "No rows selected for import."
                     else                    -> "No data rows to import."
                 },
                 style = MaterialTheme.typography.labelSmall,

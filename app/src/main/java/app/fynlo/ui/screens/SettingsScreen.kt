@@ -133,6 +133,9 @@ fun SettingsScreen(
     var csvImportSummary by remember { mutableStateOf<String?>(null) }
     val allAccountsForImport by viewModel.accounts.collectAsState()
     val ledgerReport by viewModel.ledgerAccountabilityReport.collectAsState()
+    val reviewProject by viewModel.currentProject.collectAsState()
+    val reviewPrivacy by viewModel.isPrivacyMode.collectAsState()
+    val reviewProjectId by viewModel.currentProjectId.collectAsState()
     val auditEvents by viewModel.auditEvents.collectAsState()
     val monthlyCloses by viewModel.monthlyCloses.collectAsState()
     val openSyncConflicts by viewModel.openSyncConflicts.collectAsState()
@@ -371,28 +374,22 @@ fun SettingsScreen(
         CsvImportDialog(
             rows = rows,
             accounts = allAccountsForImport.map { it.name },
+            accountIds = allAccountsForImport.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
             existingTransactions = allTransactions,
+            projectId = reviewProjectId.ifBlank { "personal" },
+            currency = reviewProject?.currency ?: defaultCurrency,
+            privacy = reviewPrivacy,
             onDismiss = { pendingCsvRows = null; csvImportSummary = null },
-            onConfirm = { mapping, targetAccount ->
+            onConfirm = { selected, skipped, errors ->
+                pendingCsvRows = null
                 scope.launch(Dispatchers.IO) {
-                    val results = app.fynlo.logic.BankStatementImport.mapRows(
-                        rows = rows,
-                        columns = mapping,
-                        targetAccount = targetAccount,
-                        existingTransactions = allTransactions
-                    )
-                    val ok = results.filterIsInstance<app.fynlo.logic.BankStatementImport.RowResult.Ok>()
-                    val unique = ok.filter { !it.isDuplicate }
-                    val dups = ok.size - unique.size
-                    val skipped = results.size - ok.size
-
-                    for (r in unique) viewModel.addTransaction(r.transaction)
-
+                    val saved = viewModel.importReviewed(selected)
                     kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        csvImportSummary = "Imported ${unique.size} transactions" +
-                                           (if (dups > 0) ", $dups duplicates skipped" else "") +
-                                           (if (skipped > 0) ", $skipped errors skipped" else "")
-                        pendingCsvRows = null
+                        csvImportSummary = "Imported $saved transactions" +
+                            (if (skipped > 0) ", $skipped possible duplicates skipped" else "") +
+                            (if (errors > 0) ", $errors invalid rows" else "") +
+                            (if (saved < selected.size) ". Import stopped. Review the remaining ${selected.size - saved} entries." else "")
+                        viewModel.showFeedback(csvImportSummary.orEmpty())
                     }
                 }
             },
@@ -845,6 +842,9 @@ fun SettingsScreen(
                 if (showLedgerHealth) {
                     LedgerHealthDialog(
                         report = ledgerReport,
+                        currency = reviewProject?.currency ?: defaultCurrency,
+                        privacy = reviewPrivacy,
+                        onSeparate = { viewModel.markSeparate(setOf(it)) },
                         repairInFlight = false,
                         repairSummary = null,
                         showAdvancedTools = showInternalTools,

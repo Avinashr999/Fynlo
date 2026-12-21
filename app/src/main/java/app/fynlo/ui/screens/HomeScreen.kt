@@ -65,16 +65,15 @@ fun HomeScreen(viewModel: FinanceViewModel, onNavigateToScreen: (String) -> Unit
         val allDebts by viewModel.debts.collectAsState()
         AddTransactionDialog(
             onDismiss = { showAddTxn = false },
-            onConfirm = { txn ->
+            projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
+            accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            onConfirm = { txn, approved, repeatMonthly ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addTransaction(txn)
-                viewModel.showFeedback(if (txn.type.equals("income", ignoreCase = true)) "Income added" else "Expense added")
+                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
                 showAddTxn = false
             },
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
-            // 3.2.81 (C13 #5) — "Repeat monthly?" → also create a recurring template.
-            onRepeatMonthly = { txn -> viewModel.addRecurringTransaction(app.fynlo.logic.toRecurringTemplate(txn)) },
             currencyCode    = currencyCode,
             cashAccounts    = accounts.filter { it.type.equals("Cash", ignoreCase = true) }.map { it.name },
             bankAccounts    = accounts.map { it.name },

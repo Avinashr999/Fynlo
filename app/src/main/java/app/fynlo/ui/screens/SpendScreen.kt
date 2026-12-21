@@ -30,7 +30,6 @@ import app.fynlo.data.model.Transaction
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.isGeneratedJournalEntry
 import app.fynlo.logic.isSpendingExpense
-import app.fynlo.logic.toRecurringTemplate
 import app.fynlo.ui.components.AddTransactionDialog
 import app.fynlo.ui.components.FynloConfirmDialog
 import java.time.LocalDate
@@ -108,20 +107,18 @@ val transactions by viewModel.transactions.collectAsState()
         val allDebts by viewModel.debts.collectAsState()
         AddTransactionDialog(
             onDismiss = { showDialog = false },
-            onConfirm = { txn ->
+            projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
+            accountIds = allAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            onConfirm = { txn, approved, repeatMonthly ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addTransaction(txn)
-                viewModel.showFeedback("Expense added")
+                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
                 showDialog = false
             },
             initialIsIncome = false,
             allowTypeSwitch = false,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
-            // 3.2.81 (C13 #5) - when user toggles "Repeat monthly?" ON,
             // also create a RecurringTransaction template alongside the
-            // one-time insert.
-            onRepeatMonthly = { txn -> viewModel.addRecurringTransaction(toRecurringTemplate(txn)) },
             currencyCode    = currencyCode,
             cashAccounts    = allAccounts.filter { it.type.equals("Cash", ignoreCase = true) }.map { it.name },
             bankAccounts    = allAccounts.map { it.name },

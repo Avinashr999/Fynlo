@@ -34,7 +34,9 @@ import java.util.*
 @Composable
 fun AddTransactionDialog(
     onDismiss: () -> Unit,
-    onConfirm: (Transaction) -> Unit,
+    onConfirm: (Transaction, Set<String>, Boolean) -> Unit,
+    accountIds: Map<String, String>,
+    projectId: String,
     initialIsIncome: Boolean = false,
     allowTypeSwitch: Boolean = true,
     // C04: optional recency hooks. Default no-ops keep the dialog
@@ -63,12 +65,6 @@ fun AddTransactionDialog(
     investmentNames: List<String> = emptyList(),
     debtNames:       List<String> = emptyList(),
     existingTransactions: List<Transaction> = emptyList(),
-    // C13 #5 (3.2.81) - "Repeat monthly?" toggle on the Add dialog. When
-    // ON, the caller's onRepeatMonthly callback fires alongside onConfirm
-    // with the same transaction, letting the call site insert a parallel
-    // RecurringTransaction template (day-of-month derived from the txn
-    // date). Default no-op for tests / call sites that haven't wired it.
-    onRepeatMonthly: (Transaction) -> Unit = { _ -> },
     currencyCode: String = "INR",
 ) {
     var isIncome by remember { mutableStateOf(initialIsIncome) }
@@ -303,29 +299,19 @@ fun AddTransactionDialog(
                 val parsedPreviewDate = remember(date) {
                     runCatching { DateUtils.parseInput(date) }.getOrDefault(date)
                 }
-                val duplicateWarning = remember(
-                    amount,
-                    isIncome,
-                    previewCategory,
-                    previewAccount,
-                    parsedPreviewDate,
-                    existingTransactions,
-                ) {
-                    val amt = amount.toDoubleOrNull() ?: return@remember null
-                    if (amt <= 0.0 || previewCategory.isBlank() || previewAccount.isBlank()) return@remember null
-                    val txType = if (isIncome) "income" else "expense"
-                    existingTransactions.firstOrNull { txn ->
-                        txn.type.equals(txType, ignoreCase = true) &&
-                            txn.date == parsedPreviewDate &&
-                            txn.category.equals(previewCategory, ignoreCase = true) &&
-                            kotlin.math.abs(txn.amount - amt) <= 0.005 &&
-                            if (isIncome) {
-                                txn.toAcct.equals(previewAccount, ignoreCase = true)
-                            } else {
-                                txn.fromAcct.equals(previewAccount, ignoreCase = true)
-                            }
-                    }?.let { "A similar $txType already exists on this date. Save only if this is a separate entry." }
-                }
+                val draftId = remember(projectId) { app.fynlo.logic.Ids.newId() }
+                val draft = Transaction(
+                    id = draftId, projectId = projectId, date = parsedPreviewDate,
+                    type = if (isIncome) "Income" else "Expense",
+                    amount = previewAmount, category = previewCategory, desc = desc, notes = notes,
+                    tags = tags.trim(), fromAcct = if (isIncome) "" else previewAccount,
+                    toAcct = if (isIncome) previewAccount else "",
+                    fromAcctId = if (isIncome) "" else accountIds[previewAccount].orEmpty(),
+                    toAcctId = if (isIncome) accountIds[previewAccount].orEmpty() else "",
+                )
+                val review = remember(existingTransactions) { app.fynlo.logic.DuplicateReview(existingTransactions) }
+                val matches = remember(draft, review) { review.matches(draft) }
+                var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
                 if (previewAmount > 0.0 && previewAccount.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
                     AccountImpactPreview(
@@ -336,20 +322,11 @@ fun AddTransactionDialog(
                         },
                     )
                 }
-                if (duplicateWarning != null) {
+                matches.forEach { pair ->
                     Spacer(Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                    ) {
-                        Text(
-                            duplicateWarning,
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
+                    DuplicateComparison(pair, currencyCode, "New entry", pair.key in accepted, {
+                        accepted = if (pair.key in accepted) accepted - pair.key else accepted + pair.key
+                    }, candidatePending = true)
                 }
                 if (previewAmount >= 50_000.0) {
                     Spacer(Modifier.height(10.dp))
@@ -375,34 +352,14 @@ fun AddTransactionDialog(
                     onClick = {
                         if (submitting) return@FormPrimaryButton
                         submitting = true
-                        val finalAccount = when (selectedSrc) {
-                            "Cash" -> sourceDetailName.ifBlank { resolvedCashAccounts.first() }
-                            "Custom" -> sourceDetailName
-                            else -> sourceDetailName.ifEmpty { selectedSrc }
-                        }
-                        val finalCategory =
-                            if (selectedCategory == "Custom") customCategory else selectedCategory
-                        val txn = Transaction(
-                            id = app.fynlo.logic.Ids.newId(),
-                            date = DateUtils.parseInput(date),
-                            type = if (isIncome) "Income" else "Expense",
-                            amount = amount.toDoubleOrNull() ?: 0.0,
-                            category = finalCategory,
-                            desc = desc,
-                            notes = notes,
-                            tags = tags.trim(),
-                            fromAcct = if (isIncome) "" else finalAccount,
-                            toAcct = if (isIncome) finalAccount else ""
-                        )
-                        onRecordCategory(isIncome, finalCategory)
-                        onConfirm(txn)
-                        if (repeatMonthly) onRepeatMonthly(txn)
+                        onRecordCategory(isIncome, previewCategory)
+                        onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly)
                     },
                     enabled = run {
                         val amt = amount.toDoubleOrNull() ?: 0.0
                         amt > 0.0 && selectedCategory.isNotBlank() &&
                             (selectedCategory != "Custom" || customCategory.isNotBlank()) &&
-                            !submitting
+                            matches.all { it.key in accepted } && !submitting
                     },
                 )
                 run {
@@ -411,6 +368,7 @@ fun AddTransactionDialog(
                         amt <= 0.0                                            -> "Enter an amount to continue"
                         selectedCategory.isBlank()                            -> "Pick a category to continue"
                         selectedCategory == "Custom" && customCategory.isBlank() -> "Type a custom category to continue"
+                        matches.any { it.key !in accepted } -> "Review possible duplicates before saving."
                         else                                                  -> null
                     }
                     DisabledButtonHint(reason)
