@@ -28,9 +28,14 @@ data class DebtMoneyTrail(
     val paymentCount: Int,
 )
 
+data class FundingDebt(val id: String, val balance: InterestPolicy.DebtSnapshot) {
+    val principalRepaid get() = balance.principalOutstanding < 0.005
+    val cleared get() = principalRepaid && balance.interestDue < 0.005
+}
+
 data class InvestmentMoneyTrail(
     val fundedFrom: String,
-    val sourceStatus: String,
+    val fundingDebt: FundingDebt?,
     val invested: Double,
     val currentValue: Double,
     val linkedTransactionCount: Int,
@@ -101,9 +106,16 @@ object MoneyTrail {
         debts: List<Debt>,
         transactions: List<Transaction>,
         accountIdToName: Map<String, String>,
+        debtPayments: List<DebtPayment>,
+        asOf: String = java.time.LocalDate.now().toString(),
     ): InvestmentMoneyTrail {
         val linked = transactions.filter { it.ref == investment.id }
-        val linkedDebt = linkedDebtForInvestment(investment, debts)
+        // A lender name alone cannot identify a particular borrowing.
+        val linkedDebt = if (investment.sourceType in setOf("existing_debt", "new_loan") &&
+            investment.linkedDebtId.isNotBlank()
+        ) debts.singleOrNull {
+            it.id == investment.linkedDebtId && it.projectId == investment.projectId
+        } else null
         val fallbackSource = linked.firstOrNull()?.let { txn ->
             txn.displayFromAcct(accountIdToName).ifBlank { txn.displayToAcct(accountIdToName) }
         }.orEmpty()
@@ -113,16 +125,9 @@ object MoneyTrail {
             "new_loan" -> "Funded by new loan $sourceName"
             else -> "Funded from $sourceName"
         }
-        val sourceStatus = when {
-            investment.sourceType !in setOf("existing_debt", "new_loan") -> "Account-funded"
-            linkedDebt == null -> "Source debt not found"
-            (linkedDebt.amount - linkedDebt.paidPrincipal).coerceAtLeast(0.0) <= 0.01 -> "Source debt cleared"
-            else -> "Source debt still payable ${CurrencyFormatter.detail((linkedDebt.amount - linkedDebt.paidPrincipal).coerceAtLeast(0.0))}"
-        }
-
         return InvestmentMoneyTrail(
             fundedFrom = fundedFrom,
-            sourceStatus = sourceStatus,
+            fundingDebt = linkedDebt?.let { FundingDebt(it.id, InterestPolicy.debtSnapshot(it, debtPayments, asOf)) },
             invested = investment.invested,
             currentValue = investment.currentVal,
             linkedTransactionCount = linked.size,

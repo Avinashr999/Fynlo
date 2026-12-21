@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.model.Account
 import app.fynlo.data.model.Debt
+import app.fynlo.data.model.DebtPayment
 import app.fynlo.data.model.Investment
 import app.fynlo.data.model.Transaction
 import app.fynlo.logic.CurrencyFormatter
@@ -56,11 +57,12 @@ import androidx.compose.ui.platform.LocalLocale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InvestmentScreen(viewModel: FinanceViewModel) {
+fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) {
     val investments    by viewModel.investments.collectAsState()
     val summary        by viewModel.financialSummary.collectAsState()
     val isPrivacy      by viewModel.isPrivacyMode.collectAsState()
     val accounts       by viewModel.accounts.collectAsState()
+    val debtPayments by viewModel.debtPayments.collectAsState()
     val debts          by viewModel.debts.collectAsState()
     val transactions   by viewModel.transactions.collectAsState()
     val proofAttachments by viewModel.proofAttachments.collectAsState()
@@ -475,6 +477,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel) {
                         onDeleteProof = viewModel::deleteProofAttachment,
                         accounts = accounts,
                         debts = debts,
+                        debtPayments = debtPayments,
+                        onOpenDebt = onOpenDebt,
                         transactions = transactions,
                     )
                 }
@@ -628,7 +632,9 @@ fun InvestmentCard(
     onAddProof: (String, String, String) -> Unit = { _, _, _ -> },
     onDeleteProof: (String) -> Unit = {},
     accounts: List<Account> = emptyList(),
-    debts: List<Debt> = emptyList(),
+    debts: List<Debt>,
+    debtPayments: List<DebtPayment>,
+    onOpenDebt: (String) -> Unit,
     transactions: List<Transaction> = emptyList(),
 ) {
     val growth = invest.totalGain
@@ -638,9 +644,6 @@ fun InvestmentCard(
         investmentFundingLabel(invest)
     }
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
-    val moneyTrail = remember(invest, debts, transactions, accountIdToName) {
-        MoneyTrail.investment(invest, debts, transactions, accountIdToName)
-    }
     val positiveColor = app.fynlo.ui.theme.LedgerIncome
     val negativeColor = MaterialTheme.colorScheme.error
     var menuOpen by remember { mutableStateOf(false) }
@@ -705,27 +708,38 @@ fun InvestmentCard(
                     else -> negativeColor
                 })
 
-            if (showReturnDetails && moneyTrail.fundedFrom.isNotBlank()) {
+            if (showReturnDetails) {
+                val today = java.time.LocalDate.now().toString()
+                val moneyTrail = remember(invest, debts, transactions, accountIdToName, debtPayments, today) {
+                    MoneyTrail.investment(invest, debts, transactions, accountIdToName, debtPayments, today)
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    moneyTrail.fundedFrom.ifBlank { fundingLabel },
+                    if (isPrivacy) "Funding source hidden" else moneyTrail.fundedFrom.ifBlank { fundingLabel },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (invest.sourceType in setOf("existing_debt", "new_loan")) {
+                if (!isPrivacy && invest.sourceType in setOf("existing_debt", "new_loan")) {
+                    val debt = moneyTrail.fundingDebt
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        if (isPrivacy) "Funding debt balance hidden" else moneyTrail.sourceStatus.replace("Source debt", "Funding debt"),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (moneyTrail.sourceStatus.contains("cleared", ignoreCase = true) && invest.currentVal > 0) {
-                        Text("The funding debt is cleared. This investment is still held.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val status = when {
+                        debt == null -> "Check the funding link. The exact debt could not be identified."
+                        debt.cleared -> if (invest.currentVal > 0) "Funding debt cleared. Investment still held." else "Funding debt cleared."
+                        debt.principalRepaid -> "Funding principal repaid"
+                        else -> "Principal remaining " + CurrencyFormatter.exact(debt.balance.principalOutstanding, currencyCode)
+                    }
+                    Text(status, style = MaterialTheme.typography.labelMedium)
+                    if (debt != null) {
+                        if (!debt.cleared) {
+                            Text(
+                                "Interest still recorded in Fynlo " + CurrencyFormatter.exact(debt.balance.interestDue, currencyCode),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        TextButton(onClick = { onOpenDebt(debt.id) }) { Text("View funding debt") }
                     }
                 }
-            }
 
-            if (showReturnDetails) {
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!cagr.isNaN()) {

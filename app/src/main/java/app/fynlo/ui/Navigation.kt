@@ -802,7 +802,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         onNavigateToPayoffPlan = { navController.navigate(Screen.DebtPayoff.route) },
                     )
                 }
-                ledgerPage(Screen.Invest.route) { InvestmentScreen(viewModel) }
+                ledgerPage(Screen.Invest.route) { InvestmentScreen(viewModel, onOpenDebt = { id -> navController.navigate("debt/$id") }) }
                 ledgerPage(Screen.Spend.route) { SpendScreen(viewModel) }
                 ledgerPage(Screen.Settings.route) {
                     SettingsScreen(
