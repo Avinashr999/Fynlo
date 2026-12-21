@@ -1,15 +1,17 @@
 package app.fynlo.ui.screens
 
 import android.content.Intent
-import app.fynlo.logic.displayFromAcct
-import app.fynlo.logic.displayToAcct
+import app.fynlo.logic.MoneyFlowReport
+import app.fynlo.logic.FlowEntry
+import app.fynlo.logic.FlowType
+import app.fynlo.logic.CashDirection
+import app.fynlo.logic.cashTotal
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import app.fynlo.logic.ExportUtility
-import java.io.File
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,28 +32,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.fynlo.FinanceViewModel
-import app.fynlo.data.model.Borrower
-import app.fynlo.data.model.Debt
-import app.fynlo.data.model.Transaction
 import app.fynlo.logic.CurrencyFormatter
 import java.util.Locale
 import app.fynlo.ui.theme.*
 
-data class FlowEntry(
-    val from: String,
-    val to: String,
-    val amount: Double,
-    val label: String,
-    val date: String,
-    val flowType: FlowType
-)
-
-enum class FlowType {
-    INCOME, EXPENSE, TRANSFER, LENDING, DEBT_REPAY, DEBT_RECEIVED, INVESTMENT
-}
-
 @Composable
 fun MoneyFlowScreen(viewModel: FinanceViewModel) {
+    val privacy by viewModel.isPrivacyMode.collectAsState()
+    if (privacy) {
+        PremiumScreenHeader("Money Flow", subtitle = "Turn off privacy mode to view or export cash movements.")
+        return
+    }
     val transactions by viewModel.transactions.collectAsState()
     val borrowers    by viewModel.borrowers.collectAsState()
     val debts        by viewModel.debts.collectAsState()
@@ -63,124 +54,30 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
     var showExportMenu by remember { mutableStateOf(false) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("All", "Income", "Expense", "Transfer", "Lending", "Debt")
-
-    val allFlows = remember(transactions, borrowers, debts, accounts) {
-        val flows = mutableListOf<FlowEntry>()
-        // C03b Stage #1b-2 (3.2.88) — resolve account names via id so a
-        // renamed account aggregates into a single node (not two: one
-        // with the old stored name + one with the new name).
-        val idToName = accounts.associate { it.id to it.name }
-
-        transactions.forEach { t ->
-            val fromName = t.displayFromAcct(idToName).ifBlank { "Unknown" }
-            val toName   = t.displayToAcct(idToName).ifBlank { "Unknown" }
-            when (t.type.lowercase()) {
-                "income" -> flows.add(FlowEntry(
-                    from     = t.category.ifBlank { "External" },
-                    to       = toName,
-                    amount   = t.amount,
-                    label    = t.desc.ifBlank { t.category },
-                    date     = t.date,
-                    flowType = FlowType.INCOME
-                ))
-                "expense" -> flows.add(FlowEntry(
-                    from     = fromName,
-                    to       = t.category.ifBlank { "Expense" },
-                    amount   = t.amount,
-                    label    = t.desc.ifBlank { t.category },
-                    date     = t.date,
-                    flowType = FlowType.EXPENSE
-                ))
-                "transfer" -> flows.add(FlowEntry(
-                    from     = fromName,
-                    to       = toName,
-                    amount   = t.amount,
-                    label    = "Transfer",
-                    date     = t.date,
-                    flowType = FlowType.TRANSFER
-                ))
-                "investment" -> flows.add(FlowEntry(
-                    from     = fromName.ifBlank { "Account" },
-                    to       = t.toAcct.ifBlank { t.category },  // category fallback unchanged
-                    amount   = t.amount,
-                    label    = t.desc.ifBlank { "Investment" },
-                    date     = t.date,
-                    flowType = FlowType.INVESTMENT
-                ))
-            }
-        }
-
-        borrowers.forEach { b ->
-            flows.add(FlowEntry(
-                from     = "Your Account",
-                to       = b.name,
-                amount   = b.amount,
-                label    = "Lent to ${b.name}",
-                date     = b.date,
-                flowType = FlowType.LENDING
-            ))
-            if (b.paid > 0) {
-                flows.add(FlowEntry(
-                    from     = b.name,
-                    to       = "Your Account",
-                    amount   = b.paid,
-                    label    = "Repayment from ${b.name}",
-                    date     = b.date,
-                    flowType = FlowType.INCOME
-                ))
-            }
-        }
-
-        debts.forEach { d ->
-            flows.add(FlowEntry(
-                from     = d.name,
-                to       = "Your Account",
-                amount   = d.amount,
-                label    = "Borrowed from ${d.name}",
-                date     = d.date,
-                flowType = FlowType.DEBT_RECEIVED
-            ))
-            if (d.paid > 0) {
-                flows.add(FlowEntry(
-                    from     = "Your Account",
-                    to       = d.name,
-                    amount   = d.paid,
-                    label    = "Repaid to ${d.name}",
-                    date     = d.date,
-                    flowType = FlowType.DEBT_REPAY
-                ))
-            }
-        }
-
-        flows.sortedByDescending { it.date }
+    val tabs = listOf("All", "Income", "Expense", "Transfer", "Lending", "Debt", "Investment", "Corrections", "Review")
+    val payments by viewModel.payments.collectAsState()
+    val debtPayments by viewModel.debtPayments.collectAsState()
+    val report = remember(transactions, accounts, borrowers, debts, payments, debtPayments) {
+        MoneyFlowReport.build(transactions, accounts, borrowers, debts, payments, debtPayments)
     }
+    val allFlows = report.entries
 
     val filteredFlows = remember(allFlows, selectedTab) {
         when (selectedTab) {
             1 -> allFlows.filter { it.flowType == FlowType.INCOME }
             2 -> allFlows.filter { it.flowType == FlowType.EXPENSE }
-            3 -> allFlows.filter { it.flowType == FlowType.TRANSFER || it.flowType == FlowType.INVESTMENT }
-            4 -> allFlows.filter { it.flowType == FlowType.LENDING }
+            3 -> allFlows.filter { it.flowType == FlowType.TRANSFER }
+            4 -> allFlows.filter { it.flowType == FlowType.LENDING || it.flowType == FlowType.LOAN_RECEIPT }
             5 -> allFlows.filter { it.flowType == FlowType.DEBT_RECEIVED || it.flowType == FlowType.DEBT_REPAY }
+            6 -> allFlows.filter { it.flowType == FlowType.INVESTMENT || it.flowType == FlowType.WITHDRAWAL }
+            7 -> allFlows.filter { it.flowType == FlowType.CORRECTION }
+            8 -> allFlows.filter { it.review.isNotBlank() }
             else -> allFlows
         }
     }
 
-    val accountFlows = remember(allFlows, accounts) {
-        val map = mutableMapOf<String, Pair<Double, Double>>()
-        accounts.forEach { map[it.name] = Pair(0.0, 0.0) }
-        allFlows.forEach { flow ->
-            val inPrev  = map[flow.to]   ?: Pair(0.0, 0.0)
-            val outPrev = map[flow.from] ?: Pair(0.0, 0.0)
-            map[flow.to]   = Pair(inPrev.first + flow.amount,  inPrev.second)
-            map[flow.from] = Pair(outPrev.first, outPrev.second + flow.amount)
-        }
-        map.entries.sortedByDescending { it.value.first + it.value.second }
-    }
-
     Column(modifier = Modifier.fillMaxSize()) {
-        PremiumScreenHeader("Money Flow", subtitle = "Income & expense patterns")
+        PremiumScreenHeader("Money Flow", subtitle = "Recorded cash movements · All time")
 
         // C15e (3.2.34) fix — was `Column(Modifier.fillMaxSize()...)` which
         // gobbled all remaining vertical space in the outer Column and left
@@ -207,7 +104,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                             leadingIcon = { Icon(Icons.Default.TableChart, null) },
                             onClick = {
                                 showExportMenu = false
-                                val csv  = ExportUtility.generateMoneyFlowCSV(allFlows, currencyCode)
+                                val csv  = ExportUtility.generateMoneyFlowCSV(report, currencyCode)
                                 val file = ExportUtility.exportCacheFile(context, ExportUtility.filename("MoneyFlow", projectName, "csv"))
                                 file.writeText(csv)
                                 val uri  = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
@@ -225,7 +122,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                                 val file = ExportUtility.exportCacheFile(context, ExportUtility.filename("MoneyFlow", projectName, "pdf"))
                                 file.outputStream().use {
                                     ExportUtility.generateMoneyFlowPDF(
-                                        it, allFlows,
+                                        it, report,
                                         currencyCode = currencyCode,
                                         projectName  = projectName,
                                         userEmail    = userEmail,
@@ -245,26 +142,18 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
             }
         }
 
-        // ── C15e (3.2.33) — Category-grouped flow visualization. Inflow
-        // categories on the left (green), outflow categories on the right
-        // (red). Bar widths proportional to amount; top 5 of each surface
-        // plus an "Other" bucket. INCOME + DEBT_RECEIVED flows use
-        // `flow.from` as the category (income.category or lender name);
-        // EXPENSE + DEBT_REPAY use `flow.to`. Lending principal / transfers /
-        // investments are internal movements — excluded from this viz so the
-        // chart only shows what actually entered or left the wallet.
         val inflowByCat = remember(allFlows) {
             allFlows
-                .filter { it.flowType == FlowType.INCOME || it.flowType == FlowType.DEBT_RECEIVED }
+                .filter { it.flowType.direction == CashDirection.IN }
                 .groupBy { it.from.ifBlank { "Other" } }
-                .mapValues { it.value.sumOf { f -> f.amount } }
+                .mapValues { it.value.cashTotal() }
                 .entries.sortedByDescending { it.value }
         }
         val outflowByCat = remember(allFlows) {
             allFlows
-                .filter { it.flowType == FlowType.EXPENSE || it.flowType == FlowType.DEBT_REPAY }
+                .filter { it.flowType.direction == CashDirection.OUT }
                 .groupBy { it.to.ifBlank { "Other" } }
-                .mapValues { it.value.sumOf { f -> f.amount } }
+                .mapValues { it.value.cashTotal() }
                 .entries.sortedByDescending { it.value }
         }
         fun topNWithOther(list: List<Map.Entry<String, Double>>, n: Int): List<Pair<String, Double>> {
@@ -298,18 +187,18 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
             item {
                 Text("Account Flows", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 Spacer(Modifier.height(8.dp))
-                accountFlows.take(5).forEachIndexed { index, (name, flows) ->
+                report.accounts.forEachIndexed { index, (name, incoming, outgoing) ->
                     if (index > 0) {
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                     }
-                    AccountFlowCard(name, flows.first, flows.second, currencyCode, locale)
+                    AccountFlowCard(name, incoming, outgoing, currencyCode, locale)
                 }
             }
 
             item {
-                val totalIn  = allFlows.filter { it.flowType == FlowType.INCOME || it.flowType == FlowType.DEBT_RECEIVED }.sumOf { it.amount }
-                val totalOut = allFlows.filter { it.flowType == FlowType.EXPENSE || it.flowType == FlowType.DEBT_REPAY }.sumOf { it.amount }
-                val lentOut  = allFlows.filter { it.flowType == FlowType.LENDING }.sumOf { it.amount }
+                val totalIn = report.totalIn
+                val totalOut = report.totalOut
+                val lentOut = report.lentOut
 
                 Column(
                     Modifier.fillMaxWidth()
@@ -320,15 +209,17 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                 ) {
                     Text("Flow Summary", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     HorizontalDivider()
-                    FlowSummaryRow("Total Inflow",   CurrencyFormatter.detail(totalIn, currencyCode, locale),  Emerald500)
-                    FlowSummaryRow("Total Outflow",  CurrencyFormatter.detail(totalOut, currencyCode, locale), SemanticRed)
-                    FlowSummaryRow("Lent Out",       CurrencyFormatter.detail(lentOut, currencyCode, locale),  SemanticAmber)
+                    FlowSummaryRow("Total Inflow",   CurrencyFormatter.exact(totalIn, currencyCode, locale),  Emerald500)
+                    FlowSummaryRow("Total Outflow",  CurrencyFormatter.exact(totalOut, currencyCode, locale), SemanticRed)
+                    FlowSummaryRow("Of which lent",       CurrencyFormatter.exact(lentOut, currencyCode, locale),  SemanticAmber)
                     HorizontalDivider()
                     FlowSummaryRow("Net Flow",
-                        if (totalIn - totalOut < 0) CurrencyFormatter.negative(totalIn - totalOut, currencyCode, locale)
-                        else CurrencyFormatter.detail(totalIn - totalOut, currencyCode, locale),
+                        if (report.net < 0) CurrencyFormatter.negativeExact(report.net, currencyCode, locale)
+                        else CurrencyFormatter.exact(report.net, currencyCode, locale),
                         if (totalIn >= totalOut) Emerald500 else SemanticRed,
                         bold = true)
+                    Text("Transfers appear in both accounts. Transfers and balance corrections are excluded from cash totals.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -348,7 +239,14 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                 }
             }
 
-            if (filteredFlows.isEmpty()) {
+            val showHistory = (selectedTab == 0 || selectedTab == 8) && report.unlinked.isNotEmpty()
+            if (showHistory) {
+                item {
+                    Text("Unlinked history · excluded from cash totals", style = MaterialTheme.typography.titleSmall)
+                }
+                items(report.unlinked) { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            if (filteredFlows.isEmpty() && !showHistory) {
                 // C19 (3.2.43) — was plain "No flows found" text; promoted
                 // to a proper icon + body + filter-aware copy. Icon stays
                 // Swap-horizontal to match the Money Flow tile.
@@ -368,7 +266,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                                 tint = MaterialTheme.colorScheme.outlineVariant
                             )
                             Text(
-                                if (selectedTab == 0) "No flows yet" else "No ${tabs[selectedTab].lowercase()} flows",
+                                when (selectedTab) { 0 -> "No flows yet"; 8 -> "No links need review"; else -> "No entries in ${tabs[selectedTab]}" },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -410,14 +308,14 @@ private fun AccountFlowCard(name: String, inflow: Double, outflow: Double, curre
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Net: ${if (net < 0) CurrencyFormatter.negative(net, currencyCode, locale) else CurrencyFormatter.detail(net, currencyCode, locale)}",
+            Text("Net: ${if (net < 0) CurrencyFormatter.negativeExact(net, currencyCode, locale) else CurrencyFormatter.exact(net, currencyCode, locale)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (net >= 0) Emerald500 else SemanticRed)
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
-            Text("In ${CurrencyFormatter.detail(inflow, currencyCode, locale)}", fontSize = 11.sp, color = Emerald500)
-            Text("Out ${CurrencyFormatter.detail(outflow, currencyCode, locale)}", fontSize = 11.sp, color = SemanticRed)
+            Text("In ${CurrencyFormatter.exact(inflow, currencyCode, locale)}", fontSize = 11.sp, color = Emerald500)
+            Text("Out ${CurrencyFormatter.exact(outflow, currencyCode, locale)}", fontSize = 11.sp, color = SemanticRed)
         }
     }
 }
@@ -425,6 +323,8 @@ private fun AccountFlowCard(name: String, inflow: Double, outflow: Double, curre
 @Composable
 private fun FlowEntryCard(flow: FlowEntry, currencyCode: String, locale: Locale) {
     val (arrowColor, icon) = when (flow.flowType) {
+        FlowType.CORRECTION    -> Pair(Carbon500, Icons.Default.Edit)
+        FlowType.LOAN_RECEIPT, FlowType.WITHDRAWAL,
         FlowType.INCOME        -> Pair(Emerald500, Icons.Default.ArrowDownward)
         FlowType.EXPENSE       -> Pair(SemanticRed, Icons.Default.ArrowUpward)
         FlowType.TRANSFER      -> Pair(SemanticBlue, Icons.AutoMirrored.Filled.ArrowForward)
@@ -456,13 +356,19 @@ private fun FlowEntryCard(flow: FlowEntry, currencyCode: String, locale: Locale)
             Text(flow.label, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
+            if (flow.review.isNotBlank()) {
+                Text("Review · " + flow.review, style = MaterialTheme.typography.labelSmall, color = SemanticAmber)
+            }
+            if (flow.flowType == FlowType.CORRECTION) {
+                Text("Balance correction · excluded", style = MaterialTheme.typography.labelSmall)
+            }
             Text(flow.date, style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outlineVariant)
         }
 
         Spacer(Modifier.width(8.dp))
 
-        Text(CurrencyFormatter.detail(flow.amount, currencyCode, locale),
+        Text(CurrencyFormatter.exact(flow.amount, currencyCode, locale),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
             color = arrowColor)
     }

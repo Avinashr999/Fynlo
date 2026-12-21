@@ -9,8 +9,6 @@ import android.graphics.pdf.PdfDocument
 import android.content.Context
 import app.fynlo.BuildConfig
 import app.fynlo.data.model.*
-import app.fynlo.ui.screens.FlowEntry
-import app.fynlo.ui.screens.FlowType
 import java.io.File
 import java.io.OutputStream
 import java.time.LocalDate
@@ -878,7 +876,7 @@ object ExportUtility {
     // ═══════════════════════════════════════════════════════════════════════════
     fun generateMoneyFlowPDF(
         outputStream: OutputStream,
-        flows: List<FlowEntry>,
+        report: MoneyFlowReport,
         currencyCode: String = "INR",
         // C21 Stage 1 — same identity row as the main PDF for consistency.
         projectName: String = "Personal",
@@ -903,18 +901,19 @@ object ExportUtility {
         b.canvas().drawText("Generated: ${LocalDate.now()}", MARGIN, b.y, bodyPaint(COLOR_GRAY, 10f))
         b.nl(24f)
 
-        val totalIn  = flows.filter { it.flowType == FlowType.INCOME  || it.flowType == FlowType.DEBT_RECEIVED }.sumOf { it.amount }
-        val totalOut = flows.filter { it.flowType == FlowType.EXPENSE || it.flowType == FlowType.DEBT_REPAY    }.sumOf { it.amount }
-        val lentOut  = flows.filter { it.flowType == FlowType.LENDING }.sumOf { it.amount }
-        val net      = totalIn - totalOut
+        val flows = report.entries
+        val totalIn = report.totalIn
+        val totalOut = report.totalOut
+        val lentOut = report.lentOut
+        val net = report.net
 
         // Summary cards
         val cardW = (PAGE_W - MARGIN * 2) / 2f
         val cards = listOf(
-            Triple("TOTAL INFLOW",  fmt(totalIn, currencyCode),  COLOR_GREEN),
-            Triple("TOTAL OUTFLOW", fmt(totalOut, currencyCode), COLOR_RED),
-            Triple("LENT OUT",      fmt(lentOut, currencyCode),  COLOR_PRIMARY),
-            Triple("NET FLOW",      fmt(net, currencyCode),      if (net >= 0) COLOR_GREEN else COLOR_RED)
+            Triple("TOTAL INFLOW",  CurrencyFormatter.exact(totalIn, currencyCode),  COLOR_GREEN),
+            Triple("TOTAL OUTFLOW", CurrencyFormatter.exact(totalOut, currencyCode), COLOR_RED),
+            Triple("OUTFLOW FROM LENDING", CurrencyFormatter.exact(lentOut, currencyCode),  COLOR_PRIMARY),
+            Triple("NET FLOW",      CurrencyFormatter.exact(net, currencyCode),      if (net >= 0) COLOR_GREEN else COLOR_RED)
         )
         val ct = b.y - LINE_H + 2f
         cards.forEachIndexed { i, (label, value, color) ->
@@ -931,19 +930,25 @@ object ExportUtility {
         val fw = listOf(usable*.14f, usable*.14f, usable*.22f, usable*.22f, usable*.18f, usable*.10f)
         b.drawTableRow(listOf("Date","Type","From","To","Label","Amount"), fw, isHeader = true)
         flows.forEachIndexed { i, f ->
-            val color = when (f.flowType) {
-                FlowType.INCOME       -> COLOR_GREEN
-                FlowType.EXPENSE      -> COLOR_RED
-                FlowType.DEBT_REPAY   -> COLOR_RED
-                else                  -> COLOR_PRIMARY
+            val color = when (f.flowType.direction) {
+                CashDirection.IN -> COLOR_GREEN
+                CashDirection.OUT -> COLOR_RED
+                else -> COLOR_PRIMARY
             }
             b.drawTableRow(
-                listOf(DateUtils.format(f.date, DateUtils.Style.Compact, dateFormat), f.flowType.name, f.from, f.to, f.label, fmt(f.amount, currencyCode)),
+                listOf(DateUtils.format(f.date, DateUtils.Style.Compact, dateFormat), f.flowType.name, f.from, f.to, f.reportLabel(), CurrencyFormatter.exact(f.amount, currencyCode)),
                 fw, altBg = i % 2 == 0,
                 colors = listOf(COLOR_BLACK,COLOR_GRAY,COLOR_BLACK,COLOR_BLACK,COLOR_BLACK, color)
             )
         }
 
+        b.checkBreak()
+        b.text("Transfers and corrections excluded from cash totals.", MARGIN, bodyPaint(COLOR_GRAY, 9f))
+        b.nl()
+        if (report.unlinked.isNotEmpty()) {
+            b.sectionHeader("Unlinked history excluded from cash totals")
+            report.unlinked.forEach { b.drawTableRow(listOf(it), listOf(usable)) }
+        }
         b.finishPage()
         b.save()
     }
@@ -1269,24 +1274,29 @@ object ExportUtility {
         else -> "Whole Data"
     }
 
+    private fun FlowEntry.reportLabel() = if (review.isBlank()) label else "Review · $review · $label"
+
     fun generateMoneyFlowCSV(
-        flows: List<FlowEntry>,
+        report: MoneyFlowReport,
         currencyCode: String = "INR",
     ): String {
         val sb = StringBuilder()
         sb.append("Fynlo Ledger - MONEY FLOW REPORT\n")
         sb.append("Generated: ${LocalDate.now()}\n\n")
-        sb.append("Date,Type,From,To,Label,Amount\n")
-        flows.forEach { f ->
-            fun esc(v: String) = "\"${v.replace("\"", "\"\"")}\""
-            sb.append("${esc(f.date)},${f.flowType},${esc(f.from)},${esc(f.to)},${esc(f.label)},${f.amount}\n")
+        fun esc(v: String) = "\"" + v.replace("\"", "\"\"") + "\""
+        fun number(value: Double) = value.toBigDecimal().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
+        sb.append("Date,Type,From,To,Label,Amount,Cash direction\n")
+        report.entries.forEach { f ->
+            sb.append("${esc(f.date)},${f.flowType},${esc(f.from)},${esc(f.to)},${esc(f.reportLabel())},${number(f.amount)},${f.flowType.direction}\n")
         }
-        val totalIn  = flows.filter { it.flowType == FlowType.INCOME  || it.flowType == FlowType.DEBT_RECEIVED }.sumOf { it.amount }
-        val totalOut = flows.filter { it.flowType == FlowType.EXPENSE || it.flowType == FlowType.DEBT_REPAY    }.sumOf { it.amount }
-        val lentOut  = flows.filter { it.flowType == FlowType.LENDING }.sumOf { it.amount }
-        sb.append("\n--- SUMMARY ---\n")
-        sb.append("Total Inflow,${fmt(totalIn, currencyCode)}\nTotal Outflow,${fmt(totalOut, currencyCode)}\n")
-        sb.append("Lent Out,${fmt(lentOut, currencyCode)}\nNet Flow,${fmt(totalIn - totalOut, currencyCode)}\n")
+        sb.append("\n--- SUMMARY ($currencyCode) ---\n")
+        sb.append("Total Inflow,${number(report.totalIn)}\nTotal Outflow,${number(report.totalOut)}\n")
+        sb.append("Of which lent,${number(report.lentOut)}\nNet Flow,${number(report.net)}\n")
+        sb.append("Transfers and corrections excluded from cash totals.\n")
+        if (report.unlinked.isNotEmpty()) {
+            sb.append("\nUnlinked history excluded from cash totals\n")
+            report.unlinked.forEach { sb.append(esc(it)).append('\n') }
+        }
         return sb.toString()
     }
 }
