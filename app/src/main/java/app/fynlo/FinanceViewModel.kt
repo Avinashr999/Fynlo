@@ -175,28 +175,16 @@ class FinanceViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LedgerAccountability.inspect(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SyncStatus.Initialising))
 
-    init {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.fixPaidDoubleCount()
-            repository.repairLegacyInterestReviewRows()
-            repository.repairDeletedAuditResidue()
-            repository.repairDebtFundedInvestmentTransferTraces()
-            repository.repairDebtFundedInvestmentJournalTraceRefs()
-            repository.repairDebtReceiptAmountMismatches()
-            repository.repairTransactionAccountIds()
-            repository.repairAccountBalanceDriftFromLedger()
-            repository.fixPaidDoubleCount()
-        }
-    }
-
     // Delegates
     val transactionDelegate = TransactionDelegate(ctx, transactions)
     val searchQuery = transactionDelegate.searchQuery
     val filteredTransactions = transactionDelegate.filteredTransactions
     fun updateSearchQuery(query: String) = transactionDelegate.updateSearchQuery(query)
     fun addTransaction(transaction: Transaction) = transactionDelegate.addTransaction(transaction)
-    fun updateTransaction(transaction: Transaction) = transactionDelegate.updateTransaction(transaction)
-    fun editTransaction(old: Transaction, new: Transaction) = transactionDelegate.editTransaction(old, new)
+    fun updateTransaction(transaction: Transaction) = bookRepairDelegate.preview("Edit transaction") {
+        editTransaction(requireNotNull(dao.getTransactionById(transaction.id)), transaction)
+    }
+    fun editTransaction(old: Transaction, new: Transaction) = bookRepairDelegate.preview("Edit transaction") { editTransaction(old, new) }
     fun deleteTransaction(transaction: Transaction) = transactionDelegate.deleteTransaction(transaction)
     fun deleteTransactions(transactions: List<Transaction>) = transactionDelegate.deleteTransactions(transactions)
     fun executeFlow(result: FlowResult) = transactionDelegate.executeFlow(result)
@@ -239,12 +227,20 @@ class FinanceViewModel @Inject constructor(
     fun deleteInvestmentAndLinkedLoan(investment: Investment) = investmentDelegate.deleteInvestmentAndLinkedLoan(investment)
 
     val accountDelegate = AccountDelegate(ctx)
-    fun quickEditBalance(accountName: String, newBalance: Double, oldBalance: Double, accountId: String = "") = accountDelegate.quickEditBalance(accountName, newBalance, oldBalance, accountId)
-    fun saveAccountFromDialog(previous: Account?, account: Account) = accountDelegate.saveAccountFromDialog(previous, account)
+    fun quickEditBalance(accountName: String, newBalance: Double, oldBalance: Double, accountId: String = "") = bookRepairDelegate.preview("Correct account balance") { quickEditBalance(accountName, newBalance, oldBalance, accountId) }
+    fun saveAccountFromDialog(previous: Account?, account: Account) {
+        if (previous != null && kotlin.math.abs(previous.balance - account.balance) > 0.005) {
+            bookRepairDelegate.previewAccount(previous, account, false)
+        } else accountDelegate.saveAccountFromDialog(previous, account)
+    }
     fun saveAccount(account: Account) = accountDelegate.saveAccount(account)
     fun transferBetweenAccounts(from: Account, to: Account, amount: Double) = accountDelegate.transferBetweenAccounts(from, to, amount)
     fun closeAccount(account: Account) = accountDelegate.closeAccount(account)
-    fun saveAndCloseAccountFromDialog(previous: Account?, account: Account) = accountDelegate.saveAndCloseAccountFromDialog(previous, account)
+    fun saveAndCloseAccountFromDialog(previous: Account?, account: Account) {
+        if (previous != null && kotlin.math.abs(previous.balance - account.balance) > 0.005) {
+            bookRepairDelegate.previewAccount(previous, account, true)
+        } else accountDelegate.saveAndCloseAccountFromDialog(previous, account)
+    }
     fun deleteUnusedAccount(account: Account) = accountDelegate.deleteUnusedAccount(account)
 
     val planningDelegate = PlanningDelegate(ctx)
@@ -282,16 +278,13 @@ class FinanceViewModel @Inject constructor(
     suspend fun exportDataToPDF(outputStream: java.io.OutputStream, scope: String, dateFormat: String = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN) = exportDelegate.exportDataToPDF(outputStream, scope, dateFormat)
     suspend fun exportToXLSX(outputStream: java.io.OutputStream, dateFormat: String = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN) = exportDelegate.exportToXLSX(outputStream, dateFormat)
 
-    val bookRepairDelegate = BookRepairDelegate(ctx, { financialSummary.value }, financialSummary)
+    val bookRepairDelegate = BookRepairDelegate(ctx)
     fun closeMonth(month: String, note: String = "") = bookRepairDelegate.closeMonth(month, note)
     fun reopenMonth(month: String, note: String = "") = bookRepairDelegate.reopenMonth(month, note)
     fun undoLastMoneyAction() = bookRepairDelegate.undoLastMoneyAction()
     fun resolveSyncConflict(id: String, resolution: String) = bookRepairDelegate.resolveSyncConflict(id, resolution)
     fun addProofAttachment(ownerType: String, ownerId: String, displayName: String, mimeType: String, localUri: String, note: String = "") = bookRepairDelegate.addProofAttachment(ownerType, ownerId, displayName, mimeType, localUri, note)
     fun deleteProofAttachment(id: String) = bookRepairDelegate.deleteProofAttachment(id)
-    fun recalculateAllBalances() = bookRepairDelegate.recalculateAllBalances()
-    suspend fun recalculateAllBalancesCapturingDelta() = bookRepairDelegate.recalculateAllBalancesCapturingDelta()
-    fun runSafeBookRepair(onComplete: (BookRepairResult) -> Unit) = bookRepairDelegate.runSafeBookRepair(onComplete)
 
     val smartPrefillDelegate = SmartPrefillDelegate(ctx, expenseAnalytics, budgets)
     suspend fun rememberLastTransactionCategory(isIncome: Boolean) = smartPrefillDelegate.rememberLastTransactionCategory(isIncome)

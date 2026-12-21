@@ -260,8 +260,6 @@ fun SettingsScreen(
     val pdfLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri -> uri?.let { scope.launch(Dispatchers.IO) {
-        // exportToPDF is now suspend (C02 - runs recalcCoordinator.runAndStamp()
-        // first so the PDF reflects fresh state, not whatever was in memory).
         context.contentResolver.openOutputStream(it)?.use { os ->
             // C11 (3.2.40) - pass user's Date Format preference through.
             viewModel.exportToPDF(os, dateFormat = dateFormat)
@@ -814,41 +812,21 @@ fun SettingsScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
 
-                // C02 step 4: capture the before/after summary so the result
-                // dialog can show actual deltas instead of a fire-and-forget Toast.
-                var recalcDelta by remember { mutableStateOf<app.fynlo.delegate.RecalcDelta?>(null) }
-                var recalcInFlight by remember { mutableStateOf(false) }
-                val currentProject by viewModel.currentProject.collectAsState()
-                val currencyCode = currentProject?.currency ?: "INR"
-                val locale = LocalLocale.current.platformLocale
-                fun fmtMoney(v: Double): String = CurrencyFormatter.detail(v, currencyCode, locale)
-                fun fmtDelta(v: Double): String = when {
-                    kotlin.math.abs(v) < 0.5 -> "no change"
-                    v > 0 -> "+${fmtMoney(v)}"
-                    else  -> "Rs${fmtMoney(-v)}"
-                }
-
                 SettingsActionRow(
-                    icon     = Icons.Default.Calculate,
-                    color    = Amber,
-                    title    = "Fix account totals",
-                    subtitle = "Use when an account amount looks wrong. The app rebuilds totals from saved money records."
-                ) {
-                    if (recalcInFlight) return@SettingsActionRow
-                    recalcInFlight = true
-                    scope.launch(Dispatchers.IO) {
-                        val delta = viewModel.recalculateAllBalancesCapturingDelta()
-                        kotlinx.coroutines.withContext(Dispatchers.Main) {
-                            recalcDelta = delta
-                            recalcInFlight = false
-                        }
-                    }
-                }
-
+                    icon = Icons.Default.Calculate,
+                    color = Amber,
+                    title = "Preview balance corrections",
+                    subtitle = "Compare cash and loan totals with saved entries across all projects."
+                ) { viewModel.bookRepairDelegate.reviewTotals() }
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Default.Verified,
+                    color = Green,
+                    title = "Recover last correction",
+                    subtitle = "Preview the previous values from this device’s verified backup."
+                ) { viewModel.bookRepairDelegate.recover() }
                 SettingsDivider()
 
-                var safeRepairInFlight by remember { mutableStateOf(false) }
-                var safeRepairSummary by remember { mutableStateOf<String?>(null) }
                 val ledgerHealthSubtitle = when {
                     ledgerReport.criticalCount > 0 || ledgerReport.warningCount > 0 ->
                         "${ledgerReport.headline}  -  Score ${ledgerReport.score}/100  -  ${ledgerReport.criticalCount} serious  -  ${ledgerReport.warningCount} review"
@@ -867,27 +845,16 @@ fun SettingsScreen(
                 if (showLedgerHealth) {
                     LedgerHealthDialog(
                         report = ledgerReport,
-                        repairInFlight = safeRepairInFlight,
-                        repairSummary = safeRepairSummary,
+                        repairInFlight = false,
+                        repairSummary = null,
                         showAdvancedTools = showInternalTools,
                         onOpenIssue = { issue ->
                             showLedgerHealth = false
                             onNavigateToLedgerIssue(issue)
                         },
                         onRunSafeRepair = {
-                            if (!safeRepairInFlight) {
-                                safeRepairInFlight = true
-                                safeRepairSummary = null
-                                viewModel.runSafeBookRepair { result ->
-                                    safeRepairInFlight = false
-                                    safeRepairSummary = result.toSafeRepairSummary(
-                                        formatDelta = ::fmtDelta,
-                                    )
-                                    viewModel.showFeedback(
-                                        if (result.errorMessage == null) "Book repair finished" else "Book repair needs review"
-                                    )
-                                }
-                            }
+                            showLedgerHealth = false
+                            viewModel.bookRepairDelegate.reviewBooks()
                         },
                         onDismiss = { showLedgerHealth = false },
                     )
@@ -1075,25 +1042,6 @@ fun SettingsScreen(
                 }
                 }
 
-                recalcDelta?.let { delta ->
-                    FynloConfirmDialog(
-                        title = "Balances recalculated",
-                        message = if (delta.isNoOp) {
-                            "Your data was already up to date. Every total stayed the same, and the recalc is safe to run any time."
-                        } else {
-                            "Net worth: ${fmtMoney(delta.before.netWorth)} -> ${fmtMoney(delta.after.netWorth)} (${fmtDelta(delta.netWorthChange)})"
-                        },
-                        confirmText = "OK",
-                        showDismissButton = false,
-                        onDismiss = { recalcDelta = null },
-                        onConfirm = { recalcDelta = null },
-                        supportingContent = if (delta.isNoOp) null else {{
-                            Text("Receivables: ${fmtDelta(delta.receivablesChange)}")
-                            Text("Cash: ${fmtDelta(delta.cashChange)}")
-                            Text("Investments (current value): ${fmtDelta(delta.investmentsChange)}")
-                        }},
-                    )
-                }
             }
         }
 

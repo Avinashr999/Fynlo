@@ -59,7 +59,7 @@ fun EditTransactionDialog(
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Button(enabled = description != transaction.desc || paymentNotes != transaction.notes,
                     onClick = { onConfirm(transaction.copy(desc = description, notes = paymentNotes,
-                        updatedAt = System.currentTimeMillis())) }) { Text("Save changes") }
+                        updatedAt = System.currentTimeMillis())) }) { Text("Preview changes") }
             }
         }
         return
@@ -89,7 +89,8 @@ fun EditTransactionDialog(
 
     // Category list pivots on the current (editable) type.
     val categories = remember(type) {
-        app.fynlo.data.Categories.forType(type) + "Custom"
+        app.fynlo.data.Categories.forType(type) +
+            (if (type == "Income") listOf("Balance Correction") else emptyList()) + "Custom"
     }
 
     FormDialog(title = "Edit transaction", onDismiss = onDismiss) {
@@ -131,6 +132,11 @@ fun EditTransactionDialog(
                             DropdownMenuItem(text = { Text(c) }, onClick = { category = c; expandedCat = false })
                         }
                     }
+                }
+
+                if (type == "Income" && category == "Balance Correction") {
+                    Text("Use for cash you already owned. The receipt stays in your account and is excluded from income.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
 
                 // C13 #9 — Account picker. Uses existing accounts to
@@ -262,7 +268,7 @@ fun EditTransactionDialog(
                             category  = category,
                             updatedAt = System.currentTimeMillis()
                         ))
-                    }, enabled = canSave) { Text("Save changes") }
+                    }, enabled = canSave) { Text("Preview changes") }
                 }
                 val disabledReason = when {
                     !amountValid -> "Enter an amount to continue"

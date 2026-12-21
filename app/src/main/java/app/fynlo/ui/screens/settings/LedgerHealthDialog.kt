@@ -78,13 +78,11 @@ internal fun LedgerHealthDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LedgerHealthSummary(report)
-            if (report.criticalCount > 0 || report.issues.any { canSafeRepairHelp(it) }) {
-                LedgerSafeRepairCard(
-                    inFlight = repairInFlight,
-                    summary = repairSummary,
-                    onRunSafeRepair = onRunSafeRepair,
-                )
-            }
+            LedgerSafeRepairCard(
+                inFlight = repairInFlight,
+                summary = repairSummary,
+                onRunSafeRepair = onRunSafeRepair,
+            )
             if (showAdvancedTools) {
                 RepairCoverageCard(report)
                 ReconciliationGuideCard(report)
@@ -178,31 +176,6 @@ internal fun LedgerIssueGroup(
     }
 }
 
-internal fun app.fynlo.delegate.BookRepairResult.toSafeRepairSummary(
-    formatDelta: (Double) -> String,
-): String {
-    errorMessage?.let { return "Could not finish: $it" }
-    val parts = buildList {
-        if (deletedResidue > 0) add("$deletedResidue deleted row cleanup")
-        if (debtFundedTransferTraces > 0) add("$debtFundedTransferTraces investment money-path fixes")
-        if (debtFundedJournalRefs > 0) add("$debtFundedJournalRefs investment trail links")
-        if (debtReceiptMismatches > 0) add("$debtReceiptMismatches debt receipt amounts")
-        if (transactionAccountIds > 0) add("$transactionAccountIds account links")
-        if (accountBalanceDrift > 0) add("$accountBalanceDrift account balance repairs")
-    }
-    val delta = recalcDelta
-    if (parts.isEmpty() && delta?.isNoOp != false) {
-        return "No fix needed. Saved balances already match your money records."
-    }
-    val repairText = if (parts.isEmpty()) "No safe fixes needed" else parts.joinToString(", ")
-    val balanceText = if (delta == null) {
-        "account total check not run"
-    } else {
-        "net worth ${formatDelta(delta.netWorthChange)}, cash ${formatDelta(delta.cashChange)}, investments ${formatDelta(delta.investmentsChange)}"
-    }
-    return "$repairText. $balanceText."
-}
-
 @Composable
 internal fun RepairCoverageCard(report: app.fynlo.logic.LedgerAccountabilityReport) {
     val autoHelpCount = remember(report.issues) { report.issues.count { canSafeRepairHelp(it) } }
@@ -265,7 +238,7 @@ internal fun canSafeRepairHelp(issue: app.fynlo.logic.LedgerIssue): Boolean {
 @Composable
 internal fun ReconciliationGuideCard(report: app.fynlo.logic.LedgerAccountabilityReport) {
     val nextStep = when {
-        report.criticalCount > 0 -> "Fix safe issues first, then review every critical item before exporting."
+        report.criticalCount > 0 -> "Preview corrections first, then review every critical item before exporting."
         report.warningCount > 0 -> "Warnings usually mean older records are missing a clear money path. Review them before month close."
         else -> "No ledger problems found. You can close the month after checking totals."
     }
@@ -276,7 +249,7 @@ internal fun ReconciliationGuideCard(report: app.fynlo.logic.LedgerAccountabilit
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Review path", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-            ReconcileStep("1", "Fix safe issues", "Only rebuilds links and totals from records already in your book.")
+            ReconcileStep("1", "Preview corrections", "Only rebuilds links and totals from records already in your book.")
             ReconcileStep("2", "Check remaining warnings", "Open the related account, loan, debt, investment, or transaction history.")
             ReconcileStep("3", "Close the month", "Lock the reviewed month so old entries cannot accidentally change.")
             Text(nextStep, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = Green)
@@ -322,7 +295,7 @@ internal fun LedgerSafeRepairCard(
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             Text(
-                "Checks saved money records and fixes only clear account-link or total problems.",
+                "Review proposed changes across projects before saving anything.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -351,7 +324,7 @@ internal fun LedgerSafeRepairCard(
                 } else {
                     Icon(Icons.Default.Build, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Fix safe issues")
+                    Text("Preview corrections")
                 }
             }
         }

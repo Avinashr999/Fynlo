@@ -6,6 +6,7 @@
 )
 package app.fynlo.ui
 
+import app.fynlo.ui.screens.settings.CorrectionDialog
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -699,6 +700,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         }
                     }
                 }
+                CorrectionDialog(viewModel)
                 NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,

@@ -2,57 +2,83 @@ package app.fynlo.delegate
 
 import app.fynlo.data.model.ProofAttachment
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import app.fynlo.logic.Ids
-import app.fynlo.data.model.FinancialSummary
 
-@androidx.compose.runtime.Immutable
-data class RecalcDelta(
-    val before: FinancialSummary,
-    val after: FinancialSummary,
-) {
-    val netWorthChange: Double get() = after.netWorth - before.netWorth
-    val receivablesChange: Double get() = after.totalReceivables - before.totalReceivables
-    val cashChange: Double get() = after.totalCash - before.totalCash
-    val investmentsChange: Double get() = after.totalInvestments - before.totalInvestments
-
-    val isNoOp: Boolean get() =
-        kotlin.math.abs(netWorthChange) < 0.5 &&
-        kotlin.math.abs(receivablesChange) < 0.5 &&
-        kotlin.math.abs(cashChange) < 0.5 &&
-        kotlin.math.abs(investmentsChange) < 0.5
+internal sealed interface CorrectionState {
+    data object Idle : CorrectionState
+    data object Busy : CorrectionState
+    data class Review(val plan: app.fynlo.data.CorrectionPlan, val project: String) : CorrectionState
+    data class Message(val text: String) : CorrectionState
 }
 
-@androidx.compose.runtime.Immutable
-data class BookRepairResult(
-    val deletedResidue: Int = 0,
-    val debtFundedTransferTraces: Int = 0,
-    val debtFundedJournalRefs: Int = 0,
-    val debtReceiptMismatches: Int = 0,
-    val transactionAccountIds: Int = 0,
-    val accountBalanceDrift: Int = 0,
-    val recalcDelta: RecalcDelta?= null,
-    val errorMessage: String?= null,
-) {
-    val repairedItemCount: Int
-        get() = deletedResidue +
-            debtFundedTransferTraces +
-            debtFundedJournalRefs +
-            debtReceiptMismatches +
-            transactionAccountIds +
-            accountBalanceDrift
+class BookRepairDelegate(private val ctx: ViewModelContext) {
+    private val engine = app.fynlo.data.CorrectionEngine(ctx.repository, ctx.context.noBackupFilesDir)
+    private val state = kotlinx.coroutines.flow.MutableStateFlow<CorrectionState>(CorrectionState.Idle)
+    internal val correction: kotlinx.coroutines.flow.StateFlow<CorrectionState> = state
 
-    val isClean: Boolean
-        get() = errorMessage == null && repairedItemCount == 0 && (recalcDelta?.isNoOp != false)
-}
+    internal fun dismiss() {
+        if (state.value != CorrectionState.Busy) state.value = CorrectionState.Idle
+    }
 
-class BookRepairDelegate(
-    private val ctx: ViewModelContext,
-    private val getFinancialSummary: () -> FinancialSummary,
-    private val financialSummaryFlow: kotlinx.coroutines.flow.StateFlow<FinancialSummary>
-) {
+    private fun run(expected: CorrectionState, work: suspend () -> CorrectionState) {
+        if (!state.compareAndSet(expected, CorrectionState.Busy)) return
+        ctx.scope.launch(Dispatchers.IO) {
+            state.value = try {
+                work()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CorrectionState.Message("No correction saved. " + when (e) {
+                    is java.io.FileNotFoundException -> "Backup unavailable. Check device storage."
+                    is java.io.IOException -> "Backup could not be verified. Check free space."
+                    else -> e.message ?: "Check the entries and preview again."
+                })
+            }
+        }
+    }
+
+    internal fun preview(title: String, simulate: suspend app.fynlo.data.FinanceRepository.() -> Unit) {
+        val project = ctx.currentProjectId()
+        run(CorrectionState.Idle) {
+            val plan = engine.preview(title, simulate)
+            if (plan.entries().isEmpty()) CorrectionState.Message("No corrections needed. Nothing was saved.")
+            else CorrectionState.Review(plan, project)
+        }
+    }
+
+    internal fun previewAccount(previous: app.fynlo.data.model.Account, account: app.fynlo.data.model.Account, close: Boolean) {
+        preview("Correct account balance") {
+            check(previous.id == account.id && dao.getAccountById(previous.id) == previous)
+            val normalized = account.copy(projectId = previous.projectId, createdAt = previous.createdAt)
+            upsertAccount(normalized.copy(balance = previous.balance))
+            quickEditBalance(account.name, account.balance, previous.balance, previous.id)
+            if (close) {
+                require(kotlin.math.abs(account.balance) <= 0.005)
+                val marker = "[fynlo:closed-account]"
+                if (!normalized.notes.contains(marker)) upsertAccount(normalized.copy(notes = (normalized.notes + " " + marker).trim()))
+            }
+        }
+    }
+
+    internal fun reviewBooks() = preview("Book check") {
+        app.fynlo.data.simulateBookCheck(this)
+    }
+
+    internal fun reviewTotals() = preview("Rebuild totals") {
+        fixPaidDoubleCount()
+        repairAccountBalanceDriftFromLedger()
+    }
+
+    internal fun recover() = run(CorrectionState.Idle) {
+        CorrectionState.Review(engine.recovery(), ctx.currentProjectId())
+    }
+
+    internal fun approve(review: CorrectionState.Review) = run(review) {
+        check(ctx.currentProjectId() == review.project) { "Project changed. Preview again." }
+        engine.apply(review.plan, review.project)
+        CorrectionState.Message("Correction saved and checked. A verified backup is on this device.")
+    }
 
     fun closeMonth(month: String, note: String = "") {
         ctx.scope.launch(Dispatchers.IO) {
@@ -70,6 +96,13 @@ class BookRepairDelegate(
 
     fun undoLastMoneyAction() {
         ctx.runMoneyAction {
+            val dao = ctx.repository.dao
+            val last = dao.getAllAuditEventsOnce().maxByOrNull { it.timestamp }
+            if (last?.entityType == "correction") {
+                if (last.action == "APPLY") recover()
+                else ctx.showFeedback("The last correction was already recovered.")
+                return@runMoneyAction
+            }
             val undone = ctx.repository.undoLastMoneyAction()
             ctx.showFeedback(if (undone) "Last action undone" else "No recent action to undo")
         }
@@ -116,49 +149,6 @@ class BookRepairDelegate(
         ctx.scope.launch(Dispatchers.IO) {
             ctx.repository.deleteProofAttachment(id)
             ctx.showFeedback("Proof removed")
-        }
-    }
-
-    fun recalculateAllBalances() {
-        ctx.scope.launch(Dispatchers.IO) { ctx.recalcCoordinator.runAndStamp() }
-    }
-
-    suspend fun recalculateAllBalancesCapturingDelta(): RecalcDelta {
-        val pre = getFinancialSummary()
-        ctx.recalcCoordinator.runAndStamp()
-        val post = kotlinx.coroutines.withTimeoutOrNull(500L) {
-            financialSummaryFlow.first { it != pre }
-        } ?: pre
-        return RecalcDelta(pre, post)
-    }
-
-    fun runSafeBookRepair(onComplete: (BookRepairResult) -> Unit) {
-        ctx.scope.launch(Dispatchers.IO) {
-            val result = runCatching {
-                val deletedResidue = ctx.repository.repairDeletedAuditResidue()
-                val debtFundedTransferTraces = ctx.repository.repairDebtFundedInvestmentTransferTraces()
-                val debtFundedJournalRefs = ctx.repository.repairDebtFundedInvestmentJournalTraceRefs()
-                val debtReceiptMismatches = ctx.repository.repairDebtReceiptAmountMismatches()
-                val transactionAccountIds = ctx.repository.repairTransactionAccountIds()
-                val accountBalanceDrift = ctx.repository.repairAccountBalanceDriftFromLedger()
-                ctx.repository.fixPaidDoubleCount()
-                val delta = recalculateAllBalancesCapturingDelta()
-
-                BookRepairResult(
-                    deletedResidue = deletedResidue,
-                    debtFundedTransferTraces = debtFundedTransferTraces,
-                    debtFundedJournalRefs = debtFundedJournalRefs,
-                    debtReceiptMismatches = debtReceiptMismatches,
-                    transactionAccountIds = transactionAccountIds,
-                    accountBalanceDrift = accountBalanceDrift,
-                    recalcDelta = delta,
-                )
-            }.getOrElse { error ->
-                BookRepairResult(errorMessage = error.message ?: "Repair could not finish")
-            }
-            withContext(Dispatchers.Main) {
-                onComplete(result)
-            }
         }
     }
 }

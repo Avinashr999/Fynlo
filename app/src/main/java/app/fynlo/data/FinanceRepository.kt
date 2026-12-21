@@ -115,8 +115,20 @@ class FinanceRepository(
     val openSyncConflicts: Flow<List<SyncConflict>> = dao.getOpenSyncConflicts()
     private val ioScope = CoroutineScope(Dispatchers.IO)
     private val undoJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    internal val correctionDatabase get() = db
+    private var simulation = false
+    internal fun previewRepository() = FinanceRepository(dao, db, firestore, syncManager).also {
+        it.simulation = true
+    }
+
+    @Synchronized
+    internal fun syncForSession(expected: SyncManager, block: suspend FirestoreRepository.() -> Unit) {
+        if (syncManager === expected) sync(block)
+    }
+
     @Synchronized
     fun sync(block: suspend FirestoreRepository.() -> Unit) {
+        if (simulation) return
         val session = syncManager
         if (session.userId.isBlank()) return
         val target = firestore
@@ -840,17 +852,17 @@ class FinanceRepository(
             when (old.type.lowercase()) {
                 "expense"  -> {
                     applyAccountDelta(old.fromAcctId, old.fromAcct,  old.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(revTag, old.fromAcct,  old.amount, "Reverse old expense \"$oldDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(revTag, old.fromAcct,  old.amount, "Reverse old expense \"$oldDesc\"")
                 }
                 "income"   -> {
                     applyAccountDelta(old.toAcctId, old.toAcct,   -old.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(revTag, old.toAcct,   -old.amount, "Reverse old income \"$oldDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(revTag, old.toAcct,   -old.amount, "Reverse old income \"$oldDesc\"")
                 }
                 "transfer" -> {
                     applyAccountDelta(old.fromAcctId, old.fromAcct,  old.amount)
                     applyAccountDelta(old.toAcctId,   old.toAcct,   -old.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(revTag, old.fromAcct,  old.amount, "Reverse old transfer out \"$oldDesc\"")
-                    app.fynlo.logic.BalanceAuditLog.record(revTag, old.toAcct,   -old.amount, "Reverse old transfer in \"$oldDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(revTag, old.fromAcct,  old.amount, "Reverse old transfer out \"$oldDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(revTag, old.toAcct,   -old.amount, "Reverse old transfer in \"$oldDesc\"")
                 }
             }
 
@@ -858,17 +870,17 @@ class FinanceRepository(
             when (new.type.lowercase()) {
                 "expense"  -> {
                     applyAccountDelta(new.fromAcctId, new.fromAcct, -new.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(appTag, new.fromAcct, -new.amount, "Apply new expense \"$newDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(appTag, new.fromAcct, -new.amount, "Apply new expense \"$newDesc\"")
                 }
                 "income"   -> {
                     applyAccountDelta(new.toAcctId, new.toAcct,    new.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(appTag, new.toAcct,    new.amount, "Apply new income \"$newDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(appTag, new.toAcct,    new.amount, "Apply new income \"$newDesc\"")
                 }
                 "transfer" -> {
                     applyAccountDelta(new.fromAcctId, new.fromAcct, -new.amount)
                     applyAccountDelta(new.toAcctId,   new.toAcct,    new.amount)
-                    app.fynlo.logic.BalanceAuditLog.record(appTag, new.fromAcct, -new.amount, "Apply new transfer out \"$newDesc\"")
-                    app.fynlo.logic.BalanceAuditLog.record(appTag, new.toAcct,    new.amount, "Apply new transfer in \"$newDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(appTag, new.fromAcct, -new.amount, "Apply new transfer out \"$newDesc\"")
+                    if (!simulation) app.fynlo.logic.BalanceAuditLog.record(appTag, new.toAcct,    new.amount, "Apply new transfer in \"$newDesc\"")
                 }
             }
 
@@ -2086,7 +2098,7 @@ class FinanceRepository(
             requireOpenDate(LocalDate.now().toString(), account.projectId)
             applyAccountDelta(account.id, accountName, diff)
             // 3.2.72 — manual balance edit audit entry.
-            app.fynlo.logic.BalanceAuditLog.record(
+            if (!simulation) app.fynlo.logic.BalanceAuditLog.record(
                 source  = app.fynlo.logic.BalanceAuditLog.Source.QUICK_EDIT_BALANCE,
                 account = accountName,
                 delta   = diff,

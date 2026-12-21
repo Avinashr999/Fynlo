@@ -60,7 +60,6 @@ class ExportDelegate(
     }
 
     suspend fun exportAllData(): String {
-        ctx.recalcCoordinator.runAndStamp()
         val json = ctx.repository.getAllDataAsJson()
         app.fynlo.data.Analytics.dataExported("json")
         return json
@@ -75,7 +74,6 @@ class ExportDelegate(
     }
 
     suspend fun exportToCSV(): String {
-        ctx.recalcCoordinator.runAndStamp()
         val csv = app.fynlo.logic.ExportUtility.generateCSV(
             transactionsFlow.value, borrowersFlow.value, investmentsFlow.value
         )
@@ -84,7 +82,6 @@ class ExportDelegate(
     }
 
     suspend fun exportDataToCSV(scope: String): String {
-        ctx.recalcCoordinator.runAndStamp()
         val csv = app.fynlo.logic.ExportUtility.generateDataExportCSV(
             scope = scope,
             accounts = accountsFlow.value,
@@ -104,7 +101,7 @@ class ExportDelegate(
         outputStream: OutputStream,
         dateFormat: String = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN,
     ) {
-        val recalcAt = ctx.recalcCoordinator.runAndStamp()
+        val recalcAt = app.fynlo.data.UserPreferences.lastRecalcAt(ctx.context).first()
         val currencyCode = currentProjectFlow.value?.currency ?: "INR"
         app.fynlo.logic.ExportUtility.generatePDF(
             outputStream, financialSummaryFlow.value,
@@ -126,7 +123,6 @@ class ExportDelegate(
         scope: String,
         dateFormat: String = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN,
     ) {
-        ctx.recalcCoordinator.runAndStamp()
         app.fynlo.logic.ExportUtility.generateDataExportPDF(
             outputStream = outputStream,
             scope = scope,
@@ -150,7 +146,7 @@ class ExportDelegate(
         outputStream: OutputStream,
         dateFormat: String = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN,
     ) {
-        val recalcAt = ctx.recalcCoordinator.runAndStamp()
+        val recalcAt = app.fynlo.data.UserPreferences.lastRecalcAt(ctx.context).first()
         app.fynlo.logic.ExcelExportUtility.generateFullBackup(
             outputStream,
             accountsFlow.value,
