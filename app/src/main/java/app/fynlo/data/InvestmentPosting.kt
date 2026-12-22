@@ -20,41 +20,54 @@ internal data class Withdrawal(val holding: Investment, val receipt: Transaction
 
 // Caller holds the Room transaction for the entire posting and undo record.
 internal suspend fun FynloDao.postWithdrawal(
-    original: Investment, amount: Double, destination: String, accountId: String, date: String
+    original: Investment, amount: Double, destination: String, accountId: String, date: String,
+    capitalOnly: Boolean = false, evidence: String = "", existing: Transaction? = null,
 ): Withdrawal {
     require(getInvestmentById(original.id) == original) { "This investment changed. Reopen it before withdrawing." }
     require(amount.isFinite() && amount > 0 && amount <= original.currentVal) {
         "Enter an amount up to the current investment value."
     }
     val account = requireAccount(destination, original.projectId, accountId)
-    val remainingCost = original.invested - original.withdrawn + original.realized
-    require(remainingCost >= -0.005 && remainingCost.isFinite()) { "Review prior withdrawals before continuing." }
-    val gain = amount - remainingCost.coerceAtLeast(0.0) * (amount / original.currentVal)
+    val split = withdrawalBreakdown(original, amount, capitalOnly)
+    val gain = split.gain
+    require(!capitalOnly || evidence.isNotBlank()) { "Enter the capital return reference." }
+    require(date >= original.date && LocalDate.parse(date) <= LocalDate.now()) { "Check the withdrawal date." }
+    if (existing != null) {
+        require(getTransactionById(existing.id) == existing && existing.availableReceipt(original) &&
+            existing.amount == amount && existing.date == date &&
+            requireAccount(existing.toAcct, original.projectId, existing.toAcctId).id == account.id) {
+            "Receipt changed or is already linked."
+        }
+    }
     val now = System.currentTimeMillis()
     val holding = original.copy(
-        currentVal = original.currentVal - amount,
+        currentVal = split.left,
         withdrawn = original.withdrawn + amount,
         realized = original.realized + gain,
         updatedAt = now,
     )
-    val credited = account.copy(balance = account.balance + amount, updatedAt = now)
+    val credited = if (existing != null) account else account.copy(balance = account.balance + amount, updatedAt = now)
     val currency = getProjectById(original.projectId)?.currency ?: "INR"
-    val receipt = Transaction(
+    val memo = if (capitalOnly) "Capital returned | ${evidence.trim()}"
+        else if (gain >= 0) "Gain: ${CurrencyFormatter.exact(gain, currency)}"
+        else "Loss: ${CurrencyFormatter.exact(-gain, currency)}"
+    val receipt = existing?.copy(category = "Investment Returns", ref = original.id, updatedAt = now,
+        notes = listOf(existing.notes, memo).filter { it.isNotBlank() }.joinToString(" | ")) ?: Transaction(
         id = Ids.newId(), date = date, type = "Income", amount = amount,
         toAcct = account.name, toAcctId = account.id, category = "Investment Returns",
         desc = "Withdrawal from ${original.name}", ref = original.id,
-        notes = if (gain >= 0) "Gain: ${CurrencyFormatter.exact(gain, currency)}"
-                else "Loss: ${CurrencyFormatter.exact(-gain, currency)}",
+        notes = memo,
         projectId = original.projectId, updatedAt = now, createdAt = now,
     )
     insertInvestment(holding)
-    insertAccount(credited)
+    if (existing == null) insertAccount(credited)
     insertTransaction(receipt)
     return Withdrawal(holding, receipt, credited, gain)
 }
 
 internal suspend fun FynloDao.postValuation(v: InvestmentValuation): Pair<InvestmentValuation, Investment?> {
     val holding = requireNotNull(getInvestmentById(v.investmentId)) { "This investment no longer exists." }
+    require(!holding.archived) { "Archived history is protected." }
     require(v.value.isFinite() && v.value >= 0) { "Enter a valid investment value." }
     require(runCatching { LocalDate.parse(v.date) }.isSuccess && v.date >= holding.date && v.date <= LocalDate.now().toString()) {
         "Choose a date between the investment date and today."

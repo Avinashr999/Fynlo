@@ -44,13 +44,14 @@ internal data class CorrectionPlan(
         val json = BackupIntegrity.exportJson
         val a = json.encodeToJsonElement(before).jsonObject
         val b = json.encodeToJsonElement(after).jsonObject
-        for (table in listOf("accounts", "transactions", "borrowers", "debts", "payments", "debtPayments")) {
+        for (table in listOf("accounts", "transactions", "investments", "borrowers", "debts", "payments", "debtPayments")) {
             fun rows(obj: JsonObject) = obj.getValue(table).jsonArray.map { it.jsonObject }
             for ((old, new) in changes(rows(a), rows(b)) { it.getValue("id").jsonPrimitive.content }) {
                 val row = new ?: old!!
                 fun field(k: String) = row[k]?.jsonPrimitive?.content.orEmpty()
                 val kind = when (table) {
                     "transactions" -> field("type")
+                    "investments" -> "Investment"
                     "accounts" -> "Account"
                     "borrowers" -> "Loan"
                     "payments" -> "Loan payment"
@@ -58,7 +59,7 @@ internal data class CorrectionPlan(
                     else -> "Debt"
                 }
                 val label = listOf(kind, field("date"), field("name"), field("category"),
-                    field("amount"), field("id").takeLast(8)).filter { it.isNotBlank() }.joinToString(" · ")
+                    field("amount").ifBlank { field("invested") }, field("fundingSource"), field("id").takeLast(8)).filter { it.isNotBlank() }.joinToString(" · ")
                 fun readable(key: String) = when (key) {
                     "fromAcctId" -> "Source account link"
                     "toAcctId" -> "Destination account link"

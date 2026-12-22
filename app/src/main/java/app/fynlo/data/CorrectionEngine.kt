@@ -113,6 +113,19 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 uploads += { setBorrower(row) }
             }
         }
+        for ((old, new) in changes(a.investments, b.investments) { it.id }) {
+            if (new == null) {
+                val row = requireNotNull(old)
+                dao.deleteInvestment(row)
+                dao.insertDeletedRemoteDoc(DeletedRemoteDoc("investments", row.id))
+                uploads += { deleteInvestment(row.id) }
+            } else {
+                val row = new.copy(updatedAt = now)
+                dao.clearDeletionMarker("investments", row.id)
+                dao.insertInvestment(row)
+                uploads += { setInvestment(row) }
+            }
+        }
         for ((old, new) in changes(a.debts, b.debts) { it.id }) {
             if (new == null) {
                 val row = requireNotNull(old)
@@ -169,6 +182,7 @@ private fun BackupData.stampChanges(old: BackupData, time: Long): BackupData {
         accounts = accounts.stamp(old.accounts) { it.copy(updatedAt = time) },
         transactions = transactions.stamp(old.transactions) { it.copy(updatedAt = time) },
         borrowers = borrowers.stamp(old.borrowers) { it.copy(updatedAt = time) },
+        investments = investments.stamp(old.investments) { it.copy(updatedAt = time) },
         debts = debts.stamp(old.debts) { it.copy(updatedAt = time) },
         payments = payments.stamp(old.payments) { it.copy(updatedAt = time) },
         debtPayments = debtPayments.stamp(old.debtPayments) { it.copy(updatedAt = time) },

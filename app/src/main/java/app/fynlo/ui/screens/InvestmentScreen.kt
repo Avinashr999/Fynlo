@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.fynlo.FinanceViewModel
+import app.fynlo.data.*
 import app.fynlo.data.model.Account
 import app.fynlo.data.model.Debt
 import app.fynlo.data.model.DebtPayment
@@ -76,9 +77,28 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     var updatingInvest by remember { mutableStateOf<Investment?>(null) }
 
     var deletingInvest  by remember { mutableStateOf<Investment?>(null) }
-    var withdrawingInvest by remember { mutableStateOf<Investment?>(null) }
+    var withdrawingInvest by remember(currentProject?.id) { mutableStateOf<Investment?>(null) }
     var viewingHistory by remember { mutableStateOf<Investment?>(null) }
-    val visibleInvestments = investments
+    val project by viewModel.currentProjectId.collectAsState()
+    var funding by remember(project) { mutableStateOf(false) }
+    var routing by remember(project) { mutableStateOf<Investment?>(null) }
+    var archive by rememberSaveable(project) { mutableStateOf(false) }
+    var query by remember(archive) { mutableStateOf("") }
+    val active = investments.filterNot { it.archived }
+    val visibleInvestments = investments.filter { it.archived == archive && (isPrivacy || query.isBlank() ||
+        it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
+            listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
+    val groups = visibleInvestments.groupBy { it.groupId }
+    if (funding) FundingDialog(viewModel, project.ifBlank { "personal" }, accounts, debts, investments, transactions, currencyCode) { funding = false }
+    routing?.let { RepaymentRouteDialog(viewModel, it, transactions, currencyCode) { routing = null } }
+    val controls: @Composable () -> Unit = {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton({ funding = true }) { Text("Split funding") }
+            TextButton({ archive = !archive }) { Text(if (archive) "Active holdings" else "Archive (${investments.size - active.size})") }
+        }
+        if (archive && !isPrivacy) OutlinedTextField(query, { query = it }, label = { Text("Search holdings or return receipts") },
+            singleLine = true, modifier = Modifier.fillMaxWidth())
+    }
     val localDataReady by viewModel.localDataReady.collectAsState()
     val isInitialLoading = !localDataReady &&
         visibleInvestments.isEmpty()
@@ -87,6 +107,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     if (editingInvest != null) {
         AddInvestmentDialog(
             accounts = accounts,
+            onSplit = { editingInvest = null; funding = true },
             debts    = debts,
             currencyCode = currencyCode,
             onDismiss = { editingInvest = null },
@@ -144,82 +165,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     }
 
 
-    // ── Smart delete confirmation — shows options based on sourceType ──────────
-    // ── Withdraw Dialog ─────────────────────────────────────────────────────
     withdrawingInvest?.let { inv ->
-        var withdrawAmt by remember { mutableStateOf("") }
-        var withdrawExpanded by remember { mutableStateOf(false) }
-        val withdrawAccountOptions = accounts
-        val preferredWithdrawAccount = remember(withdrawAccountOptions) {
-            accounts.firstOrNull { it.name.equals("Personal Cash", ignoreCase = true) }
-                ?: accounts.filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }
-                    .maxByOrNull { it.balance }
-                ?: accounts.firstOrNull()
-        }
-        var selectedId by remember(inv.id) { mutableStateOf(preferredWithdrawAccount?.id) }
-        val withdrawAccount = accounts.find { it.id == selectedId }
-        val amount = withdrawAmt.toDoubleOrNull()
-        val validAmount = amount != null && amount.isFinite() && amount > 0 && amount <= inv.currentVal
-
-        FormDialog(
-            title = "Withdraw from investment",
-            subtitle = "${inv.name} - Current value: ${CurrencyFormatter.detail(inv.currentVal, currencyCode)}",
-            onDismiss = { withdrawingInvest = null },
-        ) {
-                    OutlinedTextField(
-                        value = withdrawAmt, onValueChange = { withdrawAmt = it },
-                        label = { Text("Withdrawal Amount") }, prefix = { Text(currencySymbol) },
-                        isError = withdrawAmt.isNotBlank() && !validAmount,
-                        supportingText = {
-                            if (accounts.isEmpty()) Text("Add an account before withdrawing.")
-                            else if (withdrawAmt.isNotBlank() && !validAmount) Text("Enter an amount up to the current value.")
-                        },
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    ExposedDropdownMenuBox(expanded = withdrawExpanded, onExpandedChange = { withdrawExpanded = !withdrawExpanded }) {
-                        OutlinedTextField(
-                            value = withdrawAccount?.name.orEmpty(), onValueChange = {}, readOnly = true,
-                            label = { Text("Credit to account") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = withdrawExpanded) },
-                            modifier = Modifier.menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(expanded = withdrawExpanded, onDismissRequest = { withdrawExpanded = false }) {
-                            withdrawAccountOptions.forEach { acct ->
-                                DropdownMenuItem(
-                                    text = {
-                                        androidx.compose.foundation.layout.Row(
-                                            Modifier.fillMaxWidth(),
-                                            androidx.compose.foundation.layout.Arrangement.SpaceBetween
-                                        ) {
-                                            Text(acct.name)
-                                            Text(CurrencyFormatter.exact(acct.balance, currencyCode),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = app.fynlo.ui.theme.Emerald500)
-                                        }
-                                    },
-                                    onClick = { selectedId = acct.id; withdrawExpanded = false })
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { withdrawingInvest = null }) { Text("Cancel") }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                if (validAmount && withdrawAccount != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    viewModel.withdrawFromInvestment(inv, amount, withdrawAccount.name, withdrawAccount.id)
-                                    withdrawingInvest = null
-                                }
-                            },
-                            enabled = validAmount && withdrawAccount != null
-                        ) { Text("Withdraw") }
-                    }
-        }
+        ReturnDialog(viewModel, inv, accounts, transactions, currencyCode) { withdrawingInvest = null }
     }
 
     deletingInvest?.let { inv ->
@@ -231,7 +178,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
         val restoreTo = fundingAccount ?: inv.fundingSource
         var deleteInProgress by remember(inv.id) { mutableStateOf(false) }
         FormDialog(
-            title = "Delete investment",
+            title = "Delete mistaken entry",
             subtitle = "Choose how the ledger should reverse this record",
             onDismiss = { deletingInvest = null },
         ) {
@@ -331,13 +278,13 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     // C14 (3.2.24) — Home archetype migration: portfolio-level metrics
     // computed once so the hero block + allocation bar can render them
     // without re-walking the list. Use the original capital for lifetime returns.
-    val portfolioValue   = visibleInvestments.sumOf { it.currentVal }
-    val netInvested      = visibleInvestments.sumOf { it.invested }
-    val portfolioGrowth  = visibleInvestments.sumOf { it.totalGain }
+    val portfolioValue   = active.sumOf { it.currentVal }
+    val netInvested      = active.sumOf { it.invested }
+    val portfolioGrowth  = active.sumOf { it.totalGain }
     val growthPct        = if (netInvested > 0) (portfolioGrowth / netInvested) * 100 else 0.0
     val isPortfolioUp    = portfolioGrowth >= 0
     // Allocation by type (Stocks / Gold / FD / etc.) for the stacked bar.
-    val allocation = visibleInvestments
+    val allocation = active
         .groupBy { it.type.ifBlank { "Other" } }
         .mapValues { e -> e.value.sumOf { it.currentVal } }
         .entries.sortedByDescending { it.value }
@@ -371,7 +318,10 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                         }
                     )
                 }
-                if (isInitialLoading) {
+                item { controls() }
+                if (archive) {
+                    item { Text("No matching archived holdings") }
+                } else if (isInitialLoading) {
                     item {
                         PremiumSkeletonBlock(
                             modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
@@ -427,13 +377,14 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 // (Emerald = profit, Red = loss). Currently-Invested subtitle
                 // gives context for the growth denominator so the percentage
                 // isn't ambiguous about "of what."
-                item {
+                item { controls() }
+                if (!archive) item {
                     CompactPortfolioSummary(
                         portfolioValue = portfolioValue,
                         netInvested = netInvested,
                         portfolioGrowth = portfolioGrowth,
                         growthPct = growthPct,
-                        holdings = visibleInvestments.size,
+                        holdings = active.distinctBy { it.groupId }.size,
                         cagr = summary.investmentCagr,
                         xirr = summary.investmentXirr,
                         currencyCode = currencyCode,
@@ -444,7 +395,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     )
                 }
 
-            if (allocation.size >= 2 && portfolioValue > 0) {
+            if (!archive && allocation.size >= 2 && portfolioValue > 0) {
                 item {
                     TextButton(onClick = { showAllocation = !showAllocation }, modifier = Modifier.fillMaxWidth()) {
                         Text("By investment type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
@@ -460,27 +411,39 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 }
             }
 
-                itemsIndexed(visibleInvestments, key = { _, i -> i.id }) { index, invest ->
-                    InvestmentCard(
-                        invest   = invest,
-                        currencyCode = currencyCode,
-                        isPrivacy = isPrivacy,
-                        onDelete    = { deletingInvest = invest },
-                        onWithdraw  = { withdrawingInvest = invest },
-                        onEdit   = { editingInvest = invest },
-                        onUpdate = { updatingInvest = invest },
-                        onViewHistory = { viewingHistory = invest },
-                        proofAttachments = proofAttachments.filter { it.ownerType == "investment" && it.ownerId == invest.id },
-                        onAddProof = { name, type, uri ->
-                            viewModel.addProofAttachment("investment", invest.id, name, type, uri)
-                        },
-                        onDeleteProof = viewModel::deleteProofAttachment,
-                        accounts = accounts,
-                        debts = debts,
-                        debtPayments = debtPayments,
-                        onOpenDebt = onOpenDebt,
-                        transactions = transactions,
-                    )
+                groups.forEach { (id, lots) ->
+                    if (lots.size > 1) item(key = "group-$id") {
+                        Text("${lots.first().name} · ${lots.size} funding lines", style = MaterialTheme.typography.titleMedium)
+                        if (!isPrivacy) Text("Cost ${CurrencyFormatter.exact(lots.sumOf { it.invested }, currencyCode)} · Value ${CurrencyFormatter.exact(lots.sumOf { it.currentVal }, currencyCode)}")
+                    }
+                    items(lots, key = { it.id }) { invest ->
+                        InvestmentCard(
+                            onRoute = { routing = invest },
+                            onArchive = {
+                                viewModel.bookRepairDelegate.preview("Close and archive ${invest.name} · keep history") {
+                                    previewArchive(invest)
+                                }
+                            },
+                            invest   = invest,
+                            currencyCode = currencyCode,
+                            isPrivacy = isPrivacy,
+                            onDelete    = { deletingInvest = invest },
+                            onWithdraw  = { withdrawingInvest = invest },
+                            onEdit   = { editingInvest = invest },
+                            onUpdate = { updatingInvest = invest },
+                            onViewHistory = { viewingHistory = invest },
+                            proofAttachments = proofAttachments.filter { it.ownerType == "investment" && it.ownerId == invest.id },
+                            onAddProof = { name, type, uri ->
+                                viewModel.addProofAttachment("investment", invest.id, name, type, uri)
+                            },
+                            onDeleteProof = viewModel::deleteProofAttachment,
+                            accounts = accounts,
+                            debts = debts,
+                            debtPayments = debtPayments,
+                            onOpenDebt = onOpenDebt,
+                            transactions = transactions,
+                        )
+                    }
                 }
             }
             }
@@ -628,6 +591,8 @@ fun InvestmentCard(
     onUpdate: () -> Unit,
     onViewHistory: () -> Unit,
     onWithdraw: () -> Unit = {},
+    onRoute: () -> Unit = {},
+    onArchive: () -> Unit = {},
     proofAttachments: List<app.fynlo.data.model.ProofAttachment> = emptyList(),
     onAddProof: (String, String, String) -> Unit = { _, _, _ -> },
     onDeleteProof: (String) -> Unit = {},
@@ -684,14 +649,18 @@ fun InvestmentCard(
                         Icon(Icons.Default.MoreVert, "Actions for ${invest.name}", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Update value") }, onClick = { menuOpen = false; onUpdate() })
+                        if (!invest.archived) DropdownMenuItem(text = { Text("Update value") }, onClick = { menuOpen = false; onUpdate() })
                         if (invest.currentVal > 0) {
                             DropdownMenuItem(text = { Text("Withdraw") }, onClick = { menuOpen = false; onWithdraw() })
                         }
                         DropdownMenuItem(text = { Text("Details & proof") }, onClick = { menuOpen = false; showReturnDetails = !showReturnDetails })
                         DropdownMenuItem(text = { Text("Valuation History") }, onClick = { menuOpen = false; onViewHistory() })
-                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() })
+                        if (transactions.any { it.isReturnFor(invest) && it.route() == null })
+                            DropdownMenuItem(text = { Text("Link repayment") }, onClick = { menuOpen = false; onRoute() })
+                        if (invest.canArchive)
+                            DropdownMenuItem(text = { Text("Close and archive") }, onClick = { menuOpen = false; onArchive() })
+                        if (!invest.archived) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        if (!invest.archived) DropdownMenuItem(text = { Text("Delete mistaken entry", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
             }
@@ -708,6 +677,24 @@ fun InvestmentCard(
                     else -> negativeColor
                 })
 
+            if (!isPrivacy && (showReturnDetails || invest.archived)) {
+                transactions.filter { it.isReturnFor(invest) }.forEach { receipt ->
+                    Text("Return · ${receipt.date} · ${receipt.toAcct} · ${CurrencyFormatter.exact(receipt.amount, currencyCode)} #${receipt.id.takeLast(6)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    receipt.route()?.let { link ->
+                        val payment = transactions.singleOrNull { it.id == link.first() && it.isRepaymentFor(invest.projectId) }
+                        val transfer = transactions.singleOrNull { it.id == link.getOrNull(1) }
+                        Text(if (payment == null) "Linked repayment unavailable" else
+                            "${payment.date} · ${payment.fromAcct} · ${payment.desc} · ${CurrencyFormatter.exact(payment.amount, currencyCode)}" +
+                                when {
+                                    link.last() == "other" -> " · Paid from another source"
+                                    link.getOrNull(1).isNullOrBlank() -> " · Same account"
+                                    transfer == null -> " · Check transfer"
+                                    else -> " · Transfer ${transfer.date} #${transfer.id.takeLast(6)}"
+                                }, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (showReturnDetails) {
                 val today = java.time.LocalDate.now().toString()
                 val moneyTrail = remember(invest, debts, transactions, accountIdToName, debtPayments, today) {

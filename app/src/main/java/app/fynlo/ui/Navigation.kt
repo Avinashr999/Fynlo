@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import app.fynlo.ui.screens.FundingDialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -380,10 +381,19 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         }.distinctUntilChanged().collect { viewModel.saveSnapshotNow() }
     }
 
+    var splitFunding by remember { mutableStateOf(false) }
+    if (splitFunding && !privacy.value) {
+        FundingDialog(viewModel,
+            viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
+            viewModel.accounts.collectAsState().value, viewModel.debts.collectAsState().value,
+            viewModel.investments.collectAsState().value, viewModel.transactions.collectAsState().value,
+            navCurrencyCode) { splitFunding = false }
+    }
     if (showInvestmentDialog && !privacy.value) {
         val navAccounts by viewModel.accounts.collectAsState()
         val navDebts by viewModel.debts.collectAsState()
         AddInvestmentDialog(
+            onSplit = { showInvestmentDialog = false; splitFunding = true },
             accounts  = navAccounts,
             debts     = navDebts,
             currencyCode = navCurrencyCode,

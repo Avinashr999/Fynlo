@@ -222,6 +222,12 @@ class FinanceRepository(
         requireInvestmentValue(investment.currentVal)
     }
 
+    internal suspend fun requireInvestmentPreview(date: String, project: String) {
+        check(simulation) { "Preview and approve this investment change first." }
+        require(java.time.LocalDate.parse(date) <= java.time.LocalDate.now()) { "Choose today or earlier." }
+        requireOpenDate(date, project)
+    }
+
     private suspend fun requireOpenDate(date: String, projectId: String) {
         val month = monthKey(date)
         if (month.length == 7 && dao.getClosedMonth(projectId.ifBlank { "personal" }, month) != null) {
@@ -2210,7 +2216,7 @@ class FinanceRepository(
             )
             sync { setInvestment(i); setTransaction(t) }
         }
-        Analytics.investmentCreated(type = investment.type)
+        if (!simulation) Analytics.investmentCreated(type = investment.type)
         syncAccountByName(accountName)
     }
 
@@ -2249,7 +2255,7 @@ class FinanceRepository(
             sync { setInvestment(i); setTransaction(t) }
         }
         posting?.let { syncTouchedAccounts(listOf(it)) }
-        Analytics.investmentCreated(type = investment.type)
+        if (!simulation) Analytics.investmentCreated(type = investment.type)
     }
 
     // ─── Investment — auto-create new loan + link to investment ─────────────────
@@ -2294,7 +2300,7 @@ class FinanceRepository(
             )
             sync { setDebt(d); setInvestment(i); setTransaction(t) }
         }
-        Analytics.investmentCreated(type = investment.type)
+        if (!simulation) Analytics.investmentCreated(type = investment.type)
     }
 
     // ─── Keep old function as no-op shim so nothing else breaks ───────────────
@@ -2308,6 +2314,7 @@ class FinanceRepository(
         var didDelete = false
         db.withTransaction {
             val current = dao.getInvestmentById(investment.id) ?: return@withTransaction
+            require(!current.archived) { "Archived history is protected." }
             // Remove the investment transaction that moved money out of an account
             val invTxns = dao.getTransactionsByRef(current.id)
                 .filter { it.category == "Investment" }
@@ -2355,6 +2362,7 @@ class FinanceRepository(
         var fundingSourceToSync = ""
         db.withTransaction {
             val current = dao.getInvestmentById(investment.id) ?: return@withTransaction
+            require(!current.archived) { "Archived history is protected." }
             val invTxns = dao.getTransactionsByRef(current.id).filter { it.category == "Investment" }
             require(current.withdrawn == 0.0 && invTxns.size <= 1 && invTxns.all {
                 it.type.equals("Expense", true) && !it.tags.contains("journal_only", true) &&
@@ -2410,6 +2418,7 @@ class FinanceRepository(
         val removed = mutableListOf<Transaction>()
         db.withTransaction {
             val current = dao.getInvestmentById(investment.id) ?: return@withTransaction
+            require(!current.archived) { "Archived history is protected." }
             // Delete the investment transaction
             val invTxns = dao.getTransactionsByRef(current.id)
                 .filter { it.category == "Investment" }
@@ -2500,6 +2509,7 @@ class FinanceRepository(
     }
 
     suspend fun updateInvestmentValue(investment: Investment, newCurrentVal: Double) {
+        require(dao.getInvestmentById(investment.id)?.archived != true) { "Archived history is protected." }
         requireInvestmentValue(newCurrentVal)
         val updated = investment.copy(currentVal = newCurrentVal, updatedAt = System.currentTimeMillis())
         dao.insertInvestment(updated)
@@ -2507,6 +2517,7 @@ class FinanceRepository(
     }
 
     suspend fun updateInvestment(investment: Investment) {
+        require(dao.getInvestmentById(investment.id)?.archived != true) { "Archived history is protected." }
         validateInvestment(investment)
         val updated = investment.copy(updatedAt = System.currentTimeMillis())
         dao.insertInvestment(updated)
@@ -2519,6 +2530,7 @@ class FinanceRepository(
         projectId: String = investment.projectId,
         accountId: String = "",
     ) {
+        require(dao.getInvestmentById(investment.id)?.archived != true) { "Archived history is protected." }
         validateInvestment(investment)
         requireOpenDate(investment.date, projectId)
         val before = dao.getInvestmentById(investment.id)
@@ -2608,6 +2620,7 @@ class FinanceRepository(
         debt: Debt,
         projectId: String = investment.projectId,
     ) {
+        require(dao.getInvestmentById(investment.id)?.archived != true) { "Archived history is protected." }
         validateInvestment(investment)
         val before = dao.getInvestmentById(investment.id)
         val now = System.currentTimeMillis()

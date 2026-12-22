@@ -55,6 +55,7 @@ fun AddInvestmentDialog(
     currencyCode: String = "INR",
     onDismiss: () -> Unit,
     onConfirm: (InvestmentSaveRequest) -> Unit,
+    onSplit: (() -> Unit)? = null,
     initialInvestment: Investment?= null
 ) {
     val currencySymbol = CurrencyUtils.symbolFor(currencyCode)
@@ -106,6 +107,7 @@ fun AddInvestmentDialog(
     // New loan fields
     var lenderName   by remember { mutableStateOf("") }
     var loanAmount   by remember { mutableStateOf("") }
+    var customLoanAmount by remember { mutableStateOf(false) }
     var loanRate     by remember { mutableStateOf("") }
     var loanIntType  by remember { mutableStateOf("Simple Interest") }
     var loanDue      by remember { mutableStateOf("") }
@@ -113,7 +115,7 @@ fun AddInvestmentDialog(
 
     // Keep loanAmount in sync with invested amount when user types
     LaunchedEffect(amount) {
-        if (loanAmount.isBlank() || loanAmount == "0") loanAmount = amount
+        if (!customLoanAmount) loanAmount = amount
     }
 
     val amountDouble = amount.toDoubleOrNull() ?: 0.0
@@ -128,6 +130,8 @@ fun AddInvestmentDialog(
             "Pick the debt that funded this investment"
         sourceType == SOURCE_NEW_LOAN && lenderName.isBlank() ->
             "Enter the lender's name to continue"
+        isNew && sourceType == SOURCE_NEW_LOAN && loanAmount.toDoubleOrNull() != amountDouble ->
+            "For unused borrowing, record the full deposit in Debts first. For partial financing, choose Split across funding sources."
         else -> null
     }
     val canSave = disabledReason == null
@@ -146,6 +150,8 @@ fun AddInvestmentDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (isNew && onSplit != null) OutlinedButton(onSplit) { Text("Split across funding sources") }
 
                 // Asset name
                 OutlinedTextField(
@@ -347,7 +353,7 @@ fun AddInvestmentDialog(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
-                                    value = loanAmount, onValueChange = { loanAmount = it },
+                                    value = loanAmount, onValueChange = { loanAmount = it; customLoanAmount = true },
                                     label = { Text("Loan Amount ($currencySymbol)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth()
