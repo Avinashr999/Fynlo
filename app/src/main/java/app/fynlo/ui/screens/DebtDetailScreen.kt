@@ -181,7 +181,7 @@ fun DebtDetailScreen(
         topBar = {
             LedgerDetailTopBar(
                 title = debt.name,
-                subtitle = "Debt statement",
+                subtitle = "Debt statement · #${debt.id.takeLast(6)}",
                 onNavigateBack = onNavigateBack,
             ) {
                 LedgerTopBarActionButton(

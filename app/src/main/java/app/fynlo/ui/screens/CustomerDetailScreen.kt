@@ -468,7 +468,7 @@ val borrowers by viewModel.borrowers.collectAsState()
         topBar = {
             LedgerDetailTopBar(
                 title = borrower.name,
-                subtitle = "Loan statement",
+                subtitle = "Loan statement · #${borrower.id.takeLast(6)}",
                 onNavigateBack = onNavigateBack,
             ) {
                 LedgerTopBarActionButton(

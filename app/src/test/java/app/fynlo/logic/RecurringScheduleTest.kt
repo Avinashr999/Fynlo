@@ -1,11 +1,23 @@
 package app.fynlo.logic
 
 import app.fynlo.data.model.RecurringTransaction
+import app.fynlo.delegate.recurringFeedback
 import java.time.LocalDate
 import org.junit.Assert.*
 import org.junit.Test
 
 class RecurringScheduleTest {
+    @Test fun emptyStartupIsSilentButManualCheckResponds() {
+        assertNull(recurringFeedback(0, 0, automatic = true))
+        assertEquals("No recurring entries due.", recurringFeedback(0, 0, automatic = false))
+    }
+
+    @Test fun startupReportsRealPostingsAndSkippedEntries() {
+        assertEquals("Recurring entries posted: 2", recurringFeedback(2, 0, automatic = true))
+        assertTrue(recurringFeedback(0, 1, automatic = true)!!.contains("skipped 1"))
+        assertTrue(recurringFeedback(2, 1, automatic = true)!!.contains("Posted 2, skipped 1"))
+    }
+
     private val item = RecurringTransaction(amount=10.0, dayOfMonth=31)
     private val today = LocalDate.parse("2026-02-28")
     @Test fun lastDayIsClampedAndRestored() {

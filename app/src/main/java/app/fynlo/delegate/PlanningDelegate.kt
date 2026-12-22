@@ -61,7 +61,7 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
         ctx.scope.launch(Dispatchers.IO) { ctx.repository.deleteRecurringTransaction(r) }
     }
 
-    fun triggerDueRecurring() {
+    fun triggerDueRecurring(automatic: Boolean) {
         val project = ctx.currentProjectId()
         ctx.runMoneyAction {
             val today = LocalDate.now()
@@ -79,8 +79,14 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
                     skipped++
                 }
             }
-            ctx.showFeedback(if (skipped == 0) "Recurring entries posted: $posted"
-                else "Posted $posted, skipped $skipped. Check accounts and closed periods.")
+            recurringFeedback(posted, skipped, automatic)?.let { ctx.showFeedback(it) }
         }
     }
+}
+
+internal fun recurringFeedback(posted: Int, skipped: Int, automatic: Boolean): String? = when {
+    skipped > 0 -> "Posted $posted, skipped $skipped. Check accounts and closed periods."
+    posted > 0 -> "Recurring entries posted: $posted"
+    automatic -> null
+    else -> "No recurring entries due."
 }

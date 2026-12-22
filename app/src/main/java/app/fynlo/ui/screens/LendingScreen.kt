@@ -272,7 +272,7 @@ fun LendingCard(
         else -> "Lent ${DateUtils.formatToDisplay(borrower.date)}"
     }
     app.fynlo.ui.components.LoanLedgerRow(
-        name = "${borrower.name} #${borrower.id.takeLast(6)}",
+        name = borrower.name,
         amount = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(outstanding, currencyCode, locale),
         principal = if (isPrivacy) "" else CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
         interest = if (isPrivacy) "" else CurrencyFormatter.exact(snapshot.interestDue, currencyCode, locale),

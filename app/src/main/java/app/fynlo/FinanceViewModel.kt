@@ -313,7 +313,7 @@ class FinanceViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     fun addRecurringTransaction(r: RecurringTransaction) = planningDelegate.addRecurringTransaction(r)
     fun deleteRecurringTransaction(r: RecurringTransaction) = planningDelegate.deleteRecurringTransaction(r)
-    fun triggerDueRecurring() = planningDelegate.triggerDueRecurring()
+    fun triggerDueRecurring(automatic: Boolean = false) = planningDelegate.triggerDueRecurring(automatic)
 
     val financialAnalyticsDelegate = FinancialAnalyticsDelegate(ctx, transactions, accounts, investments, borrowers, debts, valuations, payments, debtPayments)
     val expenseAnalytics = financialAnalyticsDelegate.expenseAnalytics

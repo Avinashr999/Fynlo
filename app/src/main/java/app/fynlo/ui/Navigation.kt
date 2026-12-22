@@ -359,7 +359,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
 
     // Auto-log recurring transactions once on each app session start
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        viewModel.triggerDueRecurring()
+        viewModel.triggerDueRecurring(automatic = true)
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -642,8 +642,8 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     Snackbar(
                         snackbarData = data,
                         shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.inverseSurface,
-                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             },
