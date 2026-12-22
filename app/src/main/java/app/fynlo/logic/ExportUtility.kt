@@ -328,29 +328,12 @@ object ExportUtility {
         return out.ifEmpty { listOf("") }
     }
 
-    /**
-     * Dynamic borrower-status helper per UX_AUDIT §C21 #5. Pre-Stage 2 the
-     * PDF rendered `borrower.status` raw — that field is a stored value that
-     * can lag reality (a borrower with `due < today` and `paid < amount`
-     * could be stored as "Active" even though they're overdue). Now derived
-     * from due-date + paid:
-     *  - WrittenOff → "Written Off" (terminal state, status field wins)
-     *  - paid >= amount → "Closed"
-     *  - due past today and not closed → "Overdue"
-     *  - otherwise → "Active"
-     */
-    private fun computeBorrowerStatus(b: Borrower, today: String): String = when {
-        b.status == "WrittenOff" -> "Written Off"
-        b.paid >= b.amount        -> "Closed"
-        b.due.isNotBlank() && b.due < today -> "Overdue"
-        else -> "Active"
-    }
-
-    /** Same logic for debts (audit #5 extension for the new Debts section). */
-    private fun computeDebtStatus(d: Debt, today: String): String = when {
-        d.paid >= d.amount        -> "Closed"
-        d.due.isNotBlank() && d.due < today -> "Overdue"
-        else -> "Active"
+    private fun PdfBuilder.breakdown(title: String, rows: List<Pair<String, StatementTotals>>, code: String) {
+        if (rows.isEmpty()) return
+        drawTableSection(title, listOf(110f, 75f, 82f, 82f, 83f, 83f),
+            listOf("Name / ID", "Start", "Lifetime", "This period", "Principal paid", "Interest paid"),
+            rows.map { (name, t) -> TableRowSpec(listOf(name, t.start, fmt(t.lifetime, code),
+                fmt(t.period, code), fmt(t.principal, code), fmt(t.interest, code))) })
     }
 
     // ── Chart helpers (C21 Stage 3, audit #10) ────────────────────────────────
@@ -628,6 +611,7 @@ object ExportUtility {
         // date cells render in this pattern instead of raw ISO. Default
         // dd-MM-yyyy matches the in-app default.
         dateFormat: String = DateUtils.DEFAULT_COMPACT_PATTERN,
+        history: StatementHistory = StatementHistory(),
     ) {
         val pdf = PdfDocument()
         val b = PdfBuilder(pdf, outputStream)
@@ -739,7 +723,6 @@ object ExportUtility {
 
         // 2. Lending  — audit #5: dynamic Status computed from due+paid, not
         //   read raw from the stored field which can lag reality.
-        val today = LocalDate.now().toString()
         if (borrowers.isNotEmpty()) {
             val usable = PAGE_W - MARGIN * 2
             val lw = listOf(
@@ -747,7 +730,8 @@ object ExportUtility {
                 usable*.13f, usable*.13f, usable*.09f, usable*.14f,
             )
             val rows = borrowers.map { bo ->
-                val status = computeBorrowerStatus(bo, today)
+                val totals = history.totals(bo)
+                val status = totals.status
                 val statusColor = when (status) {
                     "Overdue", "Written Off" -> COLOR_RED
                     "Closed"                 -> COLOR_GREEN
@@ -755,7 +739,7 @@ object ExportUtility {
                 }
                 TableRowSpec(
                     listOf(
-                        bo.name, fmt(bo.amount, currencyCode), fmt(bo.paid, currencyCode), "${bo.rate}%",
+                        bo.name + " #" + bo.id.takeLast(6), fmt(bo.amount, currencyCode), fmt(totals.outstanding, currencyCode), "${bo.rate}%",
                         DateUtils.format(bo.date, DateUtils.Style.Compact, dateFormat),
                         if (bo.due.isBlank()) "-" else DateUtils.format(bo.due, DateUtils.Style.Compact, dateFormat),
                         status, bo.notes,
@@ -769,9 +753,10 @@ object ExportUtility {
             b.drawTableSection(
                 "2. Lending & Receivables",
                 lw,
-                listOf("Person","Principal","Paid","Rate","Lent On","Due","Status","Notes"),
+                listOf("Person","Principal","Outstanding","Rate","Lent On","Due","Status","Notes"),
                 rows,
             )
+            b.breakdown("Collections", borrowers.map { (it.name + " #" + it.id.takeLast(6)) to history.totals(it) }, currencyCode)
         }
 
         // 3. Liabilities & Debts — audit #3 (new section, was missing entirely
@@ -785,7 +770,8 @@ object ExportUtility {
                 usable*.13f, usable*.13f, usable*.09f, usable*.14f,
             )
             val rows = debts.map { d ->
-                val status = computeDebtStatus(d, today)
+                val totals = history.totals(d)
+                val status = totals.status
                 val statusColor = when (status) {
                     "Overdue" -> COLOR_RED
                     "Closed"  -> COLOR_GREEN
@@ -793,7 +779,7 @@ object ExportUtility {
                 }
                 TableRowSpec(
                     listOf(
-                        d.name, fmt(d.amount, currencyCode), fmt(d.paid, currencyCode), "${d.rate}%",
+                        d.name + " #" + d.id.takeLast(6), fmt(d.amount, currencyCode), fmt(totals.outstanding, currencyCode), "${d.rate}%",
                         DateUtils.format(d.date, DateUtils.Style.Compact, dateFormat),
                         if (d.due.isBlank()) "-" else DateUtils.format(d.due, DateUtils.Style.Compact, dateFormat),
                         status, d.intType.ifBlank{"-"},
@@ -807,9 +793,10 @@ object ExportUtility {
             b.drawTableSection(
                 "3. Liabilities & Debts",
                 dw,
-                listOf("Creditor","Principal","Paid","Rate","Borrowed","Due","Status","Type"),
+                listOf("Creditor","Principal","Outstanding","Rate","Borrowed","Due","Status","Type"),
                 rows,
             )
+            b.breakdown("Debt payments", debts.map { (it.name + " #" + it.id.takeLast(6)) to history.totals(it) }, currencyCode)
         }
 
         // 4. Investments
@@ -970,6 +957,7 @@ object ExportUtility {
         userEmail: String = "",
         // C11 (3.2.40) — user's Date Format preference.
         dateFormat: String = DateUtils.DEFAULT_COMPACT_PATTERN,
+        collectionStart: String = borrower.date,
     ) {
         val pdf = PdfDocument()
         val b = PdfBuilder(pdf, outputStream)
@@ -991,7 +979,7 @@ object ExportUtility {
 
         val asOf = LocalDate.now().toString()
         val repayments = payments.filter { it.loanId == borrower.id && it.date <= asOf }
-        val collections = LoanCollections.calculate(borrower, repayments, asOf)
+        val collections = StatementHistory(repayments, starts = mapOf(LoanCollections.preferenceKey(borrower) to collectionStart)).totals(borrower)
         // Borrower detail table
         b.sectionHeader("Borrower Details")
         val mid = PAGE_W / 2f
@@ -1000,16 +988,20 @@ object ExportUtility {
         // "${rate}% p.a. ()" which falsely suggests Simple Interest.
         val typeLabel = borrower.intType.ifBlank { "Not specified" }
         val details = listOf(
-            "Borrower Name"   to borrower.name,
+            "Borrower Name"   to borrower.name + " #" + borrower.id.takeLast(6),
             "Phone"           to borrower.phone.ifBlank { "-" },
-            "Current period starts" to DateUtils.format(borrower.date, DateUtils.Style.Compact, dateFormat),
+            "Recorded lending date" to DateUtils.format(borrower.date, DateUtils.Style.Compact, dateFormat),
+            "Collection period starts" to DateUtils.format(collectionStart, DateUtils.Style.Compact, dateFormat),
             "Due Date"        to (if (borrower.due.isBlank()) "Not specified" else DateUtils.format(borrower.due, DateUtils.Style.Compact, dateFormat)),
             "Principal"       to fmt(borrower.amount, currencyCode),
             "Interest Rate"   to "${borrower.rate}% p.a. ($typeLabel)",
             "Interest Accrued" to fmt(interest, currencyCode),
             "Lifetime collections" to fmt(collections.lifetime, currencyCode),
-            "Collected this period" to fmt(collections.currentPeriod, currencyCode),
-            "Outstanding"     to fmt(outstanding, currencyCode)
+            "Collected this period" to fmt(collections.period, currencyCode),
+            "Principal repaid" to fmt(collections.principal, currencyCode),
+            "Interest collected" to fmt(collections.interest, currencyCode),
+            "Status" to collections.status,
+            "Outstanding"     to fmt(collections.outstanding, currencyCode)
         )
         details.forEachIndexed { i, (label, value) ->
             if (i % 2 == 0) b.rect(MARGIN, b.y - 12f, PAGE_W - MARGIN, b.y + 4f, Color.rgb(249,250,251))
@@ -1026,7 +1018,7 @@ object ExportUtility {
             val rw = listOf(usable * 0.25f, usable * 0.25f, usable * 0.50f)
             b.drawTableRow(listOf("Date", "Amount", "Collection period"), rw, isHeader = true)
             repayments.sortedByDescending { it.date }.forEachIndexed { i, t ->
-                b.drawTableRow(listOf(DateUtils.format(t.date, DateUtils.Style.Compact, dateFormat), fmt(t.amount, currencyCode), if (t.date >= borrower.date) "Current" else "Earlier"), rw, altBg = i % 2 == 0)
+                b.drawTableRow(listOf(DateUtils.format(t.date, DateUtils.Style.Compact, dateFormat), fmt(t.amount, currencyCode), if (t.date >= collectionStart) "Current" else "Earlier"), rw, altBg = i % 2 == 0)
             }
         } else {
             b.canvas().drawText("No repayments recorded yet.", MARGIN, b.y, bodyPaint(COLOR_GRAY, 10f))
@@ -1047,7 +1039,8 @@ object ExportUtility {
     fun generateCSV(
         transactions: List<Transaction>,
         borrowers: List<Borrower>,
-        investments: List<Investment>
+        investments: List<Investment>,
+        history: StatementHistory = StatementHistory(),
     ): String {
         val sb = StringBuilder()
         fun esc(v: String) = "\"${v.replace("\"", "\"\"")}\""
@@ -1062,9 +1055,9 @@ object ExportUtility {
         }
 
         sb.append("\n--- LENDING ---\n")
-        sb.append("Name,Principal,Rate(%),Date Lent,Due Date,Status,Notes\n")
+        sb.append("Name,Principal,Rate(%),Date Lent,Due Date,Period start,Lifetime,This period,Principal repaid,Interest paid,Outstanding,Status,Notes,ID\n")
         borrowers.forEach {
-            sb.append("${esc(it.name)},${it.amount},${it.rate},${esc(it.date)},${esc(it.due)},${esc(it.status)},${esc(it.notes)}\n")
+            sb.append("${esc(it.name)},${it.amount},${it.rate},${esc(it.date)},${esc(it.due)},${history.totals(it).csv()},${esc(it.notes)},${esc(it.id)}\n")
         }
 
         sb.append("\n--- INVESTMENTS ---\n")
@@ -1086,6 +1079,7 @@ object ExportUtility {
         people: List<Person>,
         budgets: List<Budget>,
         goals: List<Goal>,
+        history: StatementHistory = StatementHistory(),
     ): String {
         val normalized = scope.lowercase(Locale.ENGLISH)
         val sb = StringBuilder()
@@ -1114,17 +1108,17 @@ object ExportUtility {
         }
         if (wants("lending")) {
             sb.append("--- LENDING ---\n")
-            sb.append("Name,Phone,Principal,Rate,Interest Type,Lent On,Due Date,Paid,Status,Notes\n")
+            sb.append("Name,Phone,Principal,Rate,Interest Type,Lent On,Due Date,Period start,Lifetime,This period,Principal repaid,Interest paid,Outstanding,Status,Notes,ID\n")
             borrowers.sortedBy { it.name }.forEach {
-                sb.append("${esc(it.name)},${esc(it.phone)},${it.amount},${it.rate},${esc(it.intType)},${esc(it.date)},${esc(it.due)},${it.paid},${esc(it.status)},${esc(it.notes)}\n")
+                sb.append("${esc(it.name)},${esc(it.phone)},${it.amount},${it.rate},${esc(it.intType)},${esc(it.date)},${esc(it.due)},${history.totals(it).csv()},${esc(it.notes)},${esc(it.id)}\n")
             }
             sb.append('\n')
         }
         if (wants("debts")) {
             sb.append("--- DEBTS ---\n")
-            sb.append("Name,Phone,Principal,Rate,Interest Type,Date,Due Date,Paid,Status,Notes\n")
+            sb.append("Name,Phone,Principal,Rate,Interest Type,Date,Due Date,Period start,Lifetime,This period,Principal repaid,Interest paid,Outstanding,Status,Notes,ID\n")
             debts.sortedBy { it.name }.forEach {
-                sb.append("${esc(it.name)},${esc(it.phone)},${it.amount},${it.rate},${esc(it.intType)},${esc(it.date)},${esc(it.due)},${it.paid},${esc(it.status)},${esc(it.notes)}\n")
+                sb.append("${esc(it.name)},${esc(it.phone)},${it.amount},${it.rate},${esc(it.intType)},${esc(it.date)},${esc(it.due)},${history.totals(it).csv()},${esc(it.notes)},${esc(it.id)}\n")
             }
             sb.append('\n')
         }
@@ -1178,6 +1172,7 @@ object ExportUtility {
         projectName: String = "Personal",
         userEmail: String = "",
         dateFormat: String = DateUtils.DEFAULT_COMPACT_PATTERN,
+        history: StatementHistory = StatementHistory(),
     ) {
         val normalized = scope.lowercase(Locale.ENGLISH)
         fun wants(key: String) = normalized == "whole" || normalized == key
@@ -1217,20 +1212,22 @@ object ExportUtility {
         )
         if (wants("lending")) section(
             "Lending",
-            listOf(listOf("Name", "Principal", "Rate", "Paid", "Status")) +
+            listOf(listOf("Name", "Principal", "Rate", "Outstanding", "Status")) +
                 borrowers.sortedBy { it.name }.map {
-                    listOf(it.name, fmt(it.amount, currencyCode), "${it.rate}%", fmt(it.paid, currencyCode), it.status)
+                    listOf(it.name + " #" + it.id.takeLast(6), fmt(it.amount, currencyCode), "${it.rate}%", fmt(history.totals(it).outstanding, currencyCode), history.totals(it).status)
                 },
             listOf(160f, 110f, 65f, 100f, 80f),
         )
         if (wants("debts")) section(
             "Debts",
-            listOf(listOf("Name", "Principal", "Rate", "Paid", "Status")) +
+            listOf(listOf("Name", "Principal", "Rate", "Outstanding", "Status")) +
                 debts.sortedBy { it.name }.map {
-                    listOf(it.name, fmt(it.amount, currencyCode), "${it.rate}%", fmt(it.paid, currencyCode), it.status)
+                    listOf(it.name + " #" + it.id.takeLast(6), fmt(it.amount, currencyCode), "${it.rate}%", fmt(history.totals(it).outstanding, currencyCode), history.totals(it).status)
                 },
             listOf(160f, 110f, 65f, 100f, 80f),
         )
+        if (wants("lending")) b.breakdown("Collections", borrowers.map { (it.name + " #" + it.id.takeLast(6)) to history.totals(it) }, currencyCode)
+        if (wants("debts")) b.breakdown("Debt payments", debts.map { (it.name + " #" + it.id.takeLast(6)) to history.totals(it) }, currencyCode)
         if (wants("investments")) section(
             "Investments",
             listOf(listOf("Name", "Type", "Invested", "Current", "Growth")) +

@@ -970,7 +970,10 @@ class FinanceRepository(
             // rebuildBorrowerPaidFromPayments() recalculates correctly on next startup.
             if (current.category == "Loan Repayment" && current.ref.isNotBlank()) {
                 val matchingPayment = requireNotNull(dao.getPaymentsForLoanOnce(current.ref)
-                    .singleOrNull { it.amount == current.amount && it.date == current.date }) {
+                    .singleOrNull {
+                        it.projectId == current.projectId && it.amount == current.amount && it.date == current.date &&
+                            (!current.id.startsWith("loan-payment-") || current.id == "loan-payment-${it.id}")
+                    }) {
                     "This receipt cannot be matched to one payment. Check the loan history first."
                 }
                 dao.deletePayment(matchingPayment)
@@ -982,13 +985,19 @@ class FinanceRepository(
                 sync { b?.let { setBorrower(it) } }
             } else if (current.category == "Debt Repayment" && current.ref.isNotBlank()) {
                 val matchingPayment = requireNotNull(dao.getDebtPaymentsForDebtOnce(current.ref)
-                    .singleOrNull { it.amount == current.amount && it.date == current.date }) {
+                    .singleOrNull {
+                        it.projectId == current.projectId && it.amount == current.amount && it.date == current.date &&
+                            (!current.id.startsWith("debt-payment-") || current.id == "debt-payment-${it.id}") &&
+                            !it.id.startsWith("external-")
+                    }) {
                     "This receipt cannot be matched to one payment. Check the debt history first."
                 }
                 val interest = app.fynlo.logic.InterestPolicy.debtPaymentInterestAmount(matchingPayment)
                 val journals = dao.getTransactionsByRef(current.ref).filter {
                     it.isGeneratedJournalEntry() && it.category == "Interest Expense" &&
-                        it.date == current.date && it.amount == interest
+                        it.date == current.date && it.amount == interest && it.projectId == current.projectId &&
+                        if (current.id.startsWith("debt-payment-")) it.id == "debt-interest-${matchingPayment.id}"
+                        else !it.id.startsWith("debt-interest-")
                 }
                 require(journals.size <= 1) { "Check matching interest entries in the debt history first." }
                 journals.forEach {
@@ -2933,6 +2942,21 @@ class FinanceRepository(
         )
     }
 
+    internal suspend fun previewSplitReceipt(first: Payment, second: Payment, destination: String, total: Double) {
+        check(simulation)
+        require(first.loanId != second.loanId && first.id != second.id && first.projectId == second.projectId)
+        require(first.date == second.date) { "Both shares must use the same receipt date." }
+        require((first.amount.toBigDecimal() + second.amount.toBigDecimal()).compareTo(total.toBigDecimal()) == 0) {
+            "The shares must add up to the original receipt."
+        }
+        val group = app.fynlo.logic.Ids.newId()
+        for (part in listOf(first, second)) {
+            require(dao.getPaymentById(part.id) == null) { "This payment already exists." }
+            val note = listOf(part.notes, "Split receipt #$group").filter { it.isNotBlank() }.joinToString(" | ")
+            insertPaymentWithDest(part.copy(notes = note), destination)
+        }
+    }
+
     suspend fun insertPaymentWithDest(payment: Payment, destinationAccount: String, projectId: String = payment.projectId) {
         requireOpenDate(payment.date, projectId)
         db.withTransaction {
@@ -2956,7 +2980,7 @@ class FinanceRepository(
             } else payment
             val p = aligned.copy(projectId = projectId, updatedAt = now, createdAt = if (aligned.createdAt == 0L) now else aligned.createdAt)
             dao.insertPayment(p)
-            Analytics.paymentCollected()
+            if (!simulation) Analytics.paymentCollected()
             // v3.3.0 — a back-dated payment changes every later row's split.
             resplitBorrowerPaymentsInDb(payment.loanId)
 
@@ -2971,7 +2995,7 @@ class FinanceRepository(
 
             // Main repayment transaction (full amount received)
             val t = Transaction(
-                id = app.fynlo.logic.Ids.newId(),
+                id = "loan-payment-${p.id}",
                 date = payment.date,
                 type = "Income",
                 amount = payment.amount,
@@ -2984,6 +3008,7 @@ class FinanceRepository(
                 updatedAt = now,
                 createdAt = now
             )
+            require(dao.getTransactionById(t.id) == null) { "Payment link already exists." }
             dao.insertTransaction(t)
 
             // Sync the updated borrower too
@@ -3060,7 +3085,7 @@ class FinanceRepository(
 
             // Main repayment transaction (full amount paid)
             val t = Transaction(
-                id = app.fynlo.logic.Ids.newId(),
+                id = "debt-payment-${p.id}",
                 date = payment.date,
                 type = "Expense",
                 amount = payment.amount,
@@ -3073,6 +3098,7 @@ class FinanceRepository(
                 updatedAt = now,
                 createdAt = now
             )
+            require(dao.getTransactionById(t.id) == null) { "Payment link already exists." }
             dao.insertTransaction(t)
             val paymentTransactions = mutableListOf(t)
 
@@ -3080,7 +3106,7 @@ class FinanceRepository(
             // so it shows in P&L as cost of borrowing
             if (interestPaid > 0.01) {
                 val intTxn = Transaction(
-                    id = app.fynlo.logic.Ids.newId(),
+                    id = "debt-interest-${p.id}",
                     date = payment.date,
                     type = "Expense",
                     amount = interestPaid,
@@ -3098,6 +3124,7 @@ class FinanceRepository(
                 // This is a JOURNAL ENTRY for P&L tracking only, not a cash movement.
                 // We mark it with a special tag so it's excluded from cash calculations.
                 val journalTxn = intTxn.copy(tags = "journal_only")
+                require(dao.getTransactionById(journalTxn.id) == null)
                 dao.insertTransaction(journalTxn)
                 paymentTransactions += journalTxn
                 sync { setTransaction(journalTxn) }
@@ -3254,6 +3281,60 @@ class FinanceRepository(
             updated = next
         }
         updated?.let { sync { setBorrower(it) } }
+    }
+
+    // Only the backed-up correction flow may persist this simulated settlement.
+    internal suspend fun previewSettlement(
+        debt: Debt, mode: SettlementMode, amount: Double, date: String, payer: String,
+        interestOnly: Boolean, reimburse: Boolean,
+    ) {
+        check(simulation)
+        require(dao.getDebtById(debt.id) == debt) { "Debt changed. Reopen its statement." }
+        require(amount.isFinite() && amount > 0 && amount.toBigDecimal().stripTrailingZeros().scale() <= 2 &&
+            payer.isNotBlank()) { "Enter an exact amount and payer." }
+        require(java.time.LocalDate.parse(date) <= java.time.LocalDate.now()) { "Enter an actual payment date." }
+        requireValidPaymentDate(debt.date, date)
+        requireOpenDate(date, debt.projectId)
+        require(!reimburse || mode.paid)
+        val policy = app.fynlo.logic.InterestPolicy
+        val rows = dao.getDebtPaymentsForDebtOnce(debt.id)
+        val now = System.currentTimeMillis()
+        val part = if (interestOnly) "Interest" else "Principal"
+        val note = "${mode.label} | $date | ${payer.trim()} | $part $amount" +
+            if (reimburse) " | Reimbursement owed" else ""
+        val annotated = debt.copy(notes = listOf(debt.notes, note).filter { it.isNotBlank() }.joinToString("\n"), updatedAt = now)
+        require(debt.notes.lines().none { it.substringBefore(" | Reimbursement owed") == note.substringBefore(" | Reimbursement owed") }) { "This settlement is already recorded." }
+        if (mode == SettlementMode.UNCONFIRMED) {
+            dao.insertDebt(annotated)
+            return
+        }
+        val atDate = policy.debtSnapshot(debt, rows, date)
+        val current = policy.debtSnapshot(debt, rows)
+        val limit = if (interestOnly) minOf(atDate.interestDue, current.interestDue)
+            else minOf(atDate.principalOutstanding, current.principalOutstanding)
+        require(amount <= limit + 0.000001) { "Amount exceeds the unpaid $part. Check earlier payments." }
+        if (mode == SettlementMode.WAIVER) {
+            require(interestOnly)
+            dao.insertDebt(annotated.copy(interestWaived = debt.interestWaived + amount))
+            return
+        }
+        require(rows.none { it.date > date }) { "Later payments exist. Review their allocation before backdating." }
+        val id = "external-" + app.fynlo.logic.Ids.newId()
+        val allocation = if (interestOnly) policy.CURRENT_PERIOD_INTEREST else policy.PRINCIPAL_REPAYMENT
+        val period = policy.periodRangeFor(allocation, policy.debtCurrentInterestStartDate(debt, rows), date)
+        val payment = DebtPayment(id, debt.id, debt.name, date, "$part Only", amount,
+            principal = if (interestOnly) 0.0 else amount, interest = if (interestOnly) amount else 0.0,
+            interestPeriodStartDate = period.first, interestPeriodEndDate = period.second,
+            interestAllocationType = allocation, mode = mode.label, notes = note,
+            projectId = debt.projectId, createdAt = now, updatedAt = now)
+        dao.insertDebtPayment(payment)
+        dao.insertDebt(annotated.copy(paid = debt.paid + amount, paidPrincipal = debt.paidPrincipal + payment.principal,
+            paidInterest = debt.paidInterest + payment.interest))
+        if (reimburse) {
+            dao.insertDebt(Debt("reimburse-$id", payer.trim(), amount = amount, rate = 0.0, date = date,
+                notes = "Reimburse payment $id for ${debt.name} #${debt.id}", projectId = debt.projectId,
+                createdAt = now, updatedAt = now))
+        }
     }
 
     suspend fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) {

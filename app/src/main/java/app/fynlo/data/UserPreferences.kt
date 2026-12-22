@@ -27,6 +27,25 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  */
 object UserPreferences {
 
+    private const val COLLECTION_PREFIX = "loan_collection_start_"
+
+    internal fun collectionStarts(context: Context): Flow<Map<String, String>> = context.dataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            if (key.name.startsWith(COLLECTION_PREFIX) && value is String)
+                key.name.removePrefix(COLLECTION_PREFIX) to value else null
+        }.toMap()
+    }
+
+    internal suspend fun setCollectionStart(context: Context, loan: app.fynlo.data.model.Borrower, start: String?) {
+        val key = stringPreferencesKey(COLLECTION_PREFIX + app.fynlo.logic.LoanCollections.preferenceKey(loan))
+        require(start == null || app.fynlo.logic.LoanCollections.validStart(start, java.time.LocalDate.now())) {
+            "Choose today or an earlier date."
+        }
+        context.dataStore.edit { prefs ->
+            if (start == null) prefs.remove(key) else prefs[key] = start
+        }
+    }
+
     // Keys
     private val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
     private val LOCAL_GUEST = booleanPreferencesKey("local_guest")

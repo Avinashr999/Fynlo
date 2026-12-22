@@ -38,6 +38,10 @@ import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.DateUtils
 import app.fynlo.logic.InterestEngine
 import app.fynlo.logic.MoneyTrail
+import app.fynlo.logic.LoanCollections
+import app.fynlo.ui.components.DatePickerField
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.fynlo.ui.components.AddLendingDialog
 import app.fynlo.ui.components.CollectPaymentDialog
 import app.fynlo.ui.components.FynloConfirmDialog
@@ -84,11 +88,15 @@ val borrowers by viewModel.borrowers.collectAsState()
     val loanPayments = allPayments
         .filter { it.loanId == borrowerId }
         .sortedByDescending { it.date }
-    val collections = app.fynlo.logic.LoanCollections.calculate(borrower, loanPayments)
+    val starts by viewModel.collectionStarts.collectAsState()
+    val ledgerDay by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
+    val collectionStart = LoanCollections.startFor(borrower, starts, ledgerDay)
+    val collections = LoanCollections.calculate(borrower, loanPayments, ledgerDay.toString(), collectionStart)
+    var choosingPeriod by remember(borrower.id) { mutableStateOf(false) }
     val hideCollections by viewModel.isPrivacyMode.collectAsState()
     val currentCollected = CurrencyFormatter.exact(collections.currentPeriod, currencyCode, locale)
     val lifetimeCollected = CurrencyFormatter.exact(collections.lifetime, currencyCode, locale)
-    val periodStart = DateUtils.formatToDisplay(borrower.date)
+    val periodStart = DateUtils.formatToDisplay(collectionStart)
     val loanProofs = proofAttachments.filter { it.ownerType == "loan" && it.ownerId == borrowerId }
 
     val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(borrower.intType)
@@ -120,6 +128,17 @@ val borrowers by viewModel.borrowers.collectAsState()
     var defaultInProgress by remember(borrower.id) { mutableStateOf(false) }
     var writeOffInProgress by remember(borrower.id) { mutableStateOf(false) }
 
+    if (choosingPeriod && !hideCollections) {
+        CollectionPeriodDialog(
+            borrower, loanPayments, collectionStart, ledgerDay, currencyCode, locale,
+            onDismiss = { choosingPeriod = false },
+            onApply = { start ->
+                viewModel.setCollectionStart(borrower, start)
+                choosingPeriod = false
+            },
+        )
+    }
+
     if (showEditDialog) {
         AddLendingDialog(
             viewModel = viewModel,
@@ -133,19 +152,71 @@ val borrowers by viewModel.borrowers.collectAsState()
         )
     }
 
+    var targetId by remember(borrower.id, showCollectDialog) { mutableStateOf<String?>(null) }
     if (showCollectDialog) {
-        CollectPaymentDialog(
-            borrower = borrower,
-            payments = loanPayments,
-            accounts = accounts,
-            onDismiss = { showCollectDialog = false },
-            onConfirm = { payment, dest ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.collectLoanPayment(payment, dest)
-                viewModel.showFeedback("Payment collected")
-                showCollectDialog = false
-            }
-        )
+        var split by remember(borrower.id) { mutableStateOf(false) }
+        var total by remember(borrower.id) { mutableStateOf("") }
+        var pending by remember(borrower.id) { mutableStateOf<Pair<Payment, String>?>(null) }
+        val first = pending
+        val options = borrowers.filter {
+            it.projectId == borrower.projectId && (it.id == borrower.id ||
+                it.name.trim().equals(borrower.name.trim(), true) ||
+                (borrower.peopleId.isNotBlank() && it.peopleId == borrower.peopleId))
+        }
+        val target = if (options.size == 1 && !split && targetId == null) borrower else options.singleOrNull { it.id == targetId }
+        if (target == null) {
+            AlertDialog(
+                onDismissRequest = { showCollectDialog = false },
+                title = { Text("Which loan received this payment?") },
+                text = {
+                    Column {
+                        if (first == null) {
+                            FilterChip(selected = split, onClick = { split = !split },
+                                label = { Text("Split one receipt across two loans") })
+                            if (split) OutlinedTextField(total, { total = it }, singleLine = true,
+                                label = { Text("Full receipt amount") })
+                        } else Text("First share ${first.first.amount} on ${first.first.date} into ${first.second}. Choose the second loan. Nothing saved yet.")
+                        LazyColumn {
+                            options.filter { it.id != first?.first?.loanId }.forEach { loan ->
+                                item(key = loan.id) {
+                                    TextButton(enabled = !split || total.toDoubleOrNull()?.let { it.isFinite() && it > 0 } == true, onClick = { targetId = loan.id }) {
+                                        Text("${loan.name} #${loan.id.takeLast(6)} | ${loan.date} | Principal " +
+                                            CurrencyFormatter.exact(loan.amount, currencyCode, locale) +
+                                            " | " + loan.sourceAccount.ifBlank { "Account unknown" })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showCollectDialog = false }) { Text("Cancel") } }
+            )
+        } else key(target.id) {
+            CollectPaymentDialog(
+                borrower = target,
+                payments = allPayments.filter { it.loanId == target.id },
+                accounts = if (first == null) accounts else accounts.filter { it.name == first.second },
+                currencyCode = currencyCode,
+                action = if (!split) "Record" else if (first == null) "Next with" else "Preview split",
+                onDismiss = { showCollectDialog = false },
+                onConfirm = { payment, dest ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (split && first == null) {
+                        pending = payment.copy(projectId = target.projectId) to dest
+                        targetId = null
+                    } else {
+                        if (first == null) viewModel.collectLoanPayment(payment, dest)
+                        else {
+                            val full = total.toDouble()
+                            viewModel.bookRepairDelegate.preview("Split $full into ${first.second} | #${first.first.loanId.takeLast(6)} and #${target.id.takeLast(6)}") {
+                                previewSplitReceipt(first.first, payment.copy(projectId = target.projectId), first.second, full)
+                            }
+                        }
+                        showCollectDialog = false
+                    }
+                }
+            )
+        }
     }
 
     if (showWaiveInterestDialog) {
@@ -427,6 +498,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                                 projectName  = currentProject?.name ?: "Personal",
                                 userEmail    = app.fynlo.data.AuthManager().userEmail,
                                 dateFormat   = dateFormat,
+                                collectionStart = collectionStart,
                             )
                         }
                         val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -486,11 +558,18 @@ val borrowers by viewModel.borrowers.collectAsState()
                     HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
                     StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
                     StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
-                    Text("Lifetime includes the current period.", style = MaterialTheme.typography.bodySmall,
+                    if (!hideCollections) {
+                        OutlinedButton(onClick = { choosingPeriod = true }) { Text("Change collection period") }
+                        if (loanPayments.any { it.date < borrower.date }) {
+                            Text("Some payments predate the recorded loan date. They remain in lifetime collections. The original date may need review.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                     StatementLine("Disbursed from", moneyTrail.disbursedFrom)
-                    StatementLine("Loan date", DateUtils.formatToDisplay(borrower.date))
+                    StatementLine("Recorded lending date", DateUtils.formatToDisplay(borrower.date))
                     StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
                     StatementLine("Interest rate", interestRateLabel(borrower.rate))
                     StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
@@ -498,7 +577,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     MoneyTrailSummaryCard(
                         rows = listOf(
                             "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
-                            "Principal collected this period" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
+                            "Principal applied to loan" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
                             "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
@@ -535,7 +614,11 @@ val borrowers by viewModel.borrowers.collectAsState()
                     } else {
                         Column {
                             loanPayments.forEach { payment ->
-                                PaymentItem(payment, currencyCode, locale)
+                                PaymentItem(payment, currencyCode, locale, when {
+                                    payment.date > ledgerDay.toString() -> "Upcoming"
+                                    payment.date >= collectionStart -> "This period"
+                                    else -> "Earlier"
+                                })
                             }
                         }
                     }
@@ -695,7 +778,7 @@ private fun LoanExpandableSection(
 }
 
 @Composable
-fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale) {
+fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale, period: String) {
     val interest = app.fynlo.logic.InterestPolicy.paymentInterestAmount(payment)
     val title = paymentHistoryTitle(
         principal = payment.principal,
@@ -731,12 +814,13 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale) {
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
+            Text("Payment #${payment.id.takeLast(8)}", style = MaterialTheme.typography.labelSmall)
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Text(
-                DateUtils.formatToDisplay(payment.date),
+                "${DateUtils.formatToDisplay(payment.date)} · $period",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -798,7 +882,7 @@ fun paymentHistoryDetails(
 
     if (interest > 0.01 && periodStart.isNotBlank()) {
         val end = periodEnd.takeIf { it.isNotBlank() } ?: "ongoing"
-        add("Covers ${DateUtils.formatToDisplay(periodStart)} to ${if (end == "ongoing") end else DateUtils.formatToDisplay(end)}")
+        add("Interest covers ${DateUtils.formatToDisplay(periodStart)} to ${if (end == "ongoing") end else DateUtils.formatToDisplay(end)}")
     }
 
     when (allocationType) {
@@ -930,4 +1014,61 @@ fun InterestPaidAheadNotice(
             )
         }
     }
+}
+
+@Composable
+private fun CollectionPeriodDialog(
+    borrower: Borrower,
+    payments: List<Payment>,
+    currentStart: String,
+    today: java.time.LocalDate,
+    currencyCode: String,
+    locale: Locale,
+    onDismiss: () -> Unit,
+    onApply: (String?) -> Unit,
+) {
+    val display = java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu", Locale.ENGLISH)
+        .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    var chosen by remember(borrower.id, currentStart) { mutableStateOf(currentStart) }
+    val valid = LoanCollections.validStart(chosen, today)
+    val preview = LoanCollections.calculate(borrower, payments, today.toString(), chosen)
+    val previous = LoanCollections.calculate(borrower, payments, today.toString(), currentStart)
+    fun amount(value: Double) = CurrencyFormatter.exact(value, currencyCode, locale)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Collection period") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Choose the first receipt date to include for this loan. This setting is saved on this device.")
+                DatePickerField(
+                    value = DateUtils.formatToDisplay(chosen),
+                    onValueChange = { chosen = java.time.LocalDate.parse(it, display).toString() },
+                    label = "Count receipts from",
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { chosen = today.withDayOfMonth(1).toString() }) { Text("This month") }
+                    TextButton(onClick = { chosen = today.toString() }) { Text("Today") }
+                }
+                if (!valid) {
+                    Text("Choose today or an earlier date.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    StatementLine("Current view", amount(previous.currentPeriod))
+                    StatementLine("New view", amount(preview.currentPeriod))
+                    StatementLine("Lifetime", amount(preview.lifetime))
+                }
+                Text("The lending date, principal, interest and payment history stay unchanged.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (LoanCollections.validStart(borrower.date, today)) {
+                    TextButton(onClick = { chosen = borrower.date }) {
+                        Text("Reset to recorded date · ${DateUtils.formatToDisplay(borrower.date)}")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid && chosen != currentStart,
+                onClick = { onApply(chosen.takeUnless { it == borrower.date }) }) { Text("Apply period") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

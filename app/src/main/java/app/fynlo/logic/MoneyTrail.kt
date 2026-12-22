@@ -159,11 +159,8 @@ object MoneyTrail {
     }
 
     fun linkedDebtForInvestment(investment: Investment, debts: List<Debt>): Debt? =
-        investment.linkedDebtId.takeIf { it.isNotBlank() }?.let { debtId ->
-            debts.firstOrNull { it.id == debtId }
-        } ?: investment.fundingSource.takeIf { it.isNotBlank() }?.let { sourceName ->
-            debts.firstOrNull { it.name.equals(sourceName, ignoreCase = true) }
-        }
+        debts.singleOrNull { investment.linkedDebtId.isNotBlank() &&
+            it.id == investment.linkedDebtId && it.projectId == investment.projectId }
 
     private fun Transaction.matchesFromAccount(account: Account): Boolean =
         fromAcctId == account.id || (fromAcctId.isBlank() && fromAcct.equals(account.name, ignoreCase = true))

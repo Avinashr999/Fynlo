@@ -68,11 +68,8 @@ val debts by viewModel.debts.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
     val locale = LocalLocale.current.platformLocale
     var searchQuery by remember { mutableStateOf("") }
-    // C12 Stage 2 (3.2.27) — Active/Overdue/Closed segmented filter for parity
-    // with LendingScreen. Active = actual principal still payable; Overdue =
-    // active AND due date past today; Closed = no principal remains.
     var statusFilter by remember { mutableStateOf("Active") }
-    val todayKey = remember { java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd")) }
+    val ledgerDay by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
     val paymentsByDebt = remember(debtPayments) { debtPayments.groupBy { it.debtId } }
     val debtReceivedIntoById = remember(transactions, accountIdToName) {
@@ -93,18 +90,13 @@ val debts by viewModel.debts.collectAsState()
             it.notes.contains(searchQuery, ignoreCase = true)
         }
     }
-    val openDebts = remember(searched, paymentsByDebt) {
-        searched.filter { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) > 0.01 }
+    val statuses = remember(debts, debtPayments, ledgerDay) {
+        val history = app.fynlo.logic.StatementHistory(debtPayments = debtPayments, today = ledgerDay)
+        debts.associate { it.id to history.totals(it).status }
     }
-    val overdueDebts = remember(openDebts, todayKey) {
-        openDebts.filter { it.due.isNotBlank() && it.due < todayKey }
-    }
-    val activeDebts = remember(openDebts, overdueDebts) {
-        openDebts.filterNot { debt -> overdueDebts.any { it.id == debt.id } }
-    }
-    val closedDebts  = remember(searched, paymentsByDebt) {
-        searched.filter { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) <= 0.01 }
-    }
+    val overdueDebts = searched.filter { statuses[it.id] == "Overdue" }
+    val activeDebts = searched.filter { statuses[it.id] == "Active" }
+    val closedDebts = searched.filter { statuses[it.id] in listOf("Closed", "Written Off") }
     val filteredDebts = when (statusFilter) {
         "Overdue" -> overdueDebts
         "Closed"  -> closedDebts
@@ -290,7 +282,7 @@ fun DebtCard(
     val liability = remember(debt, payments, today) {
         app.fynlo.logic.DebtLiabilityCalculator.outstanding(debt, payments, today)
     }
-    val isOverdue = debt.due.isNotBlank() && debt.due < today && liability.principal > 0.01
+    val isOverdue = debt.due.isNotBlank() && debt.due < today && liability.total > 0.0
     val outstanding = liability.total
 
     val dateLabel = when {
@@ -299,7 +291,7 @@ fun DebtCard(
         else -> "Borrowed ${DateUtils.formatToDisplay(debt.date)}"
     }
     app.fynlo.ui.components.LoanLedgerRow(
-        name = debt.name,
+        name = "${debt.name} #${debt.id.takeLast(6)}",
         amount = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(outstanding, currencyCode, locale),
         principal = if (isPrivacy) "" else CurrencyFormatter.exact(liability.principal, currencyCode, locale),
         interest = if (isPrivacy) "" else CurrencyFormatter.exact(liability.interest, currencyCode, locale),

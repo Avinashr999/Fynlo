@@ -46,6 +46,85 @@ class CorrectionEngineTest {
         editTransaction(item, item.copy(category = "Balance Correction"))
     }
 
+    @Test fun settlementChangesOnlyConfirmedLiabilitiesAndCanBeRecovered() = runBlocking {
+        val date = java.time.LocalDate.now().toString()
+        val debt = app.fynlo.data.model.Debt("debt", "Test", amount = 500000.0, rate = 0.0, date = date)
+        repo.dao.insertDebt(debt)
+        for (mode in listOf(SettlementMode.UNCONFIRMED, SettlementMode.OTHER_LEDGER, SettlementMode.OUTSIDE)) {
+            val owed = mode == SettlementMode.OTHER_LEDGER
+            val plan = engine.preview("Settle") {
+                previewSettlement(debt, mode, 15000.0, date, "Business", false, owed)
+            }
+            assertEquals(plan.before.accounts, plan.after.accounts)
+            assertEquals(plan.before.transactions, plan.after.transactions)
+            val change = plan.after.totals("personal", date).netWorth - plan.before.totals("personal", date).netWorth
+            assertEquals(if (mode == SettlementMode.OUTSIDE) 15000.0 else 0.0, change, 0.001)
+            assertEquals(if (mode.paid) 1 else 0, plan.after.debtPayments.size)
+            assertEquals(debt, repo.dao.getDebtById(debt.id))
+            if (owed) {
+                engine.apply(plan, "personal")
+                assertEquals(2, repo.dao.getSnapshotDebts().size)
+                engine.apply(engine.recovery(), "personal")
+                assertEquals(1, repo.dao.getSnapshotDebts().size)
+                assertTrue(repo.dao.getSnapshotDebtPayments().isEmpty())
+                repo.dao.insertDebt(debt)
+            }
+        }
+    }
+
+    @Test fun waiverAndOutsideInterestNeverTouchCashOrPrincipal() = runBlocking {
+        val today = java.time.LocalDate.now()
+        val debt = app.fynlo.data.model.Debt("interest", "Test", amount = 100000.0, rate = 12.0,
+            date = today.minusYears(1).toString())
+        repo.dao.insertDebt(debt)
+        for (mode in listOf(SettlementMode.WAIVER, SettlementMode.OUTSIDE)) {
+            val plan = engine.preview("Interest") {
+                previewSettlement(debt, mode, 100.0, today.toString(), "Test", true, false)
+            }
+            assertEquals(plan.before.accounts, plan.after.accounts)
+            assertEquals(plan.before.transactions, plan.after.transactions)
+            assertEquals(if (mode.paid) 1 else 0, plan.after.debtPayments.size)
+            val after = plan.after.totals("personal", plan.date)
+            assertEquals(100000.0, after.totalDebtPrincipal, 0.001)
+            assertEquals(100.0, after.netWorth - plan.before.totals("personal", plan.date).netWorth, 0.001)
+        }
+    }
+
+    @Test fun splitReceiptRequiresExactTotalAndCommitsTogether() = runBlocking {
+        val date = java.time.LocalDate.now().toString()
+        val loan = app.fynlo.data.model.Borrower("one", "Example", amount = 100000.0, rate = 0.0, date = date)
+        repo.dao.insertBorrower(loan)
+        repo.dao.insertBorrower(loan.copy(id = "two"))
+        val first = app.fynlo.data.model.Payment("a", loan.id, loan.name, date, "Principal Only", 10.0, principal = 10.0)
+        val second = first.copy(id = "b", loanId = "two")
+        suspend fun split(total: Double) = engine.preview("Split") { previewSplitReceipt(first, second, "Cash", total) }
+        assertTrue(runCatching { split(19.0) }.isFailure)
+        val plan = split(20.0)
+        assertEquals(account, repo.dao.getAccountById(account.id))
+        assertEquals(2, plan.after.payments.size)
+        assertEquals(1, plan.after.payments.map { it.notes }.distinct().size)
+        engine.apply(plan, "personal")
+        assertEquals(400020.0, repo.dao.getAccountById(account.id)!!.balance, 0.001)
+        engine.apply(engine.recovery(), "personal")
+        assertEquals(account.balance, repo.dao.getAccountById(account.id)!!.balance, 0.001)
+    }
+
+    @Test fun identicalReceiptsReverseByIdOnly() = runBlocking {
+        val date = java.time.LocalDate.now().toString()
+        val loan = app.fynlo.data.model.Borrower("loan", "Example", amount = 100000.0, rate = 0.0, date = date)
+        repo.dao.insertBorrower(loan)
+        val plan = engine.preview("Receipts") {
+            for (id in listOf("first", "second")) {
+                insertPaymentWithDest(app.fynlo.data.model.Payment(id, loan.id, loan.name, date,
+                    "Principal Only", 15000.0, principal = 15000.0), account.name)
+            }
+            deleteTransaction(requireNotNull(dao.getTransactionById("loan-payment-second")))
+        }
+        assertEquals("first", plan.after.payments.single().id)
+        assertEquals(415000.0, plan.after.accounts.single().balance, 0.001)
+        assertEquals(account, repo.dao.getAccountById(account.id))
+    }
+
     @Test fun cancelDiscardsAllWrites() = runBlocking {
         val plan = preview()
         assertTrue(plan.entries().isNotEmpty())

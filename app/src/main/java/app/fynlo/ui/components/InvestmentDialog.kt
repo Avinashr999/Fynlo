@@ -97,9 +97,8 @@ fun AddInvestmentDialog(
     val activeDebts = debts.filter { it.status == "Active" }
     var selectedDebt by remember(activeDebts, initialInvestment?.id, initialInvestment?.linkedDebtId, initialInvestment?.fundingSource) {
         mutableStateOf(
-            activeDebts.firstOrNull { it.id == initialInvestment?.linkedDebtId }
-                ?: activeDebts.firstOrNull { it.name == initialInvestment?.fundingSource }
-                ?: activeDebts.firstOrNull()
+            activeDebts.singleOrNull { it.id.isNotBlank() && it.id == initialInvestment?.linkedDebtId &&
+                it.projectId == initialInvestment.projectId }
         )
     }
     var debtExpanded by remember { mutableStateOf(false) }
@@ -302,11 +301,11 @@ fun AddInvestmentDialog(
                         } else {
                             ExposedDropdownMenuBox(expanded = debtExpanded, onExpandedChange = { debtExpanded = !debtExpanded }) {
                                 OutlinedTextField(
-                                    value = selectedDebt?.name ?: "",
+                                    value = selectedDebt?.let { it.name + " #" + it.id.takeLast(6) } ?: "",
                                     onValueChange = {}, readOnly = true,
                                     label = { Text("Which loan funded this?") },
                                     supportingText = selectedDebt?.let { d ->
-                                        { Text("Outstanding: ${CurrencyFormatter.detail(d.amount - d.paid, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
+                                        { Text("${d.date} | Principal ${CurrencyFormatter.detail(d.amount, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
                                     },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = debtExpanded) },
                                     modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
@@ -316,8 +315,8 @@ fun AddInvestmentDialog(
                                         DropdownMenuItem(
                                             text = {
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                    Text(d.name, fontWeight = FontWeight.Medium)
-                                                    Text(CurrencyFormatter.detail(d.amount - d.paid, currencyCode), color = MaterialTheme.colorScheme.error)
+                                                    Text("${d.name} #${d.id.takeLast(6)} | ${d.date}", fontWeight = FontWeight.Medium)
+                                                    Text(CurrencyFormatter.detail(d.amount, currencyCode), color = MaterialTheme.colorScheme.error)
                                                 }
                                             },
                                             onClick = { selectedDebt = d; debtExpanded = false }

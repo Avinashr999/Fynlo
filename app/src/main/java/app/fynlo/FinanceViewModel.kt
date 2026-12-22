@@ -84,6 +84,22 @@ class FinanceViewModel @Inject constructor(
         currentProjectId = ::pid, today = ::today
     )
 
+    internal val collectionStarts = app.fynlo.data.UserPreferences.collectionStarts(context)
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    internal fun setCollectionStart(loan: Borrower, start: String?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                app.fynlo.data.UserPreferences.setCollectionStart(context, loan, start)
+                showFeedback("Collection view updated. Loan and interest unchanged.")
+            } catch (error: java.io.IOException) {
+                showFeedback("Could not save the collection view. Try again.")
+            } catch (error: IllegalArgumentException) {
+                showFeedback("Choose today or an earlier date.")
+            }
+        }
+    }
+
     val isPrivacyMode = projectSyncDelegate.isPrivacyMode
     fun togglePrivacyMode() = projectSyncDelegate.togglePrivacyMode()
     val currentProjectId = projectSyncDelegate.currentProjectId

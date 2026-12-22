@@ -8,6 +8,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MoneyTrailTest {
+    @Test fun namesCannotSupplyMissingDebtLinks() {
+        val debt = Debt("d", "Example", amount = 1000.0, rate = 0.0, date = "2026-01-01")
+        val inv = app.fynlo.data.model.Investment(id = "i", name = "Site", type = "Business",
+            invested = 1000.0, currentVal = 1000.0, date = debt.date, fundingSource = debt.name)
+        assertEquals(null, MoneyTrail.linkedDebtForInvestment(inv, listOf(debt)))
+        val linked = inv.copy(linkedDebtId = debt.id)
+        assertEquals(null, MoneyTrail.linkedDebtForInvestment(linked, listOf(debt.copy(projectId = "other"))))
+        assertEquals(debt, MoneyTrail.linkedDebtForInvestment(linked, listOf(debt)))
+    }
+
     @Test
     fun `borrower money trail ignores principal split before loan start`() {
         val borrower = Borrower(

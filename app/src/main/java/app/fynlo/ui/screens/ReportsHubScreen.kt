@@ -181,6 +181,7 @@ fun ReportsHubScreen(
                                 debts        = debts,
                                 snapshots    = snapshots,
                                 dateFormat   = dateFormat,
+                                history = app.fynlo.logic.StatementHistory(viewModel.payments.value, viewModel.debtPayments.value, viewModel.collectionStarts.value),
                             )
                         }
                         val uri = androidx.core.content.FileProvider.getUriForFile(

@@ -1,5 +1,6 @@
 package app.fynlo.ui.screens
 
+import app.fynlo.data.SettlementMode
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -114,7 +115,6 @@ fun DebtDetailScreen(
 
     var showEditDialog    by remember { mutableStateOf(false) }
     var showPayDialog     by remember { mutableStateOf(false) }
-    var showWaiveInterestDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showEffectiveRate by remember { mutableStateOf(false) }
     var showPaymentHistory by remember { mutableStateOf(false) }
@@ -133,10 +133,20 @@ fun DebtDetailScreen(
             initialDestinationAccountName = receivedInto,
         )
     }
+    var settlement by remember(debt.id) { mutableStateOf<SettlementMode?>(null) }
+    settlement?.let { initial ->
+        SettlementDialog(debt.name, initial, { settlement = null }) { mode, amount, date, payer, interest, reimburse ->
+            viewModel.bookRepairDelegate.preview("${mode.label} | ${debt.name} | $payer | $date | $amount") {
+                previewSettlement(debt, mode, amount, date, payer, interest, reimburse)
+            }
+            settlement = null
+        }
+    }
     if (showPayDialog) {
         PayDebtDialog(
             debt      = debt,
             payments  = debtPayments,
+            currencyCode = currencyCode,
             accounts  = accounts,
             onDismiss = { showPayDialog = false },
             onConfirm = { payment, source ->
@@ -145,21 +155,6 @@ fun DebtDetailScreen(
                 viewModel.showFeedback("Debt payment saved")
                 showPayDialog = false
             }
-        )
-    }
-    if (showWaiveInterestDialog) {
-        WaiveInterestDialog(
-            title = "Waive Debt Interest",
-            subtitle = "For: ${debt.name}",
-            maxWaivable = interestOutstanding,
-            onDismiss = { showWaiveInterestDialog = false },
-            onConfirm = { amount, reason ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.waiveDebtInterest(debt, amount, reason)
-                viewModel.showFeedback("Interest waived")
-                showWaiveInterestDialog = false
-            },
-            currencyCode = currencyCode,
         )
     }
     if (showDeleteConfirm) {
@@ -197,7 +192,7 @@ fun DebtDetailScreen(
                     StatementActions(
                         onDelete = { showDeleteConfirm = true },
                         onWaive = if (totalOutstanding > 0 && debt.rate > 0 && interestOutstanding > 0)
-                            ({ showWaiveInterestDialog = true }) else null,
+                            ({ settlement = SettlementMode.WAIVER }) else null,
                     )
             }
         }
@@ -218,6 +213,11 @@ fun DebtDetailScreen(
                         interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
                         payable = true, settled = totalOutstanding <= 0.0,
                     )
+                    if (totalOutstanding > 0) {
+                        OutlinedButton(onClick = { settlement = SettlementMode.UNCONFIRMED }) {
+                            Text("External payment or waiver")
+                        }
+                    }
                     if (debt.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -251,7 +251,8 @@ fun DebtDetailScreen(
                     Spacer(Modifier.height(8.dp))
                     MoneyTrailSummaryCard(
                         rows = listOf(
-                            "Received" to "${CurrencyFormatter.exact(moneyTrail.principalBorrowed, currencyCode, locale)} into ${moneyTrail.receivedInto}",
+                            if (debt.id.startsWith("reimburse-external-")) "Reimbursement" to "No cash received"
+                            else "Received" to "${CurrencyFormatter.exact(moneyTrail.principalBorrowed, currencyCode, locale)} into ${moneyTrail.receivedInto}",
                             "Principal paid" to CurrencyFormatter.exact(moneyTrail.principalRepaid, currencyCode, locale),
                             "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
@@ -512,6 +513,7 @@ private fun DebtPaymentItem(
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
+            Text("Payment #${payment.id.takeLast(8)}", style = MaterialTheme.typography.labelSmall)
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
@@ -813,6 +815,53 @@ private fun WhatIfStat(label: String, value: String, sub: String, color: Color, 
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = color)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SettlementDialog(
+    name: String, initial: SettlementMode, dismiss: () -> Unit,
+    preview: (SettlementMode, Double, String, String, Boolean, Boolean) -> Unit,
+) {
+    var mode by remember { mutableStateOf(initial) }
+    var amount by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf("") }
+    var payer by remember { mutableStateOf("") }
+    var interest by remember { mutableStateOf(true) }
+    var reimburse by remember { mutableStateOf<Boolean?>(null) }
+    val parsed = amount.toDoubleOrNull()
+    val validDate = runCatching { java.time.LocalDate.parse(date) <= java.time.LocalDate.now() }.getOrDefault(false)
+    app.fynlo.ui.components.FormDialog("Settlement", dismiss, name, footer = {
+        Button(onClick = { preview(mode, requireNotNull(parsed), date, payer.trim(), interest, reimburse == true) },
+            enabled = validDate && parsed != null && parsed.isFinite() && parsed > 0 && payer.isNotBlank() &&
+                (!mode.paid || reimburse != null), modifier = Modifier.fillMaxWidth()) { Text("Preview impact") }
+    }) {
+        SettlementMode.values().forEach { choice ->
+            FilterChip(selected = mode == choice, onClick = {
+                mode = choice
+                reimburse = null
+                if (mode == SettlementMode.WAIVER) interest = true
+            }, label = { Text(choice.label) })
+        }
+        Text(when (mode) {
+            SettlementMode.UNCONFIRMED -> "Save a note only. The debt stays unchanged."
+            SettlementMode.WAIVER -> "Only for interest the lender forgave. No payment is recorded."
+            else -> "No tracked account will be debited. Record the source separately in its own ledger. Enter principal and interest separately."
+        })
+        if (mode != SettlementMode.WAIVER) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(interest, { interest = true }, { Text("Interest") })
+            FilterChip(!interest, { interest = false }, { Text("Principal") })
+        }
+        OutlinedTextField(amount, { amount = it }, label = { Text("Exact amount") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal))
+        OutlinedTextField(date, { date = it }, label = { Text("Date (YYYY-MM-DD)") }, singleLine = true)
+        OutlinedTextField(payer, { payer = it }, singleLine = true,
+            label = { Text(if (mode == SettlementMode.WAIVER) "Lender granting waiver" else "Payer / source ledger") })
+        if (mode.paid) {
+            Text("Do you owe the payer this amount?")
+            FilterChip(reimburse == true, { reimburse = true }, { Text("Yes, create a reimbursement debt") })
+            FilterChip(reimburse == false, { reimburse = false }, { Text("No, net worth may increase") })
         }
     }
 }

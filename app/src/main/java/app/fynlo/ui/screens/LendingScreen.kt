@@ -64,6 +64,8 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
     val haptic        = LocalHapticFeedback.current
     val borrowers     by viewModel.borrowers.collectAsState()
     val payments      by viewModel.payments.collectAsState()
+    val collectionStarts by viewModel.collectionStarts.collectAsState()
+    val ledgerDay by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
     val summary       by viewModel.financialSummary.collectAsState()
     val isPrivacy     by viewModel.isPrivacyMode.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
@@ -86,38 +88,20 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
     // (audit fix #4); processed list uses a fixed sort: overdue-first then
     // by amount descending (the same default the dropdown defaulted to).
     var statusFilter by remember { mutableStateOf("Active") }
-    val today = java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"))
 
     val paymentsByLoan = remember(payments) { payments.groupBy { it.loanId } }
-    val processed = remember(borrowers, searchQuery, paymentsByLoan) {
-        val filtered = if (searchQuery.isBlank()) borrowers
-                       else borrowers.filter {
-                           it.name.contains(searchQuery, ignoreCase = true) ||
-                           it.phone.contains(searchQuery)
-                       }
-        // Default sort: overdue first (most actionable), then amount desc.
-        filtered.sortedWith(
-            compareByDescending<Borrower> {
-                it.due.isNotBlank() && it.due < today &&
-                    app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(it, paymentsByLoan[it.id].orEmpty()) > 0.01
-            }.thenByDescending { it.amount }
-        )
+    val statuses = remember(borrowers, payments, ledgerDay) {
+        val history = app.fynlo.logic.StatementHistory(payments, today = ledgerDay)
+        borrowers.associate { it.id to history.totals(it).status }
     }
-    // Active = not settled, not written off, still has actual principal outstanding.
-    // Use payment rows as the source of truth so stale paidPrincipal/paid aggregates
-    // cannot hide money that is still receivable.
-    val isActive: (app.fynlo.data.model.Borrower) -> Boolean = { b ->
-        b.status !in listOf("Settled", "WrittenOff") &&
-            app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(b, paymentsByLoan[b.id].orEmpty()) > 0.01
+    val processed = remember(borrowers, searchQuery) {
+        borrowers.filter {
+            searchQuery.isBlank() || it.name.contains(searchQuery, true) || it.phone.contains(searchQuery)
+        }.sortedByDescending { it.amount }
     }
-    val openLoans = remember(processed, paymentsByLoan) { processed.filter { isActive(it) } }
-    val overdueLoans = remember(openLoans) {
-        openLoans.filter { it.due.isNotBlank() && it.due < today }
-    }
-    val activeLoans = remember(openLoans, overdueLoans) {
-        openLoans.filterNot { loan -> overdueLoans.any { it.id == loan.id } }
-    }
-    val closedLoans  = remember(processed, paymentsByLoan) { processed.filterNot { isActive(it) } }
+    val overdueLoans = processed.filter { statuses[it.id] == "Overdue" }
+    val activeLoans = processed.filter { statuses[it.id] == "Active" }
+    val closedLoans = processed.filter { statuses[it.id] in listOf("Closed", "Written Off") }
     val displayed = when (statusFilter) {
         "Overdue" -> overdueLoans
         "Closed"  -> closedLoans
@@ -240,10 +224,11 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
                 items(displayed, key = { it.id }) { borrower ->
                     LendingCard(
                         borrower     = borrower,
+                        periodStart  = app.fynlo.logic.LoanCollections.startFor(borrower, collectionStarts, ledgerDay),
+                        asOf = ledgerDay.toString(),
                         payments     = paymentsByLoan[borrower.id].orEmpty(),
                         currencyCode = currencyCode,
-                        isOverdue    = borrower.due.isNotBlank() && borrower.due < today &&
-                            app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(borrower, paymentsByLoan[borrower.id].orEmpty()) > 0.01,
+                        isOverdue    = statuses[borrower.id] == "Overdue",
                         isPrivacy    = isPrivacy,
                         onClick      = { onNavigateToDetail(borrower.id) }
                     )
@@ -261,6 +246,8 @@ fun LendingCard(
     currencyCode: String = "INR",
     isOverdue: Boolean = false,
     isPrivacy: Boolean = false,
+    periodStart: String = borrower.date,
+    asOf: String = java.time.LocalDate.now().toString(),
     onClick: () -> Unit,
 ) {
     // C12 Stage 3 (3.2.28) - rebuilt to the audit -C12 #6 spec: icon + name +
@@ -271,11 +258,11 @@ fun LendingCard(
     // builder; all of that lifted to the detail screen so the list stays
     // scannable. Matches DebtCard visually per audit #5.
     val locale = LocalLocale.current.platformLocale
-    val today = java.time.LocalDate.now().toString()
+    val today = asOf
     val snapshot = remember(borrower, payments, today) {
         app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, payments, today)
     }
-    val collections = app.fynlo.logic.LoanCollections.calculate(borrower, payments, today)
+    val collections = app.fynlo.logic.LoanCollections.calculate(borrower, payments, today, periodStart)
     val principalOutstanding = snapshot.principalOutstanding
     val outstanding = snapshot.totalReceivable
 
@@ -285,13 +272,13 @@ fun LendingCard(
         else -> "Lent ${DateUtils.formatToDisplay(borrower.date)}"
     }
     app.fynlo.ui.components.LoanLedgerRow(
-        name = borrower.name,
+        name = "${borrower.name} #${borrower.id.takeLast(6)}",
         amount = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(outstanding, currencyCode, locale),
         principal = if (isPrivacy) "" else CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
         interest = if (isPrivacy) "" else CurrencyFormatter.exact(snapshot.interestDue, currencyCode, locale),
         amountLabel = "To collect",
         collectionsLabel = if (isPrivacy) "" else
-            "Collected this period ${CurrencyFormatter.exact(collections.currentPeriod, currencyCode, locale)}" +
+            "Since ${DateUtils.formatToDisplay(periodStart)} · ${CurrencyFormatter.exact(collections.currentPeriod, currencyCode, locale)}" +
                 "  ·  Lifetime ${CurrencyFormatter.exact(collections.lifetime, currencyCode, locale)}",
         dateLabel = dateLabel,
         accountLabel = "From ${borrower.sourceAccount.ifBlank { "Unknown account" }}",

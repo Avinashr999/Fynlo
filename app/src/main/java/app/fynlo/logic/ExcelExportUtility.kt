@@ -104,6 +104,7 @@ object ExcelExportUtility {
         // C11 (3.2.40) — user's Date Format preference; date cells reformat
         // from ISO to the user's chosen pattern.
         dateFormat: String = DateUtils.DEFAULT_COMPACT_PATTERN,
+        history: StatementHistory = StatementHistory(payments, debtPayments),
     ) {
         // C02: human-readable timestamp for the Metadata sheet.
         val recalcText = if (lastRecalcAt > 0L) {
@@ -207,31 +208,35 @@ object ExcelExportUtility {
                     // matches the in-app label and the PDF loan statement
                     // column. One field, one name everywhere.
                     add(listOf(t("Name"), t("Phone"), t("Principal"), t("Rate %"), t("Interest Type"),
-                        t("Lent On"), t("Due Date"), t("Paid"), t("Status"), t("Notes")))
+                        t("Lent On"), t("Due Date"), t("Period start"), t("Lifetime"), t("This period"), t("Principal repaid"), t("Interest paid"), t("Outstanding"), t("Status"), t("Notes"), t("ID")))
                     borrowers.forEach { b ->
+                        val totals = history.totals(b)
                         add(listOf(
                             t(b.name), t(b.phone), c(b.amount), n(b.rate), t(b.intType),
-                            dt(b.date), dt(b.due), c(b.paid), t(b.status), t(b.notes),
+                            dt(b.date), dt(b.due), dt(totals.start), c(totals.lifetime), c(totals.period),
+                            c(totals.principal), c(totals.interest), c(totals.outstanding), t(totals.status), t(b.notes), t(b.id),
                         ))
                     }
                 },
-                autoFilterCols = 10,
-                totalsCols = listOf(2, 7),  // SUM Principal + Paid
+                autoFilterCols = 16,
+                totalsCols = listOf(2) + (8..12),
             ),
             Sheet(
                 "Debts",
                 buildList {
                     add(listOf(t("Name"), t("Principal"), t("Rate %"), t("Interest Type"),
-                        t("Date"), t("Due Date"), t("Paid"), t("Notes")))
+                        t("Date"), t("Due Date"), t("Period start"), t("Lifetime"), t("This period"), t("Principal repaid"), t("Interest paid"), t("Outstanding"), t("Status"), t("Notes"), t("ID")))
                     debts.forEach { d ->
+                        val totals = history.totals(d)
                         add(listOf(
                             t(d.name), c(d.amount), n(d.rate), t(d.intType),
-                            dt(d.date), dt(d.due), c(d.paid), t(d.notes),
+                            dt(d.date), dt(d.due), dt(totals.start), c(totals.lifetime), c(totals.period),
+                            c(totals.principal), c(totals.interest), c(totals.outstanding), t(totals.status), t(d.notes), t(d.id),
                         ))
                     }
                 },
-                autoFilterCols = 8,
-                totalsCols = listOf(1, 6),  // SUM Principal + Paid
+                autoFilterCols = 15,
+                totalsCols = listOf(1) + (7..11),
             ),
             Sheet(
                 "Investments",

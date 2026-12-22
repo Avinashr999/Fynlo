@@ -57,12 +57,17 @@ data class MoneyFlowReport(
             val liabilities = debts.associateBy { parent(it.projectId, it.id) }
             val byId = accounts.associateBy { parent(it.projectId, it.id) }
             val byName = accounts.groupBy { parent(it.projectId, it.name) }
+            val linked = mutableMapOf<String, Receipt>()
             val history = mutableListOf<Pair<Receipt, String>>()
             payments.forEach {
                 history += receipt(parent(it.projectId, it.loanId), FlowType.LOAN_RECEIPT, it.date, it.amount) to it.name
+                linked["loan-payment-${it.id}"] = history.last().first
             }
-            debtPayments.forEach {
+            val externalDebts = debtPayments.filter { it.id.startsWith("external-") }
+                .mapTo(hashSetOf()) { parent(it.projectId, it.debtId) }
+            debtPayments.filterNot { it.id.startsWith("external-") }.forEach {
                 history += receipt(parent(it.projectId, it.debtId), FlowType.DEBT_REPAY, it.date, it.amount) to it.name
+                linked["debt-payment-${it.id}"] = history.last().first
             }
             val expected = history.groupBy({ it.first }, { it.second })
             val posted = mutableMapOf<Receipt, Int>()
@@ -112,9 +117,14 @@ data class MoneyFlowReport(
                     FlowType.DEBT_RECEIVED -> borrowed += owner
                     FlowType.LOAN_RECEIPT, FlowType.DEBT_REPAY -> {
                         val key = receipt(owner, kind, t.date, t.amount)
-                        val count = (posted[key] ?: 0) + 1
-                        posted[key] = count
-                        if (count > expected[key].orEmpty().size) issues += "Check payment link"
+                        val identified = t.id.startsWith("loan-payment-") || t.id.startsWith("debt-payment-")
+                        if (identified && linked[t.id] != key) {
+                            issues += "Check payment ID"
+                        } else {
+                            val count = (posted[key] ?: 0) + 1
+                            posted[key] = count
+                            if (count > expected[key].orEmpty().size) issues += "Check payment link"
+                        }
                     }
                     else -> Unit
                 }
@@ -142,8 +152,8 @@ data class MoneyFlowReport(
                         add("${loan.name} · Collection history missing")
                 }
                 liabilities.forEach { (key, debt) ->
-                    if (key !in borrowed) add("${debt.name} · No linked borrowing entry")
-                    if (debt.paid > 0 && (key to FlowType.DEBT_REPAY) !in recorded)
+                    if (key !in borrowed && !debt.id.startsWith("reimburse-external-")) add("${debt.name} · No linked borrowing entry")
+                    if (debt.paid > 0 && key !in externalDebts && (key to FlowType.DEBT_REPAY) !in recorded)
                         add("${debt.name} · Repayment history missing")
                 }
             }

@@ -89,6 +89,7 @@ fun CollectPaymentDialog(
     onDismiss: () -> Unit,
     onConfirm: (Payment, String) -> Unit,
     currencyCode: String = "INR",
+    action: String = "Record",
 ) {
     val today = java.time.LocalDate.now()
     val locale = LocalLocale.current.platformLocale
@@ -167,16 +168,6 @@ fun CollectPaymentDialog(
     }
     val preferredAccount = remember(accountOptions) { preferredMoneyAccount(accountOptions) }
     var selectedAccount by remember(accountOptions) { mutableStateOf(preferredAccount) }
-    var accountManuallyPicked by remember(accountOptions) { mutableStateOf(false) }
-    LaunchedEffect(totalAmount, accountOptions) {
-        if (!accountManuallyPicked && totalAmount > 0.0 && selectedAccount.balance < totalAmount) {
-            accountOptions
-                .filter { it.balance >= totalAmount }
-                .maxByOrNull { it.balance }
-                ?.let { selectedAccount = it }
-        }
-    }
-
     val dateError = remember(borrower.date, paymentAsOf) { InterestPolicy.paymentDateError(borrower.date, paymentAsOf) }
     var confirmFutureDate by remember { mutableStateOf(false) }
     val recordPayment: () -> Unit = recordPayment@{
@@ -226,7 +217,7 @@ fun CollectPaymentDialog(
         )
         onConfirm(payment, selectedAccount.name)
     }
-    FormDialog(title = "Collect payment", subtitle = "From: ${borrower.name}", onDismiss = onDismiss,
+    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss,
         footer = {
             Row(Modifier.fillMaxWidth(), Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -239,7 +230,7 @@ fun CollectPaymentDialog(
                     enabled = isValid && !submitting && dateError == null,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors()
-                ) { Text("Record ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
+                ) { Text("$action ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
             }
         },
     ) {
@@ -507,7 +498,6 @@ fun CollectPaymentDialog(
                                 },
                                 onClick = {
                                     selectedAccount = acct
-                                    accountManuallyPicked = true
                                     expanded = false
                                 }
                             )
@@ -634,16 +624,6 @@ fun PayDebtDialog(
     }
     val preferredAccount = remember(accountOptions) { preferredMoneyAccount(accountOptions) }
     var selectedAccount by remember(accountOptions) { mutableStateOf(preferredAccount) }
-    var accountManuallyPicked by remember(accountOptions) { mutableStateOf(false) }
-    LaunchedEffect(totalAmount, accountOptions) {
-        if (!accountManuallyPicked && totalAmount > 0.0 && selectedAccount.balance < totalAmount) {
-            accountOptions
-                .filter { it.balance >= totalAmount }
-                .maxByOrNull { it.balance }
-                ?.let { selectedAccount = it }
-        }
-    }
-
     val dateError = remember(debt.date, paymentAsOf) { InterestPolicy.paymentDateError(debt.date, paymentAsOf) }
     var confirmFutureDate by remember { mutableStateOf(false) }
     val recordPayment: () -> Unit = recordPayment@{
@@ -693,7 +673,7 @@ fun PayDebtDialog(
         )
         onConfirm(payment, selectedAccount.name)
     }
-    FormDialog(title = "Pay debt", subtitle = "To: ${debt.name}", onDismiss = onDismiss,
+    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss,
         footer = {
             Row(Modifier.fillMaxWidth(), Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -940,7 +920,6 @@ fun PayDebtDialog(
                                 },
                                 onClick = {
                                     selectedAccount = acct
-                                    accountManuallyPicked = true
                                     expanded = false
                                 })
                         }

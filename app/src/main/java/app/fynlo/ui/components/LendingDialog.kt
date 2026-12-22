@@ -70,6 +70,7 @@ fun AddLendingDialog(
 
     val advancedInterestTypes = listOf("Reducing Balance", "Compound Interest") // lean v1: no new "Both"
     val isEdit = initialBorrower != null
+    var correctDate by remember(initialBorrower?.id) { mutableStateOf(false) }
     var submitting by remember(initialBorrower?.id) { mutableStateOf(false) }
 
     FormDialog(title = if (isEdit) "Edit loan" else "New loan", onDismiss = onDismiss) {
@@ -226,7 +227,22 @@ fun AddLendingDialog(
                 Spacer(Modifier.height(16.dp))
                 LendSoftField(rate, "Annual interest rate (%)", KeyboardType.Decimal) { rate = decimalOnly(it) }
                 Spacer(Modifier.height(12.dp))
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Lending date")
+                if (initialBorrower != null) {
+                    Text("Recorded lending date · ${DateUtils.formatToDisplay(initialBorrower.date)}",
+                        style = MaterialTheme.typography.titleSmall)
+                    Text("For a new month, use Change collection period on the loan page. This keeps the loan date and interest history intact.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { correctDate = !correctDate }) {
+                        Text(if (correctDate) "Keep recorded date" else "Correct a mistaken lending date")
+                    }
+                    if (correctDate) {
+                        Text("Changing the actual lending date can recalculate principal and interest and affect prior payments.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                if (initialBorrower == null || correctDate) {
+                    DatePickerField(value = date, onValueChange = { date = it }, label = "Lending date")
+                }
                 Spacer(Modifier.height(12.dp))
                 DatePickerField(value = due, onValueChange = { due = it }, label = "Due date", optional = true)
                 Spacer(Modifier.height(12.dp))
@@ -278,7 +294,8 @@ fun AddLendingDialog(
                             phone = selectedPerson?.phone ?: initialBorrower?.phone ?: "",
                             amount = amount.toDoubleOrNull() ?: 0.0,
                             rate = rate.toDoubleOrNull() ?: 0.0,
-                            date = DateUtils.parseInput(date),
+                            date = if (initialBorrower != null && (!correctDate || date == DateUtils.formatToDisplay(initialBorrower.date)))
+                                initialBorrower.date else DateUtils.parseInput(date),
                             due = if (due.isNotEmpty()) DateUtils.parseInput(due) else "",
                             intType = selectedType,
                             compoundFrequency = if (selectedType == "Compound Interest") compoundFrequency

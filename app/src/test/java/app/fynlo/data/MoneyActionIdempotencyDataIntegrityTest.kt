@@ -207,6 +207,11 @@ class MoneyActionIdempotencyDataIntegrityTest {
         repeat(2) {
             repository.insertPaymentWithDest(Payment("p$it", "loan", loan.name, "2025-02-01", "Interest Only", 5.0, interest = 5.0), "Cash")
         }
+        // Legacy receipts have no payment ID. Even identical dates and amounts cannot identify them.
+        db.dao().getAllTransactionsList().forEachIndexed { index, txn ->
+            db.dao().deleteTransaction(txn)
+            db.dao().insertTransaction(txn.copy(id = "legacy-$index"))
+        }
         val receipt = db.dao().getAllTransactionsList().first()
         assertTrue(runCatching { repository.deleteTransaction(receipt) }.isFailure)
         assertEquals(2, db.dao().getPaymentsForLoanOnce("loan").size)

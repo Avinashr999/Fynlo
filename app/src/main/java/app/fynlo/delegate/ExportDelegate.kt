@@ -73,9 +73,12 @@ class ExportDelegate(
         ctx.repository.restoreDataFromJson(json)
     }
 
+    private suspend fun history() = app.fynlo.logic.StatementHistory(paymentsFlow.value, debtPaymentsFlow.value,
+        app.fynlo.data.UserPreferences.collectionStarts(ctx.context).first())
+
     suspend fun exportToCSV(): String {
         val csv = app.fynlo.logic.ExportUtility.generateCSV(
-            transactionsFlow.value, borrowersFlow.value, investmentsFlow.value
+            transactionsFlow.value, borrowersFlow.value, investmentsFlow.value, history()
         )
         app.fynlo.data.Analytics.dataExported("csv")
         return csv
@@ -83,6 +86,7 @@ class ExportDelegate(
 
     suspend fun exportDataToCSV(scope: String): String {
         val csv = app.fynlo.logic.ExportUtility.generateDataExportCSV(
+            history = history(),
             scope = scope,
             accounts = accountsFlow.value,
             transactions = transactionsFlow.value,
@@ -106,6 +110,7 @@ class ExportDelegate(
         app.fynlo.logic.ExportUtility.generatePDF(
             outputStream, financialSummaryFlow.value,
             transactionsFlow.value, borrowersFlow.value, investmentsFlow.value,
+            history = history(),
             lastRecalcAt = recalcAt,
             currencyCode = currencyCode,
             projectName = currentProjectFlow.value?.name ?: "Personal",
@@ -125,6 +130,7 @@ class ExportDelegate(
     ) {
         app.fynlo.logic.ExportUtility.generateDataExportPDF(
             outputStream = outputStream,
+            history = history(),
             scope = scope,
             accounts = accountsFlow.value,
             transactions = transactionsFlow.value,
@@ -156,6 +162,7 @@ class ExportDelegate(
             investmentsFlow.value,
             paymentsFlow.value,
             debtPaymentsFlow.value,
+            history = history(),
             lastRecalcAt = recalcAt,
             summary      = financialSummaryFlow.value,
             currencyCode = currentProjectFlow.value?.currency ?: "INR",
