@@ -9,6 +9,9 @@ import app.fynlo.data.model.*
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -44,6 +47,8 @@ class SyncManager(
     val lastSuccessfulSync: StateFlow<Long> = confirmed
     private val slow = MutableStateFlow(false)
     val syncTakingLonger: StateFlow<Boolean> = slow
+    private val historyRetry = MutableStateFlow(0L)
+    private val serverHistory = MutableStateFlow<Map<String, NetWorthSnapshot>?>(null)
     private val revisions = ServerRevisions()
     private var refreshRetry: Job? = null
     private val refreshLock = kotlinx.coroutines.sync.Mutex()
@@ -188,6 +193,7 @@ class SyncManager(
                 progress.listener("refresh", SyncStatus.Error("Review pending corrections."))
                 return true
             }
+            historyRetry.value++
             progress.listener("refresh", null)
             return true
         } catch (e: Exception) {
@@ -222,6 +228,21 @@ class SyncManager(
                                     doc.getString("projectId"),
                                 )
                             })
+                        }
+                        if (name == HISTORY) {
+                            if (snap.metadata.isFromCache || snap.metadata.hasPendingWrites()) {
+                                serverHistory.value = null
+                                progress.listener("history-upload", null)
+                            } else {
+                                val confirmedRows = snap.documents.associate {
+                                    it.id to historyDocument(it.id, requireNotNull(it.data))
+                                }
+                                // Keep initial sync pending until Room has received all dates.
+                                if (serverHistory.value != confirmedRows) {
+                                    progress.listener("history-upload", SyncStatus.Syncing)
+                                    serverHistory.value = confirmedRows
+                                }
+                            }
                         }
                         for (change in snap.documentChanges) {
                             ensureActive()
@@ -315,6 +336,38 @@ class SyncManager(
                         slow.value = true
                     }
                 }
+        }
+        listen(HISTORY) { /* The complete server snapshot is reconciled below. */ }
+        // Re-read confirmed data after a cache-only snapshot even when Firestore
+        // reports no document changes. Never feed financial entries from history.
+        scope.launch {
+            val remote = FirestoreRepository(userId)
+            combine(serverHistory, dao.observeHistory(), historyRetry) { server, local, _ ->
+                server?.let { it to local }
+            }.filterNotNull().collect { (server, local) ->
+                try {
+                    if (serverHistory.value != server) return@collect
+                    val byDate = local.associateBy { it.date }
+                    val incoming = mutableListOf<NetWorthSnapshot>()
+                    val pending = mutableListOf<NetWorthSnapshot>()
+                    for ((date, row) in server) {
+                        val current = byDate[date]
+                        val winner = preferredHistory(current, row)
+                        if (winner != current) incoming.add(row)
+                        if (winner != row) pending.add(winner)
+                    }
+                    if (incoming.isNotEmpty()) dao.mergeHistory(incoming)
+                    pending.addAll(local.filter { it.date !in server })
+                    if (pending.isNotEmpty()) {
+                        progress.listener("history-upload", SyncStatus.Syncing)
+                        remote.publishHistory(pending)
+                    }
+                    if (serverHistory.value == server) progress.listener("history-upload", null)
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    progress.listener("history-upload", SyncStatus.Error("Net worth history needs review."))
+                }
+            }
         }
         listen("borrowers") { change ->
             val doc = change.document
@@ -853,6 +906,8 @@ class SyncManager(
         listeners.forEach { it.remove() }
         listeners.clear()
         scope.cancel()
+        serverHistory.value = null
+        progress.listener("history-upload", null)
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     }
 

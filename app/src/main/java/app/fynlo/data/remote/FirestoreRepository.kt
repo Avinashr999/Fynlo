@@ -251,6 +251,25 @@ class FirestoreRepository(private val userId: String) {
 
     // ── Investment Valuations ────────────────────────────────────────────────
 
+    internal suspend fun publishHistory(rows: List<NetWorthSnapshot>) {
+        for (batch in rows.chunked(40)) {
+            retryCloudWrite {
+                val job = currentCoroutineContext()
+                db.runTransaction { tx ->
+                    job.ensureActive()
+                    check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
+                    val docs = batch.map { row -> row to tx.get(col(HISTORY).document(row.historyKey())) }
+                    for ((row, doc) in docs) {
+                        val stored = doc.data?.let { historyDocument(doc.id, it) }
+                        val winner = preferredHistory(stored, row)
+                        if (winner != stored) tx.set(doc.reference, winner.toFirestoreMap())
+                    }
+                    Unit
+                }.await()
+            }
+        }
+    }
+
     suspend fun setValuation(v: InvestmentValuation) { write(col("investment_valuations").document(v.id), v.toFirestoreMap()) }
 
     // ── Debts ─────────────────────────────────────────────────────────────────

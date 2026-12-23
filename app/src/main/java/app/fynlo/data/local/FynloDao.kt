@@ -473,6 +473,18 @@ interface FynloDao {
     @Query("SELECT * FROM net_worth_snapshots ORDER BY date")
     suspend fun getAllNetWorthSnapshotsList(): List<app.fynlo.data.model.NetWorthSnapshot>
 
+    @Query("SELECT * FROM net_worth_snapshots ORDER BY date")
+    fun observeHistory(): kotlinx.coroutines.flow.Flow<List<app.fynlo.data.model.NetWorthSnapshot>>
+
+    @androidx.room.Transaction
+    suspend fun mergeHistory(rows: List<app.fynlo.data.model.NetWorthSnapshot>) {
+        for (row in rows) {
+            val old = getNetWorthSnapshotForDate(row.date)
+            val merged = app.fynlo.data.remote.preferredHistory(old, row)
+            if (merged != old) insertNetWorthSnapshot(merged)
+        }
+    }
+
     @Query("SELECT * FROM net_worth_snapshots WHERE projectId = :pid ORDER BY date DESC")
     suspend fun getNetWorthSnapshotsOnce(pid: String): List<app.fynlo.data.model.NetWorthSnapshot>
 

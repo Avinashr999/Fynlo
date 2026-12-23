@@ -176,6 +176,20 @@ class CorrectionEngineTest {
         }
     }
 
+    @Test fun restoringHistoryTwiceLeavesLedgerIntact() = runBlocking {
+        val rows = (0..62).map {
+            app.fynlo.data.model.NetWorthSnapshot(java.time.LocalDate.now().minusDays(it.toLong()).toString(),
+                100.01, 110.01, 10.0, createdAt = 1)
+        }
+        repeat(2) { repo.dao.mergeHistory(rows) }
+        assertEquals(rows.reversed(), repo.dao.getAllNetWorthSnapshotsList())
+        val conflict = rows.last().copy(projectId = "parents")
+        assertTrue(runCatching { repo.dao.mergeHistory(listOf(rows.first().copy(createdAt = 2), conflict)) }.isFailure)
+        assertEquals(rows.reversed(), repo.dao.getAllNetWorthSnapshotsList())
+        assertEquals(listOf(item), repo.dao.getAllTransactionsList())
+        assertEquals(listOf(account), repo.dao.getAllAccountsList())
+    }
+
     @Test fun failedBackupDoesNotCommit() = runBlocking {
         val plan = preview()
         File(folder.root, "corrections").writeText("blocked")

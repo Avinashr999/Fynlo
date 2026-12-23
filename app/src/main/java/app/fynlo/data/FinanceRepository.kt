@@ -3445,6 +3445,7 @@ class FinanceRepository(
             dao.getAllGoals().first().forEach        { push("goal:${it.id}")        { fs.setGoal(it) } }
             dao.getAllProjects().first().forEach     { push("project:${it.id}")     { fs.setProject(it) } }
             dao.getAllRecurringTransactionsOnce().forEach { push("recurring:${it.id}") { fs.setRecurring(it) } }
+            push("history") { fs.publishHistory(dao.getAllNetWorthSnapshotsList()) }
             dao.getAllValuationsOnce().forEach       { push("valuation:${it.id}")   { fs.setValuation(it) } }
             dao.getAllAuditEventsOnce().forEach      { push("audit:${it.id}")       { fs.setAuditEvent(it) } }
             dao.getAllMonthlyCloses().first().forEach { push("month") { fs.setMonthlyClose(it) } }

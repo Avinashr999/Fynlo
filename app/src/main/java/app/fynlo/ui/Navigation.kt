@@ -374,8 +374,11 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     }
 
     val ledgerDay by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
-    LaunchedEffect(navProject?.id, ledgerDay) {
-        if (navProject == null) return@LaunchedEffect
+    // A restore can deliver accounts before debts. Wait for the initial server
+    // comparison before capturing totals, while keeping offline capture available.
+    val historyReady = !hasCloudAccount || syncStatus == SyncStatus.Synced || syncStatus == SyncStatus.Offline
+    LaunchedEffect(navProject?.id, ledgerDay, historyReady) {
+        if (navProject == null || !historyReady) return@LaunchedEffect
         // Use UI totals only as a change signal. The saved amounts come from one Room read.
         viewModel.financialSummary.map {
             Triple(it.totalAssets, it.totalDebtPrincipal, it.totalDebtInterest)

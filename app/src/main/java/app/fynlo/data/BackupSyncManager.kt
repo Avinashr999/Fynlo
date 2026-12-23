@@ -60,6 +60,7 @@ internal class BackupSyncManager(
             ctx.dao.getAllGoals().first().forEach        { push("goal:${it.id}")        { fs.setGoal(it) } }
             ctx.dao.getAllProjects().first().forEach     { push("project:${it.id}")     { fs.setProject(it) } }
             ctx.dao.getAllRecurringTransactionsOnce().forEach { push("recurring:${it.id}") { fs.setRecurring(it) } }
+            push("history") { fs.publishHistory(ctx.dao.getAllNetWorthSnapshotsList()) }
             ctx.dao.getAllValuationsOnce().forEach       { push("valuation:${it.id}")   { fs.setValuation(it) } }
             ctx.dao.getAllAuditEventsOnce().forEach      { push("audit:${it.id}")       { fs.setAuditEvent(it) } }
             ctx.dao.getAllMonthlyCloses().first().forEach { push("month") { fs.setMonthlyClose(it) } }
