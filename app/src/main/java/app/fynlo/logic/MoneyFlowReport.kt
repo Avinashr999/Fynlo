@@ -73,6 +73,8 @@ data class MoneyFlowReport(
             val posted = mutableMapOf<Receipt, Int>()
             val disbursed = mutableSetOf<Parent>()
             val borrowed = mutableSetOf<Parent>()
+            transactions.filter { it.category == "Lending" && it.isGeneratedJournalEntry() &&
+                "outside_funding" in it.tags.split(",") }.forEach { disbursed += parent(it.projectId, it.ref) }
             val entries = transactions.distinctBy { parent(it.projectId, it.id) }.mapNotNull { t ->
                 if (t.isGeneratedJournalEntry() || !t.amount.isFinite() || t.amount <= 0) return@mapNotNull null
                 val category = t.category.trim().lowercase()

@@ -22,7 +22,7 @@ import app.fynlo.FinanceViewModel
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.MoneyTrail
 import app.fynlo.logic.TransactionOrdering
-import app.fynlo.logic.matchesAccount
+import app.fynlo.logic.isCashMovementFor
 import java.util.Locale
 import app.fynlo.ui.theme.*
 
@@ -38,7 +38,7 @@ fun AccountStatementScreen(
     val currentProject by viewModel.currentProject.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
     val currencySymbol = app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)
-    val account      = accounts.find { it.name == accountName }
+    val account      = accounts.singleOrNull { it.name == accountName }
     val locale       = LocalLocale.current.platformLocale
     val hidden by viewModel.isPrivacyMode.collectAsState()
     fun money(value: Double) = if (hidden) "Hidden" else CurrencyFormatter.exact(value, currencyCode, locale)
@@ -46,7 +46,7 @@ fun AccountStatementScreen(
     // C03b Stage #1b-2 (3.2.88) — match by immutable account id first
     // (rename-safe), fall back to stored name for legacy orphan rows.
     val accountTransactions = transactions
-        .filter { it.matchesAccount(accountId = account?.id ?: "", accountName = accountName) }
+        .filter { account != null && it.isCashMovementFor(account) }
         .let(TransactionOrdering::newestFirst)
     val balanceImpactsByTransaction = remember(transactions, accounts) {
         buildBalanceImpactsByTransaction(transactions, accounts)
@@ -75,7 +75,7 @@ fun AccountStatementScreen(
         topBar = {
             LedgerDetailTopBar(
                 title = accountName,
-                subtitle = "Account statement",
+                subtitle = "Account statement · ${currentProject?.name ?: "Personal"}",
                 onNavigateBack = onNavigateBack,
             ) {
                 IconButton(onClick = { showEditDialog = true }) {
@@ -116,9 +116,12 @@ fun AccountStatementScreen(
                             color = if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurface)
                         accountTrail?.let { trail ->
-                            StatementLine("Opening balance", money(trail.openingBalance))
+                            StatementLine("Inferred opening", money(trail.openingBalance))
                             StatementLine("Money in", money(trail.moneyIn), app.fynlo.ui.theme.LedgerIncome)
                             StatementLine("Money out", money(trail.moneyOut), MaterialTheme.colorScheme.error)
+                            if (!hidden) key(account.id) {
+                                ReconcilePanel(account, accountTransactions, currencyCode)
+                            }
                         }
                     }
                 }

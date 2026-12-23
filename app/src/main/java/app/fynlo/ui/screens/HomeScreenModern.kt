@@ -53,7 +53,7 @@ import java.util.Locale
  * color. Reuses the exact data bindings and interactions of HomeScreen.
  */
 @Composable
-fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -> Unit = {}) {
+fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateToScreen: (String) -> Unit = {}) {
     LaunchedEffect(Unit) { app.fynlo.data.Analytics.screenView("Home") }
     val haptic            = LocalHapticFeedback.current
     val summary           by viewModel.financialSummary.collectAsState()
@@ -371,12 +371,15 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
 
         val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
         var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
+        var explain by remember(currentProjectId) { mutableStateOf(false) }
+        if (explain && !isPrivacy) WorthDetails(viewModel, onNavigateToScreen, { explain = false })
         LedgerDashboardSummary(
             netWorth = fmt(summary.netWorth),
             assets = fmt(summary.totalAssets),
             debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
             freshness = lastUpdatedLabel,
             onNetWorth = { onNavigateToScreen("net_worth_hist") },
+            onExplain = { if (!isPrivacy) explain = true },
             onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
             onDebts = { onNavigateToScreen("loans_hub?tab=1") },
         )
@@ -384,7 +387,9 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
             Column(Modifier.padding(vertical = 8.dp)) {
                 NeoInsightRow("Bank balances", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
                 NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
-                NeoInsightRow("Investments and interest loans", fmt(summary.totalInvestments + summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.GROWING_ASSETS }
+                NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
+                NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
+                TextButton({ explain = true }) { Text("Explain net worth and recent changes") }
                 NeoInsightRow("Interest-free loans", fmt(summary.totalHandLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.HAND_LOANS }
             }
         }
@@ -408,7 +413,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
                 TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
             } else {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                NeoAction("Income", Icons.Default.SouthWest, LedgerIncome, Modifier.weight(1f)) { addTxnIncome = true; showAddTxn = true }
+                NeoAction("Add", Icons.Default.Add, LedgerIncome, Modifier.weight(1f)) { onAdd() }
                 NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
                 NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
                     transferFromAccount = null
@@ -524,7 +529,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onNavigateToScreen: (String) -
 }
 private const val CLOSED_ACCOUNT_MARKER = "[fynlo:closed-account]"
 
-private fun Account.isClosedAccount(): Boolean = notes.contains(CLOSED_ACCOUNT_MARKER)
+internal fun Account.isClosedAccount(): Boolean = notes.contains(CLOSED_ACCOUNT_MARKER)
 
 private fun Account.isCashInHandAccount(): Boolean {
     val normalizedType = type.trim().lowercase()
@@ -1600,7 +1605,7 @@ private fun AccountManageDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AccountTransferDialog(
+internal fun AccountTransferDialog(
     from: Account?,
     accounts: List<Account>,
     currencyCode: String,

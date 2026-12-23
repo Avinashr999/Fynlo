@@ -16,7 +16,7 @@ import app.fynlo.ui.components.FormDialog
 import java.time.LocalDate
 
 @Composable
-private fun <T> Pick(label: String, options: List<T>, selected: T?, describe: (T) -> String, choose: (T) -> Unit) {
+internal fun <T> Pick(label: String, options: List<T>, selected: T?, describe: (T) -> String, choose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton({ open = true }, enabled = options.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
@@ -32,12 +32,12 @@ private fun <T> Pick(label: String, options: List<T>, selected: T?, describe: (T
 
 private val inputDate = java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu")
     .withResolverStyle(java.time.format.ResolverStyle.STRICT)
-private fun iso(value: String) = runCatching { LocalDate.parse(value, inputDate).toString() }.getOrDefault("")
-private fun todayText() = LocalDate.now().format(inputDate)
-private fun Account.label() = "$name #${id.takeLast(6)}"
+internal fun iso(value: String) = runCatching { LocalDate.parse(value, inputDate).toString() }.getOrDefault("")
+internal fun todayText() = LocalDate.now().format(inputDate)
+internal fun Account.label() = "$name #${id.takeLast(6)}"
 
 @Composable
-private fun AmountInput(value: String, change: (String) -> Unit) {
+internal fun AmountInput(value: String, change: (String) -> Unit) {
     OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text("Amount") }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }

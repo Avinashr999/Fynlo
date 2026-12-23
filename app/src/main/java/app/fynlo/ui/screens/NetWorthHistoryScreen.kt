@@ -57,7 +57,7 @@ private class HistoryFormat(val currency: String, val locale: Locale, val hidden
 }
 
 @Composable
-fun NetWorthHistoryScreen(viewModel: FinanceViewModel) {
+fun NetWorthHistoryScreen(viewModel: FinanceViewModel, navigate: (String) -> Unit) {
     val summary by viewModel.financialSummary.collectAsState()
     val project by viewModel.currentProject.collectAsState()
     val hidden by viewModel.isPrivacyMode.collectAsState()
@@ -67,6 +67,8 @@ fun NetWorthHistoryScreen(viewModel: FinanceViewModel) {
         HistoryFormat(project?.currency ?: "INR", locale, hidden)
     }
     key(project?.id) {
+        var explain by remember { mutableStateOf(false) }
+        if (explain && !hidden) WorthDetails(viewModel, navigate, { explain = false }, showHistory = false)
         val history = remember(viewModel) { viewModel.getAllNetWorthHistory() }
         val rows by history.collectAsState(initial = emptyList())
         val timeline = remember(rows, today) { NetWorthTimeline.from(rows, today) }
@@ -95,6 +97,7 @@ fun NetWorthHistoryScreen(viewModel: FinanceViewModel) {
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                             color = format.tint(change), modifier = Modifier.padding(top = 4.dp))
                     }
+                    if (!hidden) TextButton({ explain = true }) { Text("Explain this balance and change") }
                     HorizontalDivider(Modifier.padding(vertical = 14.dp))
                     DetailLine("Assets", format.money(summary.totalAssets))
                     DetailLine("Debts", format.money(summary.totalDebtPrincipal + summary.totalDebtInterest))

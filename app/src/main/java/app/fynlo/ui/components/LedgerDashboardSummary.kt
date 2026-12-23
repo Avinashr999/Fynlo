@@ -24,6 +24,7 @@ fun LedgerDashboardSummary(
     debts: String,
     freshness: String,
     onNetWorth: () -> Unit,
+    onExplain: () -> Unit = onNetWorth,
     onAssets: () -> Unit,
     onDebts: () -> Unit,
 ) {
@@ -43,7 +44,7 @@ fun LedgerDashboardSummary(
                 emphasis.animateTo(1f, androidx.compose.animation.core.tween(200))
             } else emphasis.snapTo(1f)
         }
-        Text(netWorth, Modifier.fillMaxWidth().clickable(onClick = onNetWorth),
+        Text(netWorth, Modifier.fillMaxWidth().clickable(onClick = onExplain),
             style = MaterialTheme.typography.displaySmall, maxLines = 1,
             autoSize = TextAutoSize.StepBased(15.sp, 34.sp), fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary.copy(alpha = emphasis.value))

@@ -1,5 +1,7 @@
 package app.fynlo.ui.components
 
+import app.fynlo.logic.needsDedicatedForm
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -89,7 +91,7 @@ fun AddTransactionDialog(
     // for user-supplied categories.
     val categories = remember(isIncome) {
         (if (isIncome) app.fynlo.data.Categories.INCOME
-         else          app.fynlo.data.Categories.EXPENSE) + "Custom"
+         else          app.fynlo.data.Categories.EXPENSE).filterNot(::needsDedicatedForm) + "Custom"
     }
     var selectedCategory by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
@@ -112,7 +114,7 @@ fun AddTransactionDialog(
     }
 
     LaunchedEffect(isIncome) {
-        val recent = rememberLastCategory(isIncome)
+        val recent = rememberLastCategory(isIncome)?.takeUnless(::needsDedicatedForm)
         when {
             recent == null -> {
                 selectedCategory = ""
@@ -357,7 +359,7 @@ fun AddTransactionDialog(
                     },
                     enabled = run {
                         val amt = amount.toDoubleOrNull() ?: 0.0
-                        amt > 0.0 && selectedCategory.isNotBlank() &&
+                        amt > 0.0 && !needsDedicatedForm(previewCategory) && selectedCategory.isNotBlank() &&
                             (selectedCategory != "Custom" || customCategory.isNotBlank()) &&
                             matches.all { it.key in accepted } && !submitting
                     },
@@ -368,6 +370,7 @@ fun AddTransactionDialog(
                         amt <= 0.0                                            -> "Enter an amount to continue"
                         selectedCategory.isBlank()                            -> "Pick a category to continue"
                         selectedCategory == "Custom" && customCategory.isBlank() -> "Type a custom category to continue"
+                        needsDedicatedForm(previewCategory) -> "Use Add on Home to choose the loan, investment or transfer."
                         matches.any { it.key !in accepted } -> "Review possible duplicates before saving."
                         else                                                  -> null
                     }

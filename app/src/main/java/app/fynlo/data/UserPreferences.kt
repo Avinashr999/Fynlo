@@ -26,6 +26,19 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  * biometric/crypto APIs require synchronous access.
  */
 object UserPreferences {
+    private fun statementKey(account: app.fynlo.data.model.Account) =
+        stringPreferencesKey("statement_${account.projectId.length}_${account.projectId}_${account.id}")
+
+    internal fun statementCheck(context: Context, account: app.fynlo.data.model.Account) =
+        context.dataStore.data.map { preferences ->
+            preferences[statementKey(account)]?.let { Json.decodeFromString<app.fynlo.logic.StatementCheck>(it) }
+        }
+
+    internal suspend fun saveStatementCheck(context: Context, account: app.fynlo.data.model.Account,
+        check: app.fynlo.logic.StatementCheck) {
+        context.dataStore.edit { it[statementKey(account)] = Json.encodeToString(check) }
+    }
+
 
     private const val COLLECTION_PREFIX = "loan_collection_start_"
 

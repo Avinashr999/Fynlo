@@ -40,7 +40,7 @@ internal suspend fun FinanceRepository.previewGroup(
         }
     }
     for (part in lines) {
-        requireInvestmentPreview(part.date, project)
+        requireOpenPreview(part.date, project)
         require(part.amount.validMoney() && listOfNotNull(part.account, part.loan, part.newLoan).size == 1) {
             "Choose exactly one source per line and enter amounts to two decimal places."
         }
@@ -89,7 +89,7 @@ internal suspend fun FinanceRepository.previewWithdrawal(
     i: Investment, amount: Double, account: Account, date: String, capitalOnly: Boolean,
     evidence: String, existing: Transaction?,
 ) {
-    requireInvestmentPreview(date, i.projectId)
+    requireOpenPreview(date, i.projectId)
     require(account.id.isNotBlank() && account.projectId == i.projectId)
     val later = dao.getTransactionsByRef(i.id).any { it.category == "Investment Returns" && it.date > date } ||
         dao.getAllValuationsOnce().any { it.investmentId == i.id && it.date > date }
@@ -98,7 +98,7 @@ internal suspend fun FinanceRepository.previewWithdrawal(
 }
 
 internal suspend fun FinanceRepository.previewArchive(i: Investment) {
-    requireInvestmentPreview(LocalDate.now().toString(), i.projectId)
+    requireOpenPreview(LocalDate.now().toString(), i.projectId)
     require(i.canArchive && dao.getInvestmentById(i.id) == i) { "Only fully withdrawn holdings can close." }
     val receipts = dao.getTransactionsByRef(i.id).filter { it.isReturnFor(i) }
     require(abs(receipts.sumOf { it.amount } - i.withdrawn) < 0.005) { "Reconcile return receipts before closing." }
@@ -124,7 +124,7 @@ internal fun Transaction.route() = tags.split(",").firstOrNull { it.startsWith(R
 internal suspend fun FinanceRepository.previewRoute(
     i: Investment, receipt: Transaction, repayment: Transaction, transfer: Transaction?, otherSource: Boolean,
 ) {
-    requireInvestmentPreview(receipt.date, i.projectId)
+    requireOpenPreview(receipt.date, i.projectId)
     require(dao.getInvestmentById(i.id) == i && receipt.isReturnFor(i) && receipt.route() == null &&
         repayment.isRepaymentFor(i.projectId) && dao.getDebtById(repayment.ref)?.projectId == i.projectId &&
         listOfNotNull(receipt, repayment, transfer).all { dao.getTransactionById(it.id) == it &&

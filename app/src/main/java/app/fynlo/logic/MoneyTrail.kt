@@ -64,7 +64,8 @@ object MoneyTrail {
         val principalCollected = InterestPolicy.borrowerPrincipalPaid(borrower, payments)
         val interestCollected = payments.sumOf(InterestPolicy::paymentInterestAmount)
         val disbursedFrom = borrower.sourceAccount.ifBlank {
-            fundingTxn?.displayFromAcct(accountIdToName).orEmpty()
+            if (fundingTxn?.tags?.split(",")?.contains("outside_funding") == true) "Outside this ledger"
+            else fundingTxn?.displayFromAcct(accountIdToName).orEmpty()
         }.ifBlank { "Unknown account" }
 
         return BorrowerMoneyTrail(
@@ -137,7 +138,7 @@ object MoneyTrail {
     fun account(account: Account, transactions: List<Transaction>): AccountMoneyTrail {
         var moneyIn = 0.0
         var moneyOut = 0.0
-        val matched = transactions.filter { it.matchesAccount(account.id, account.name) }
+        val matched = transactions.filter { it.isCashMovementFor(account) }
         matched.forEach { txn ->
             when (txn.type.lowercase()) {
                 "income" -> if (txn.matchesToAccount(account)) moneyIn += txn.amount

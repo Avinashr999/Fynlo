@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import app.fynlo.ui.screens.FundingDialog
+import app.fynlo.ui.screens.GuidedEntry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -222,7 +223,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     val topBarBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
     LaunchedEffect(baseRoute) { topBarState.heightOffset = 0f; topBarState.contentOffset = 0f }
 
-    // C07 fix (UX_AUDIT §C07): the Scaffold FAB opens the QuickActionMenu
+    // C07 fix (UX_AUDIT §C07): the Home Add button opens GuidedEntry
     // (all transaction types). Hide it on screens that have their own
     // contextual add-affordance — otherwise the user sees two FABs (or a
     // FAB + an `+` icon in the header) competing for the same intent.
@@ -774,6 +775,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 }
                 ledgerPage(Screen.Home.route) {
                     HomeScreenModern(
+                        onAdd = { showSheet = true },
                         viewModel = viewModel,
                         onNavigateToScreen = { route -> navController.navigate(route) }
                     )
@@ -877,7 +879,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 ledgerPage(Screen.Monthly.route)    { MonthlySummaryScreen(viewModel) }
                 ledgerPage(Screen.ProfitLoss.route) { ProfitLossScreen(viewModel) }
                 ledgerPage(Screen.DebtPayoff.route) { DebtPayoffScreen(viewModel) }
-                ledgerPage(Screen.NetWorthH.route)  { NetWorthHistoryScreen(viewModel) }
+                ledgerPage(Screen.NetWorthH.route)  { NetWorthHistoryScreen(viewModel) { navController.navigate(it) } }
                 ledgerPage(Screen.MoneyFlow.route)   { MoneyFlowScreen(viewModel) }
                 ledgerPage(Screen.LoanCalc.route)    { LoanCalculatorScreen() }
                 ledgerPage(Screen.Calendar.route) {
@@ -953,85 +955,20 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             }
 
             if (showSheet && !privacy.value) {
-                ModalBottomSheet(
-                    onDismissRequest = { showSheet = false },
-                    sheetState = sheetState
-                ) {
-                    QuickActionMenu(
-                        navController = navController,
-                        onActionClick = { actionType ->
-                            showSheet = false
-                            when (actionType) {
-                                "expense" -> { addTxnIsIncome = false; showExpenseDialog = true }
-                                "income"  -> { addTxnIsIncome = true; showExpenseDialog = true }
-                                "lending" -> showLendingDialog = true
-                                "debt" -> showDebtDialog = true
-                                "invest" -> showInvestmentDialog = true
-                            }
-                        }
-                    )
+                GuidedEntry(viewModel, { showSheet = false }) { action ->
+                    showSheet = false
+                    when (action) {
+                        "expense", "income" -> { addTxnIsIncome = action == "income"; showExpenseDialog = true }
+                        "lending" -> showLendingDialog = true
+                        "debt" -> showDebtDialog = true
+                        "invest" -> showInvestmentDialog = true
+                        "projects" -> navController.navigate(Screen.Projects.route)
+                        "wizard" -> navController.navigate(Screen.FlowWizard.route)
+                    }
                 }
             }
             } // close Column
         }
-    }
-}
-
-@Composable
-fun QuickActionMenu(navController: NavController, onActionClick: (String) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            "Quick Log",
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            ActionItem(Icons.Default.Remove, "Expense", SemanticRed) { onActionClick("expense") }
-            ActionItem(Icons.Default.Add, "Income", Emerald500) { onActionClick("income") }
-            ActionItem(Icons.Default.Handshake, "Lend", SemanticBlue) { onActionClick("lending") }
-            ActionItem(Icons.Default.CreditCard, "Debt", SemanticAmber) { onActionClick("debt") }
-            ActionItem(Icons.AutoMirrored.Filled.ShowChart, "Invest", Carbon500) { onActionClick("invest") }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        TextButton(onClick = { navController.navigate(Screen.FlowWizard.route) }) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = Emerald500)
-            Spacer(Modifier.width(6.dp))
-            Text("Use Smart Flow Wizard", color = Emerald500, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
-fun ActionItem(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            },
-            modifier = Modifier.size(54.dp),
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = color.copy(alpha = 0.12f),
-                contentColor = color
-            )
-        ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(26.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 

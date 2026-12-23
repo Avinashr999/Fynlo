@@ -222,8 +222,8 @@ class FinanceRepository(
         requireInvestmentValue(investment.currentVal)
     }
 
-    internal suspend fun requireInvestmentPreview(date: String, project: String) {
-        check(simulation) { "Preview and approve this investment change first." }
+    internal suspend fun requireOpenPreview(date: String, project: String) {
+        check(simulation) { "Preview and approve this change first." }
         require(java.time.LocalDate.parse(date) <= java.time.LocalDate.now()) { "Choose today or earlier." }
         requireOpenDate(date, project)
     }
@@ -750,8 +750,12 @@ class FinanceRepository(
 
     suspend fun insertTransaction(transaction: Transaction) = postTransaction(transaction, null)
 
-    internal suspend fun insertReviewedTransaction(transaction: Transaction, approved: Set<String>) =
+    internal suspend fun insertReviewedTransaction(transaction: Transaction, approved: Set<String>) {
+        require(!app.fynlo.logic.needsDedicatedForm(transaction.category)) {
+            "Choose the matching action from Home to link this entry."
+        }
         postTransaction(transaction, approved)
+    }
 
     private suspend fun postTransaction(transaction: Transaction, approved: Set<String>?) {
         // C03a Stage 2: scrub forbidden literal categories ("Expense" / "Income"
