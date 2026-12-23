@@ -2,7 +2,6 @@ package app.fynlo.data
 
 import androidx.room.withTransaction
 import app.fynlo.data.model.*
-import app.fynlo.data.remote.FirestoreRepository
 import app.fynlo.logic.Ids
 import kotlinx.coroutines.flow.first
 import java.io.File
@@ -57,47 +56,47 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
     }
 
     suspend fun apply(plan: CorrectionPlan, project: String) {
-        val uploads = mutableListOf<suspend FirestoreRepository.() -> Unit>()
+        var approved: CorrectionPlan? = null
         val session = repo.syncManager
         db.withTransaction {
             val current = snapshot()
             val a = plan.before
             val now = System.currentTimeMillis()
             val b = plan.after.stampChanges(a, now)
-            val marker = AuditEvent(id = Ids.newId(), entityType = "correction", entityId = plan.id,
+            val history = plan.periodHistory(now)
+            val marker = AuditEvent(id = plan.id, entityType = "correction", entityId = plan.id,
                 title = plan.title, projectId = project, timestamp = now,
                 action = if (plan.recovery) "RECOVER" else "APPLY")
-            val target = b.copy(auditEvents = (b.auditEvents + marker).sortedBy { it.id })
-            approveCorrection(plan.copy(after = target), current, today(), store) {
-                persist(a, target, now, uploads)
+            val target = b.copy(auditEvents = (b.auditEvents + marker + history).sortedBy { it.id })
+            val finalPlan = plan.copy(after = target)
+            check(finalPlan.cloudRows().size <= 450) { "Review fewer changes at once." }
+            approveCorrection(finalPlan, current, today(), store) {
+                approved = finalPlan
+                persist(a, target, now)
                 check(repo.syncManager === session && snapshot() == target) {
                     "Correction did not match the preview. Changes rolled back."
                 }
             }
         }
         if (repo.syncManager === session && session.userId == plan.before.userId) {
-            uploads.forEach { repo.syncForSession(session, it) }
+            session.queueCorrection(checkNotNull(approved))
         }
     }
 
-    private suspend fun persist(a: BackupData, b: BackupData, now: Long,
-        uploads: MutableList<suspend FirestoreRepository.() -> Unit>) {
+    private suspend fun persist(a: BackupData, b: BackupData, now: Long) {
         for ((old, new) in changes(a.accounts, b.accounts) { it.id }) {
             val row = requireNotNull(new).copy(updatedAt = now)
             dao.insertAccount(row)
-            uploads += { setAccount(row) }
         }
         for ((old, new) in changes(a.transactions, b.transactions) { it.id }) {
             if (new == null) {
                 val row = requireNotNull(old)
                 dao.deleteTransaction(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("transactions", row.id))
-                uploads += { deleteTransaction(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("transactions", row.id)
                 dao.insertTransaction(row)
-                uploads += { setTransaction(row) }
             }
         }
         for ((old, new) in changes(a.borrowers, b.borrowers) { it.id }) {
@@ -105,12 +104,10 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 val row = requireNotNull(old)
                 dao.deleteBorrower(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("borrowers", row.id))
-                uploads += { deleteBorrower(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("borrowers", row.id)
                 dao.insertBorrower(row)
-                uploads += { setBorrower(row) }
             }
         }
         for ((old, new) in changes(a.investments, b.investments) { it.id }) {
@@ -118,12 +115,10 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 val row = requireNotNull(old)
                 dao.deleteInvestment(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("investments", row.id))
-                uploads += { deleteInvestment(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("investments", row.id)
                 dao.insertInvestment(row)
-                uploads += { setInvestment(row) }
             }
         }
         for ((old, new) in changes(a.debts, b.debts) { it.id }) {
@@ -131,12 +126,10 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 val row = requireNotNull(old)
                 dao.deleteDebt(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("debts", row.id))
-                uploads += { deleteDebt(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("debts", row.id)
                 dao.insertDebt(row)
-                uploads += { setDebt(row) }
             }
         }
         for ((old, new) in changes(a.payments, b.payments) { it.id }) {
@@ -144,12 +137,10 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 val row = requireNotNull(old)
                 dao.deletePayment(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("payments", row.id))
-                uploads += { deletePayment(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("payments", row.id)
                 dao.insertPayment(row)
-                uploads += { setPayment(row) }
             }
         }
         for ((old, new) in changes(a.debtPayments, b.debtPayments) { it.id }) {
@@ -157,18 +148,15 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
                 val row = requireNotNull(old)
                 dao.deleteDebtPayment(row)
                 dao.insertDeletedRemoteDoc(DeletedRemoteDoc("debt_payments", row.id))
-                uploads += { deleteDebtPayment(row.id) }
             } else {
                 val row = new.copy(updatedAt = now)
                 dao.clearDeletionMarker("debt_payments", row.id)
                 dao.insertDebtPayment(row)
-                uploads += { setDebtPayment(row) }
             }
         }
         val existing = a.auditEvents.mapTo(hashSetOf()) { it.id }
         b.auditEvents.filterNot { it.id in existing }.forEach { event ->
             dao.insertAuditEvent(event)
-            uploads += { setAuditEvent(event) }
         }
     }
 }

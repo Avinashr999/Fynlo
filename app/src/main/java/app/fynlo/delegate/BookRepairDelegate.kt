@@ -81,6 +81,15 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         CorrectionState.Message("Correction saved and checked. A verified backup is on this device.")
     }
 
+    internal fun reviewIssue(project: String, issue: app.fynlo.logic.LedgerIssue, key: String,
+        decision: String, explanation: String) {
+        ctx.runMoneyAction {
+            check(ctx.currentProjectId() == project) { "Ledger changed. Review again." }
+            ctx.repository.saveReview(project, issue, key, decision, explanation)
+            ctx.showFeedback("Review saved in history. Financial entries unchanged.")
+        }
+    }
+
     fun closeMonth(month: String, note: String = "") {
         ctx.scope.launch(Dispatchers.IO) {
             ctx.repository.closeMonth(ctx.currentProjectId(), month, note)
@@ -98,7 +107,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
     fun undoLastMoneyAction() {
         ctx.runMoneyAction {
             val dao = ctx.repository.dao
-            val last = dao.getAllAuditEventsOnce().maxByOrNull { it.timestamp }
+            val last = dao.getAllAuditEventsOnce().filterNot { it.entityType in setOf("book_review", "period_review", "entry_review") }.maxByOrNull { it.timestamp }
             if (last?.entityType == "correction") {
                 if (last.action == "APPLY") recover()
                 else ctx.showFeedback("The last correction was already recovered.")

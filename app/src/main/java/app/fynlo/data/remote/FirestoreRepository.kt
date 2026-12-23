@@ -1,6 +1,9 @@
 ﻿package app.fynlo.data.remote
 
 import app.fynlo.data.model.*
+import app.fynlo.data.CorrectionPlan
+import app.fynlo.data.cloudRows
+import app.fynlo.data.pendingWrites
 import app.fynlo.data.local.FynloDao
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
@@ -72,6 +75,45 @@ class FirestoreRepository(private val userId: String) {
         }
         is JsonArray      -> map { it.toAny() }
         is JsonObject     -> mapValues { it.value.toAny() }
+    }
+
+    // Read every affected document before writing any of them. The audit marker
+    // commits atomically with the group, including deletes, even if the reply is lost.
+    internal suspend fun commitCorrection(plan: CorrectionPlan, active: () -> Boolean) {
+        check(plan.before.userId == userId && userId.isNotBlank())
+        val rows = plan.cloudRows()
+        check(rows.any { it.collection == "audit_events" && it.id == plan.id })
+        fun verifySession() = check(active() && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
+        val marker = col("audit_events").document(plan.id)
+        retryCloudWrite {
+            verifySession()
+            db.runTransaction { tx ->
+                verifySession()
+                fun read(doc: com.google.firebase.firestore.DocumentSnapshot) = doc.data?.let { fields ->
+                    JsonObject(fields.mapValues { (_, v) ->
+                        when (v) {
+                            is Boolean -> JsonPrimitive(v)
+                            is Number -> JsonPrimitive(v)
+                            null -> JsonNull
+                            else -> JsonPrimitive(v.toString())
+                        }
+                    })
+                }
+                val pending = rows.pendingWrites(plan.id, read(tx.get(marker))) {
+                    read(tx.get(col(it.collection).document(it.id)))
+                }
+                verifySession()
+                for (row in pending) {
+                    val ref = col(row.collection).document(row.id)
+                    if (row.after == null) tx.delete(ref)
+                    else {
+                        val fields = row.after.mapValues { it.value.toAny() }
+                        tx.set(ref, if (ref == marker) fields + ("correctionCommit" to plan.id) else fields)
+                    }
+                }
+                Unit
+            }.await()
+        }
     }
 
     // Room remains the durable source for interrupted uploads. Only serialize changed rows.

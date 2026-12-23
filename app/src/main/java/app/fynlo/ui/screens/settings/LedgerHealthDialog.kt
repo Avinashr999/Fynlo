@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.fynlo.logic.*
+import app.fynlo.data.model.AuditEvent
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.UserPreferences
 import app.fynlo.logic.CurrencyFormatter
@@ -63,6 +65,9 @@ private val Amber = SemanticAmber
 
 @Composable
 internal fun LedgerHealthDialog(
+    owner: String,
+    decisions: List<AuditEvent>,
+    onReview: (LedgerIssue, String, String, String) -> Unit,
     report: app.fynlo.logic.LedgerAccountabilityReport,
     currency: String,
     privacy: Boolean,
@@ -86,35 +91,45 @@ internal fun LedgerHealthDialog(
                 summary = repairSummary,
                 onRunSafeRepair = onRunSafeRepair,
             )
-            if (showAdvancedTools) {
+            if (showAdvancedTools && !privacy) {
                 RepairCoverageCard(report)
                 ReconciliationGuideCard(report)
             }
             if (report.issues.isNotEmpty()) {
-                LedgerIssueGroup(
-                    title = "Needs action",
-                    issues = report.issues.filter { it.severity == app.fynlo.logic.LedgerIssueSeverity.CRITICAL },
-                    onOpenIssue = onOpenIssue,
-                )
-                LedgerIssueGroup(
-                    title = "Review only",
-                    issues = report.issues.filter { it.severity == app.fynlo.logic.LedgerIssueSeverity.WARNING },
-                    onOpenIssue = onOpenIssue,
-                )
-                val infoIssues = report.issues.filter { it.severity == app.fynlo.logic.LedgerIssueSeverity.INFO }
-                if (showAdvancedTools) {
-                    LedgerIssueGroup(
-                        title = "Already okay / old records",
-                        issues = infoIssues,
-                        onOpenIssue = onOpenIssue,
-                        limit = 4,
-                    )
-                } else if (infoIssues.isNotEmpty()) {
-                    Text(
-                        "${infoIssues.size} old-record notes are available in advanced review.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (privacy) Text("Turn off privacy mode to review individual records.")
+                else {
+                    Text("Ledger owner · $owner", style = MaterialTheme.typography.titleMedium)
+                    Text("Review decisions are saved in history. They leave dates, links and balances unchanged.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val history = decisions.groupBy { it.entityId }
+                    ReviewImpact.values().forEach { group ->
+                        val rows = report.issues.filter { it.impact() == group }
+                        if (rows.isNotEmpty()) {
+                            LedgerDialogSectionTitle("${group.label} · ${rows.size}")
+                            Text(group.action, style = MaterialTheme.typography.bodySmall)
+                            rows.forEach { issue ->
+                                val id = issue.reviewKey()
+                                val last = history[id]?.maxByOrNull { it.timestamp }
+                                LedgerIssueRow(issue, if (issue.recordId.isBlank()) null else ({ onOpenIssue(issue) }))
+                                var expanded by remember(owner, id) { mutableStateOf(false) }
+                                TextButton(onClick = { expanded = !expanded }) {
+                                    Text(last?.let { "${it.action} · View decision" } ?: "Review this warning")
+                                }
+                                if (expanded) {
+                                    var note by remember(owner, id) { mutableStateOf(last?.reason.orEmpty()) }
+                                    OutlinedTextField(note, { note = it.take(300) }, Modifier.fillMaxWidth(),
+                                        label = { Text("Reason or evidence") })
+                                    listOf("Confirmed", "Separate events", "Review later").forEach { choice ->
+                                        OutlinedButton(onClick = {
+                                            onReview(issue, id, choice, note.trim())
+                                            expanded = false
+                                        }, enabled = note.isNotBlank() || choice == "Review later",
+                                            modifier = Modifier.fillMaxWidth()) { Text(choice) }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 Text(
@@ -141,7 +156,7 @@ internal fun LedgerHealthDialog(
                         { onSeparate(pair.key) }, savedPair = true)
                 }
             }
-            if (showAdvancedTools && report.trails.isNotEmpty()) {
+            if (!privacy && showAdvancedTools && report.trails.isNotEmpty()) {
                 LedgerDialogSectionTitle("Money paths")
                 report.trails.take(8).forEach { trail ->
                     LedgerInfoCard(
@@ -158,32 +173,6 @@ internal fun LedgerHealthDialog(
                 shape = RoundedCornerShape(14.dp),
             ) { Text("Done") }
         }
-    }
-}
-
-@Composable
-internal fun LedgerIssueGroup(
-    title: String,
-    issues: List<app.fynlo.logic.LedgerIssue>,
-    onOpenIssue: (app.fynlo.logic.LedgerIssue) -> Unit,
-    limit: Int = 6,
-) {
-    if (issues.isEmpty()) return
-    LedgerDialogSectionTitle(title)
-    issues.take(limit).forEach { issue ->
-        LedgerIssueRow(
-            issue = issue,
-            onOpen = if (issue.recordType.isNotBlank() && issue.recordId.isNotBlank()) {
-                { onOpenIssue(issue) }
-            } else null,
-        )
-    }
-    if (issues.size > limit) {
-        Text(
-            "+${issues.size - limit} more in this section",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

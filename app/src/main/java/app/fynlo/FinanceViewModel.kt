@@ -40,6 +40,7 @@ class FinanceViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus>
         get() = repository.syncStatus
+    val pendingCorrections get() = repository.pendingCorrections
     val cloudProgress get() = repository.cloudProgress
 
     // Local lists are ready after Room emits, even when cloud sign-in is unused.

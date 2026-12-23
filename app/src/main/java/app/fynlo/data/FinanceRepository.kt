@@ -82,6 +82,9 @@ class FinanceRepository(
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val pendingCorrections = session.flatMapLatest { it.pendingCorrections }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val cloudProgress = session.flatMapLatest { manager ->
         kotlinx.coroutines.flow.combine(manager.lastSuccessfulSync, manager.syncTakingLonger) { last, slow ->
             app.fynlo.data.remote.CloudProgress(manager.userId, last, slow)
@@ -455,7 +458,7 @@ class FinanceRepository(
                     current.fromAcct == txn.fromAcct && current.toAcct == txn.toAcct &&
                     current.isGeneratedJournalEntry() == txn.isGeneratedJournalEntry()
                 ) { "The amount or account differs. Review and correct the original entry first." }
-                if (current.date != txn.date) {
+                if (current != txn) {
                     requireOpenDate(current.date, current.projectId)
                     requireOpenDate(txn.date, txn.projectId)
                 }
@@ -701,6 +704,13 @@ class FinanceRepository(
         bundle.createdTransactions.forEach { sync { deleteTransaction(it.id) } }
         dao.getInvestmentById(bundle.before.id)?.let { restored -> sync { setInvestment(restored) } }
         syncTouchedAccounts(bundle.createdTransactions)
+    }
+
+    internal suspend fun saveReview(project: String, issue: app.fynlo.logic.LedgerIssue, key: String,
+        decision: String, explanation: String) {
+        require(decision in listOf("Confirmed", "Separate events", "Review later"))
+        recordAudit(decision, "book_review", key, issue.title, beforeValue = issue.detail,
+            afterValue = decision, projectId = project, reason = explanation)
     }
 
     private suspend fun recordAudit(

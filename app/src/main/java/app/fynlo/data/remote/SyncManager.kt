@@ -1,6 +1,9 @@
 package app.fynlo.data.remote
 
 import app.fynlo.data.SyncStatus
+import app.fynlo.data.CorrectionPlan
+import app.fynlo.data.CorrectionStore
+import kotlinx.coroutines.sync.withLock
 import app.fynlo.data.local.FynloDao
 import app.fynlo.data.model.*
 import com.google.firebase.firestore.DocumentChange
@@ -30,6 +33,7 @@ class SyncManager(
     val userId: String,
     private val dao: FynloDao,
     private val preferences: android.content.SharedPreferences? = null,
+    private val backupDirectory: java.io.File? = null,
 ) {
     private val db     = Firebase.firestore
     private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -52,9 +56,71 @@ class SyncManager(
     }
     val status = progress.status
 
+    private val correctionLock = kotlinx.coroutines.sync.Mutex()
+    internal val pendingCorrections = MutableStateFlow<List<String>>(emptyList())
+    private fun receiptKey(id: String) = "verified_${userId}_$id"
+
+    internal fun queueCorrection(plan: CorrectionPlan) {
+        if (userId.isBlank() || plan.before.userId != userId) return
+        scope.launch {
+            try {
+                retryCorrections()
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                // Keep the separate correction error visible until its own retry succeeds.
+            }
+        }
+    }
+
+    private suspend fun retryCorrections() = correctionLock.withLock {
+        progress.listener("corrections", SyncStatus.Syncing)
+        try {
+            uploadPendingCorrections()
+            progress.listener("corrections", null)
+        } catch (e: Exception) {
+            progress.listener("corrections", SyncStatus.Error("Review pending corrections."))
+            throw e
+        }
+    }
+
+    private suspend fun uploadPendingCorrections() {
+        val folder = backupDirectory ?: return
+        val files = java.io.File(folder, "corrections")
+        if (!files.isDirectory) return
+        val store = CorrectionStore(files)
+        // Only local, committed Phase 5 plans have an identical event and plan ID.
+        val ids = dao.getAllAuditEventsOnce().filter {
+            it.entityType == "correction" && it.entityId == it.id &&
+                it.id.matches(Regex("[A-Za-z0-9_-]+")) &&
+                preferences?.contains(receiptKey(it.id)) != true &&
+                java.io.File(files, "${it.id}.fynlo").isFile
+        }.sortedBy { it.timestamp }.map { it.id }
+        pendingCorrections.value = ids
+        val job = currentCoroutineContext()
+        for (id in ids) {
+            val plan = withContext(Dispatchers.IO) { store.load(id) }
+            if (plan.before.userId == userId) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        FirestoreRepository(userId).commitCorrection(plan) { job.isActive && scope.isActive }
+                    }
+                } catch (e: IllegalStateException) {
+                    job.ensureActive()
+                    pendingCorrections.value = listOf("$id · ${plan.title} · " +
+                        (e.message?.takeIf { it.startsWith("Competing edit") } ?: "Check cloud access and retry.")) +
+                        pendingCorrections.value.drop(1)
+                    throw e
+                }
+                preferences?.edit()?.putLong(receiptKey(id), System.currentTimeMillis())?.apply()
+            }
+            pendingCorrections.value = pendingCorrections.value - id
+        }
+    }
+
     internal suspend fun reconcileStartup(sameSession: () -> Boolean) {
         awaitInitialRead()
         check(comparing && sameSession())
+        retryCorrections()
         val snapshot = revisions.snapshot()
         FirestoreRepository(userId).uploadChanges(dao, snapshot) { comparing && sameSession() }
         check(comparing && sameSession())
@@ -114,6 +180,13 @@ class SyncManager(
             withTimeout(12_000) {
                 db.waitForPendingWrites().await()
                 db.collection("users").document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
+            }
+            try {
+                retryCorrections()
+            } catch (e: IllegalStateException) {
+                currentCoroutineContext().ensureActive()
+                progress.listener("refresh", SyncStatus.Error("Review pending corrections."))
+                return true
             }
             progress.listener("refresh", null)
             return true
@@ -774,6 +847,7 @@ class SyncManager(
         progress.listener("setup", SyncStatus.Initialising)
         progress.listener("refresh", null)
         progress.listener("startup", null)
+        progress.listener("corrections", null)
         finishStartup()
         slow.value = false
         listeners.forEach { it.remove() }

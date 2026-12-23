@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.fynlo.data.periodSummary
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.UserPreferences
 import app.fynlo.logic.CurrencyFormatter
@@ -68,8 +69,11 @@ internal fun MonthlyCloseDialog(
     isClosed: Boolean,
     transactions: List<app.fynlo.data.model.Transaction>,
     currencyCode: String,
-    onClose: () -> Unit,
-    onReopen: () -> Unit,
+    previous: () -> Unit,
+    next: (() -> Unit)?,
+    lastClose: String?,
+    onClose: (String) -> Unit,
+    onReopen: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val income = remember(transactions) {
@@ -81,8 +85,10 @@ internal fun MonthlyCloseDialog(
             .sumOf { it.amount }
     }
     val transfers = remember(transactions) { transactions.count { it.type.equals("Transfer", ignoreCase = true) } }
+    var reason by remember(month, isClosed) { mutableStateOf("") }
+    var missing by remember(month, isClosed) { mutableStateOf(false) }
     FynloConfirmDialog(
-        title = if (isClosed) "Reopen $month-" else "Close $month-",
+        title = if (isClosed) "Reopen $month?" else "Close $month?",
         message = if (isClosed) {
             "This unlocks the month so corrections can be made. Close it again after checking Book check."
         } else {
@@ -90,9 +96,21 @@ internal fun MonthlyCloseDialog(
         },
         confirmText = if (isClosed) "Reopen Month" else "Close Month",
         onDismiss = onDismiss,
-        onConfirm = if (isClosed) onReopen else onClose,
+        onConfirm = {
+            if (!isClosed) onClose(transactions.periodSummary())
+            else if (reason.isBlank()) missing = true
+            else onReopen(reason.trim() + " · " + transactions.periodSummary())
+        },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = previous) { Text("Earlier month") }
+                    TextButton(enabled = next != null, onClick = { next?.invoke() }) { Text("Later month") }
+                }
+                lastClose?.let { Text("Last close · $it", style = MaterialTheme.typography.bodySmall) }
+                if (isClosed) OutlinedTextField(reason, { reason = it.take(240) },
+                    label = { Text("Reason for reopening") }, isError = missing && reason.isBlank(),
+                    supportingText = { Text("Required for the audit history") })
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),

@@ -151,6 +151,31 @@ class CorrectionEngineTest {
         assertTrue(runCatching { restarted.recovery() }.isFailure)
     }
 
+    @Test fun duplicateCorrectionSurvivesRestartAndRecoveryTwice() = runBlocking {
+        val original = item.copy(id = "sandals", type = "Expense", amount = 4695.0,
+            fromAcct = "Cash", fromAcctId = "cash", toAcct = "", toAcctId = "", category = "Shopping")
+        val duplicate = original.copy(id = "duplicate")
+        repo.dao.insertTransaction(original)
+        repo.dao.insertTransaction(duplicate)
+        repeat(2) {
+            val plan = engine.preview("Remove duplicate") { deleteTransaction(requireNotNull(dao.getTransactionById(duplicate.id))) }
+            engine.apply(plan, "personal")
+            val restarted = CorrectionEngine(repo, folder.root)
+            assertTrue(runCatching { restarted.apply(plan, "personal") }.isFailure)
+            assertEquals(original, repo.dao.getTransactionById(original.id))
+            assertNull(repo.dao.getTransactionById(duplicate.id))
+            assertEquals(404695.0, repo.dao.getAccountById(account.id)!!.balance, 0.001)
+            assertTrue(repo.dao.isRemoteDocDeleted("transactions", duplicate.id))
+            val history = repo.dao.getAllAuditEventsOnce().single { it.entityId == plan.id && it.entityType == "period_review" }
+            assertTrue(history.beforeValue.endsWith("9390.00"))
+            assertTrue(history.afterValue.endsWith("4695.00"))
+            restarted.apply(restarted.recovery(), "personal")
+            assertEquals(duplicate.copy(updatedAt = 0L), repo.dao.getTransactionById(duplicate.id)!!.copy(updatedAt = 0L))
+            assertFalse(repo.dao.isRemoteDocDeleted("transactions", duplicate.id))
+            assertEquals(account.balance, repo.dao.getAccountById(account.id)!!.balance, 0.001)
+        }
+    }
+
     @Test fun failedBackupDoesNotCommit() = runBlocking {
         val plan = preview()
         File(folder.root, "corrections").writeText("blocked")

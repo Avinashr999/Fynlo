@@ -372,6 +372,15 @@ object LedgerAccountability {
                 val receipt = txByRef[investment.linkedDebtId].orEmpty().singleOrNull {
                     it.category == "Debt Received" && it.type.equals("Income", true)
                 }
+                val fundedOn = receipt?.date ?: debtsById[investment.linkedDebtId]?.date
+                if (fundedOn != null && investment.linkedDebtId.isNotBlank() &&
+                    runCatching { LocalDate.parse(investment.date) < LocalDate.parse(fundedOn) }.getOrDefault(false)
+                ) {
+                    val evidence = if (receipt == null) "debt" else "receipt"
+                    addIssue(LedgerIssueSeverity.WARNING, "Funding recorded after investment",
+                        "${investment.name} was invested on ${investment.date}. The linked $evidence is dated $fundedOn. Check for an earlier cash payment, reimbursement or date error.",
+                        "investment", investment.id)
+                }
                 val movingTrace = investmentRows.firstOrNull { row ->
                     if (investment.sourceType == "existing_debt" && receipt != null &&
                         row.type.equals("Expense", true) && !hasTag(row, "journal_only") &&

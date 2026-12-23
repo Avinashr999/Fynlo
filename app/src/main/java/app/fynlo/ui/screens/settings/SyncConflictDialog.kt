@@ -63,6 +63,11 @@ private val Amber = SemanticAmber
 
 @Composable
 internal fun SyncConflictDialog(
+    lastSuccess: Long,
+    pending: List<String>,
+    status: app.fynlo.data.SyncStatus,
+    privacy: Boolean,
+    onRetry: () -> Unit,
     conflicts: List<app.fynlo.data.model.SyncConflict>,
     onResolve: (String, String) -> Unit,
     onDismiss: () -> Unit,
@@ -72,9 +77,22 @@ internal fun SyncConflictDialog(
         subtitle = if (conflicts.isEmpty()) "No open conflicts" else "${conflicts.size} item${if (conflicts.size == 1) "" else "s"} need a choice",
         onDismiss = onDismiss,
     ) {
-        if (conflicts.isEmpty()) {
+        val last = if (lastSuccess > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSuccess)) else "Unavailable"
+        Text("Last successful sync · $last")
+        Text(when (status) {
+            app.fynlo.data.SyncStatus.Synced -> "Sync complete"
+            app.fynlo.data.SyncStatus.Offline -> "Offline · Changes may be waiting"
+            app.fynlo.data.SyncStatus.Syncing -> "Sync in progress"
+            app.fynlo.data.SyncStatus.Initialising -> "Connecting"
+            is app.fynlo.data.SyncStatus.Error -> "Sync needs attention"
+        })
+        Text("Corrections awaiting verification · ${pending.size}")
+        if (!privacy) pending.forEach { Text("Pending · $it", style = MaterialTheme.typography.bodySmall) }
+        OutlinedButton(onClick = onRetry) { Text("Check again") }
+        if (privacy) Text("Turn off privacy mode to compare records.")
+        else if (conflicts.isEmpty()) {
             Text(
-                "This phone and cloud backup are aligned right now.",
+                "No open edit conflicts. Pending changes still need confirmation.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -99,6 +117,16 @@ internal fun SyncConflictDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val diff = remember(conflict) { changedFields(conflict.localJson, conflict.remoteJson) }
+                            if (diff.isNotBlank()) {
+                                Text("Phone → Cloud", style = MaterialTheme.typography.labelLarge)
+                                Text(diff, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(if (conflict.collection == "accounts")
+                                "Keeping a copy sets this account to its displayed balance and can change net worth."
+                                else "Keeping a copy replaces entry details. Cash or account changes require a separate correction.",
+                                style = MaterialTheme.typography.bodySmall)
+                            Text("Mark reviewed closes the warning without replacing either record.", style = MaterialTheme.typography.bodySmall)
                             if (conflict.fieldSummary.isNotBlank()) {
                                 LedgerInfoCard(
                                     title = "What changed",
@@ -121,9 +149,9 @@ internal fun SyncConflictDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                             }
-                            Row(
+                            Column(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 OutlinedButton(
                                     onClick = { onResolve(conflict.id, "KeepPhone") },
@@ -251,3 +279,11 @@ internal fun friendlyConflictLabel(key: String): String? {
         else -> null
     }
 }
+
+internal fun changedFields(phone: String, cloud: String): String = runCatching {
+    val a = Json.parseToJsonElement(phone).jsonObject
+    val b = Json.parseToJsonElement(cloud).jsonObject
+    fun JsonObject.show(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull?.ifBlank { "—" } ?: "—"
+    (a.keys + b.keys).filter { a[it] != b[it] && it != "updatedAt" }
+        .joinToString("\n") { "${friendlyConflictLabel(it) ?: it} · ${a.show(it)} → ${b.show(it)}" }
+}.getOrDefault("Preview unavailable")

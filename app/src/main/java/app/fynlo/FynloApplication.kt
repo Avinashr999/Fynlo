@@ -119,7 +119,7 @@ class FynloApplication : Application() {
                 syncManager.stopListening()
             }
             val newFirestore = FirestoreRepository(uid)
-            syncManager = SyncManager(uid, dao, getSharedPreferences("cloud_progress", MODE_PRIVATE))
+            syncManager = SyncManager(uid, dao, getSharedPreferences("cloud_progress", MODE_PRIVATE), noBackupFilesDir)
             repository.updateRemote(newFirestore, syncManager)
             syncManager.startListening(compareLocal = true)
         } catch (e: Exception) {

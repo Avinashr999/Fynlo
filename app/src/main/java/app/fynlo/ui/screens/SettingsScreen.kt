@@ -841,6 +841,11 @@ fun SettingsScreen(
 
                 if (showLedgerHealth) {
                     LedgerHealthDialog(
+                        owner = reviewProject?.name ?: reviewProjectId.ifBlank { "Personal" },
+                        decisions = auditEvents.filter { it.entityType == "book_review" && it.projectId == reviewProjectId },
+                        onReview = { issue, key, decision, note ->
+                            viewModel.bookRepairDelegate.reviewIssue(reviewProjectId, issue, key, decision, note)
+                        },
                         report = ledgerReport,
                         currency = reviewProject?.currency ?: defaultCurrency,
                         privacy = reviewPrivacy,
@@ -882,7 +887,8 @@ fun SettingsScreen(
 
                 SettingsDivider()
 
-                val currentMonthKey = remember { java.time.YearMonth.now().toString() }
+                var selectedMonth by remember(reviewProjectId) { mutableStateOf(java.time.YearMonth.now()) }
+                val currentMonthKey = selectedMonth.toString()
                 val currentMonthClosed = monthlyCloses.any { it.month == currentMonthKey && it.status == "Closed" }
                 var showMonthlyClose by remember { mutableStateOf(false) }
                 SettingsActionRow(
@@ -899,15 +905,20 @@ fun SettingsScreen(
                 if (showMonthlyClose) {
                     MonthlyCloseDialog(
                         month = currentMonthKey,
+                        previous = { selectedMonth = selectedMonth.minusMonths(1) },
+                        next = if (selectedMonth < java.time.YearMonth.now()) ({ selectedMonth = selectedMonth.plusMonths(1) }) else null,
+                        lastClose = auditEvents.filter { it.entityType == "monthly_close" &&
+                            it.entityId == "$reviewProjectId:$currentMonthKey" && it.action == "CLOSE" }
+                            .maxByOrNull { it.timestamp }?.afterValue,
                         isClosed = currentMonthClosed,
                         transactions = settingsTransactions.filter { it.date.startsWith(currentMonthKey) },
                         currencyCode = defaultCurrency,
                         onClose = {
-                            viewModel.closeMonth(currentMonthKey, "Closed from Settings")
+                            viewModel.closeMonth(currentMonthKey, it)
                             showMonthlyClose = false
                         },
                         onReopen = {
-                            viewModel.reopenMonth(currentMonthKey, "Reopened from Settings")
+                            viewModel.reopenMonth(currentMonthKey, it)
                             showMonthlyClose = false
                         },
                         onDismiss = { showMonthlyClose = false },
@@ -938,7 +949,14 @@ fun SettingsScreen(
                 ) { showSyncConflicts = true }
 
                 if (showSyncConflicts) {
+                    val progress by remember(viewModel) { viewModel.cloudProgress }.collectAsState(app.fynlo.data.remote.CloudProgress())
+                    val pending by remember(viewModel) { viewModel.pendingCorrections }.collectAsState(emptyList())
                     SyncConflictDialog(
+                        lastSuccess = progress.lastSuccess,
+                        pending = pending,
+                        status = settingsSyncStatus,
+                        privacy = reviewPrivacy,
+                        onRetry = { viewModel.refresh {} },
                         conflicts = openSyncConflicts,
                         onResolve = { id, resolution -> viewModel.resolveSyncConflict(id, resolution) },
                         onDismiss = { showSyncConflicts = false },

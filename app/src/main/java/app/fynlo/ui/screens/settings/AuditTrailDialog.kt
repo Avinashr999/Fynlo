@@ -156,6 +156,10 @@ internal fun AuditEventRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (event.entityType in setOf("entry_review", "period_review")) {
+                AuditValueLine("Corrected", java.util.Date(event.timestamp).toString())
+                AuditValueLine("Correction", event.entityId)
+            }
             if (event.afterValue.isNotBlank()) {
                 AuditValueLine("After", event.afterValue)
             }
@@ -181,8 +185,6 @@ internal fun AuditValueLine(label: String, value: String) {
             value,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
     }
