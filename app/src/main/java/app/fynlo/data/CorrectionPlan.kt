@@ -44,6 +44,10 @@ internal data class CorrectionPlan(
         val json = BackupIntegrity.exportJson
         val a = json.encodeToJsonElement(before).jsonObject
         val b = json.encodeToJsonElement(after).jsonObject
+        val known = before.auditEvents.mapTo(hashSetOf()) { it.id }
+        after.auditEvents.filter { it.id !in known && it.entityType == "loan_review" }.forEach {
+            add(it.projectId to it.title + " · " + it.reason)
+        }
         for (table in listOf("accounts", "transactions", "investments", "borrowers", "debts", "payments", "debtPayments")) {
             fun rows(obj: JsonObject) = obj.getValue(table).jsonArray.map { it.jsonObject }
             for ((old, new) in changes(rows(a), rows(b)) { it.getValue("id").jsonPrimitive.content }) {
@@ -91,7 +95,8 @@ internal data class CorrectionPlan(
 
 // A separate private file per approval keeps the previous recovery point intact on failure.
 // A file is eligible for recovery only if its matching audit event committed in Room.
-internal class CorrectionStore(private val folder: File) {
+internal class CorrectionStore(private val folder: File, private val cipher: CorrectionCipher? = null) {
+    private val header = "FYNLO-C1".toByteArray()
     private val json = BackupIntegrity.exportJson
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
     private fun file(id: String): File {
@@ -102,11 +107,11 @@ internal class CorrectionStore(private val folder: File) {
     fun save(plan: CorrectionPlan) {
         check(folder.isDirectory || folder.mkdirs()) { "Cannot create backup folder." }
         val target = file(plan.id)
-        check(target.createNewFile()) { "Preview already used. Preview again." }
         val bytes = json.encodeToString(plan).toByteArray()
+        val protected = if (cipher != null) header + cipher.seal(plan.id, bytes) else digest(bytes) + bytes
+        check(target.createNewFile()) { "Preview already used. Preview again." }
         FileOutputStream(target).use {
-            it.write(digest(bytes))
-            it.write(bytes)
+            it.write(protected)
             it.fd.sync()
         }
         check(load(plan.id) == plan) { "Backup verification failed." }
@@ -114,8 +119,13 @@ internal class CorrectionStore(private val folder: File) {
 
     fun load(id: String): CorrectionPlan {
         val bytes = file(id).readBytes()
-        val payload = bytes.copyOfRange(32, bytes.size)
-        check(digest(payload).contentEquals(bytes.copyOfRange(0, 32))) { "Backup verification failed." }
+        val payload = if (bytes.take(header.size) == header.toList()) {
+            requireNotNull(cipher).open(id, bytes.copyOfRange(header.size, bytes.size))
+        } else {
+            bytes.copyOfRange(32, bytes.size).also {
+                check(digest(it).contentEquals(bytes.copyOfRange(0, 32))) { "Backup verification failed." }
+            }
+        }
         return json.decodeFromString<CorrectionPlan>(payload.decodeToString()).also { check(it.id == id) }
     }
 }

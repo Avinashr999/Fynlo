@@ -217,6 +217,7 @@ fun ReportsHubScreen(
             val dpPrev      = if (totalDebt > 0) preview(totalDebt) else "Debt free"
             val dpPrevColor = if (totalDebt > 0) red else green
 
+            FinancialReview(viewModel, currencyCode)
             ReportGroup(title = "Income and spending", count = "2") {
                 PersonalReportRow(
                     icon = Icons.AutoMirrored.Filled.List,

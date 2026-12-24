@@ -117,7 +117,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             .map { it.id }
             .toSet()
         activeAccounts
-            .filterNot { it.id in cashAccountIds }
+            .filterNot { it.id in cashAccountIds || it.type == app.fynlo.data.BUSINESS_PROFIT }
             .associate { it.name to it.balance }
     }
     val cashInHandTotal = remember(cashInHandBreakdown) { cashInHandBreakdown.values.sum() }
@@ -253,7 +253,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
     if (activeBreakdownType != null) {
         val title = when (activeBreakdownType) {
             BreakdownType.IDLE_CASH -> "Office & Petty Cash Breakdown"
-            BreakdownType.BANK_CASH -> "Bank Cash Breakdown"
+            BreakdownType.BANK_CASH -> "Bank and other accounts"
             BreakdownType.CASH_IN_HAND -> "Cash in Hand Breakdown"
             BreakdownType.GROWING_ASSETS -> "Growing Assets Breakdown"
             BreakdownType.HAND_LOANS -> "Hand Loans Breakdown"
@@ -385,7 +385,10 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
         )
         if (!isPrivacy && showBalanceBreakdown) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                NeoInsightRow("Bank balances", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
+                val profits = activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }
+                if (profits.isNotEmpty()) NeoInsightRow("Business profit accounts", fmt(profits.sumOf { it.balance }),
+                    MaterialTheme.colorScheme.onSurface) { explain = true }
+                NeoInsightRow("Bank and other accounts", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
                 NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
                 NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
                 NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
@@ -426,6 +429,8 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // -- Accounts ----------------------------------------------------------
+        FinancialReview(viewModel, currencyCode, home = true)
+        Spacer(Modifier.height(12.dp))
         val activeAccountByName = remember(activeAccounts) { activeAccounts.associateBy { it.name } }
         val visibleAccountEntries = remember(summary.accountBreakdown, activeAccountByName) {
                     summary.accountBreakdown.entries.filter { it.key in activeAccountByName }
@@ -535,6 +540,7 @@ internal fun Account.isClosedAccount(): Boolean = notes.contains(CLOSED_ACCOUNT_
 private fun Account.isCashInHandAccount(): Boolean {
     val normalizedType = type.trim().lowercase()
     val normalizedName = name.trim().lowercase()
+    if (type == app.fynlo.data.BUSINESS_PROFIT) return false
     return normalizedType == "cash" ||
         "cash in hand" in normalizedName ||
         "personal cash" in normalizedName ||

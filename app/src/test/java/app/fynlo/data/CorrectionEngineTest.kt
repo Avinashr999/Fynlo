@@ -42,6 +42,34 @@ class CorrectionEngineTest {
 
     @After fun close() = db.close()
 
+    @Test fun restoreMissingStandaloneOnlyOnce() = runBlocking {
+        val remove = engine.preview("Remove") { deleteTransaction(item) }
+        engine.apply(remove,"personal")
+        val missing = engine.recoverable(remove.id,"personal").single()
+        assertEquals(item,missing)
+        val plan = engine.preview("Restore") { previewSingleRestore(missing) }
+        assertNull(repo.dao.getTransactionById(item.id))
+        assertEquals(account.balance, plan.after.accounts.single().balance, .001)
+        engine.apply(plan,"personal")
+        assertEquals(1,repo.dao.getAllTransactionsList().size)
+        assertTrue(engine.recoverable(remove.id,"personal").isEmpty())
+        assertTrue(runCatching { engine.preview("Again") { previewSingleRestore(missing) } }.isFailure)
+    }
+
+    @Test fun settlementNoteDoesNotResetInterestOrChangeMoney() = runBlocking {
+        val loan = app.fynlo.data.model.Borrower("test","Test",amount=1000.0,rate=0.0,date=item.date)
+        val p = app.fynlo.data.model.Payment("p",loan.id,loan.name,item.date,"Interest Only",20.0,interest=20.0)
+        repo.dao.insertBorrower(loan)
+        repo.dao.insertPayment(p)
+        val plan = engine.preview("History") { previewLoanReview(loan,item.date,p,"Receipt") }
+        assertEquals(plan.before,plan.after.copy(auditEvents=plan.before.auditEvents))
+        assertTrue(plan.entries().isNotEmpty())
+        engine.apply(plan,"personal")
+        assertEquals(loan,repo.dao.getBorrowerById(loan.id))
+        assertEquals(p,repo.dao.getPaymentById(p.id))
+        assertTrue(runCatching { engine.preview("Duplicate") { previewLoanReview(loan,item.date,p,"Again") } }.isFailure)
+    }
+
     private suspend fun preview() = engine.preview("Edit transaction") {
         editTransaction(item, item.copy(category = "Balance Correction"))
     }

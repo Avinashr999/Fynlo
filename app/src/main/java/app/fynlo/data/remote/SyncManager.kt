@@ -157,7 +157,7 @@ class SyncManager(
         val folder = backupDirectory ?: return
         val files = java.io.File(folder, "corrections")
         if (!files.isDirectory) return
-        val store = CorrectionStore(files)
+        val store = CorrectionStore(files, app.fynlo.data.DeviceCorrections)
         // Only local, committed Phase 5 plans have an identical event and plan ID.
         val ids = dao.getAllAuditEventsOnce().filter {
             it.entityType == "correction" && it.entityId == it.id &&

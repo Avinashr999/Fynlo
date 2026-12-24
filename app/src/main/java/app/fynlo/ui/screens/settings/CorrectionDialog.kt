@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.totals
+import app.fynlo.logic.monthEffects
 import app.fynlo.delegate.CorrectionState
 import app.fynlo.logic.CurrencyFormatter
 
@@ -65,6 +66,10 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                                 Text(CurrencyFormatter.exact(first, currency) + " → " + CurrencyFormatter.exact(last, currency),
                                     color = if (kotlin.math.abs(first - last) >= 0.005) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            remember(plan, id) { plan.monthEffects(id) }.forEach { period ->
+                                Text(period.month + " · Before and proposed", style = MaterialTheme.typography.titleSmall)
+                                Text(period.old + "\n" + period.proposed, style = MaterialTheme.typography.bodySmall)
                             }
                             metric("Net worth", a.netWorth, b.netWorth)
                             metric("Cash", a.totalCash, b.totalCash)

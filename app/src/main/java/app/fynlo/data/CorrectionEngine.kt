@@ -3,12 +3,13 @@ package app.fynlo.data
 import androidx.room.withTransaction
 import app.fynlo.data.model.*
 import app.fynlo.logic.Ids
+import app.fynlo.logic.restorable
 import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.LocalDate
 
-internal class CorrectionEngine(private val repo: FinanceRepository, directory: File) {
-    private val store = CorrectionStore(File(directory, "corrections"))
+internal class CorrectionEngine(private val repo: FinanceRepository, directory: File, cipher: CorrectionCipher? = null) {
+    private val store = CorrectionStore(File(directory, "corrections"), cipher)
     private val dao = repo.dao
     private val db = repo.correctionDatabase
     private fun today() = LocalDate.now().toString()
@@ -41,6 +42,18 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
         } catch (done: Rollback) {
             return done.plan
         }
+    }
+
+    suspend fun recoverable(id: String, project: String): List<Transaction> {
+        check(dao.getAllAuditEventsOnce().any {
+            it.entityType == "correction" && it.entityId == id && it.projectId == project
+        })
+        val original = store.load(id).before
+        check(original.userId == repo.syncManager.userId)
+        val active = dao.getAllTransactionsList().mapTo(hashSetOf()) { it.id }
+        return original.transactions.filter {
+            it.projectId == project && it.id !in active && it.restorable()
+        }.sortedByDescending { it.date }
     }
 
     suspend fun recovery(): CorrectionPlan = db.withTransaction {

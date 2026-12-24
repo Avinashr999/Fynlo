@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
-internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency: String) {
+internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency: String, closingDate: String? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val saved by remember(account.id, account.projectId) { UserPreferences.statementCheck(context, account) }
@@ -35,8 +35,8 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
     }
     TextButton({ open = true }) { Text("Reconcile account") }
     if (!open) return
-    var date by remember { mutableStateOf(prior?.date?.let { DateUtils.formatToDisplay(it) } ?: todayText()) }
-    var raw by remember { mutableStateOf(prior?.actual?.let { it.toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty()) }
+    var date by remember { mutableStateOf((closingDate ?: prior?.date)?.let { DateUtils.formatToDisplay(it) } ?: todayText()) }
+    var raw by remember { mutableStateOf(prior?.takeIf { closingDate == null || it.date == closingDate }?.actual?.let { it.toBigDecimal().stripTrailingZeros().toPlainString() }.orEmpty()) }
     var source by remember { mutableStateOf(prior?.source ?: if (account.type.equals("Cash", true)) "Cash count" else "Bank statement") }
     val day = iso(date)
     var matched by remember(day, source) { mutableStateOf(prior?.takeIf { it.date == day && it.source == source }?.matched.orEmpty()) }

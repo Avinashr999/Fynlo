@@ -132,7 +132,15 @@ fun CollectPaymentDialog(
     val interestVal  = interestStr.toDoubleOrNull()  ?: 0.0
     val amountVal    = amountStr.toDoubleOrNull() ?: 0.0
     val totalAmount  = if (usePaise) amountVal else principalVal + interestVal
-    val isValid = totalAmount > 0.0 && (!usePaise || paymentPurpose != null) &&
+    val warning = app.fynlo.logic.paymentWarning(totalAmount, totalOutstanding,
+        if (!usePaise) principalVal else if (paymentPurpose == InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY) totalAmount else 0.0,
+        principalOutstanding,
+        if (!usePaise) interestVal else if (paymentPurpose == InterestPolicy.PaymentPurpose.INTEREST_ONLY) totalAmount else 0.0,
+        interestOutstanding)
+    var reviewedExcess by remember(totalAmount, principalVal, paymentPurpose, interestAllocationType, paymentAsOf,
+        totalOutstanding, interestOutstanding) { mutableStateOf(false) }
+    val isValid = totalAmount.isFinite() && (usePaise || (principalVal in 0.0..principalOutstanding && interestVal >= 0.0)) &&
+        (warning == null || reviewedExcess) && totalAmount > 0.0 && (!usePaise || paymentPurpose != null) &&
         (paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding)
     // Settlement date = payment date field: keep Full Settlement / Interest Only Amount in sync.
     androidx.compose.runtime.LaunchedEffect(usePaise, leanAmountPreset, paymentAsOf, totalOutstanding, interestOutstanding) {
@@ -234,6 +242,17 @@ fun CollectPaymentDialog(
             }
         },
     ) {
+        if (warning != null) {
+            Text(warning, color = MaterialTheme.colorScheme.error)
+            if (totalAmount.isFinite() && totalAmount > 0 &&
+                    (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
+                     else principalVal in 0.0..principalOutstanding && interestVal >= 0)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(reviewedExcess, { reviewedExcess = it })
+                    Text("I checked the amount and allocation")
+                }
+            }
+        }
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
             borrower.interestWaived, borrower.rate > 0, payable = false, currencyCode, locale,
@@ -589,7 +608,15 @@ fun PayDebtDialog(
     val interestVal  = interestStr.toDoubleOrNull()  ?: 0.0
     val amountVal    = amountStr.toDoubleOrNull() ?: 0.0
     val totalAmount  = if (usePaise) amountVal else principalVal + interestVal
-    val isValid = totalAmount > 0.0 && (!usePaise || paymentPurpose != null) &&
+    val warning = app.fynlo.logic.paymentWarning(totalAmount, totalOutstanding,
+        if (!usePaise) principalVal else if (paymentPurpose == InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY) totalAmount else 0.0,
+        principalOutstanding,
+        if (!usePaise) interestVal else if (paymentPurpose == InterestPolicy.PaymentPurpose.INTEREST_ONLY) totalAmount else 0.0,
+        interestOutstanding)
+    var reviewedExcess by remember(totalAmount, principalVal, paymentPurpose, interestAllocationType, paymentAsOf,
+        totalOutstanding, interestOutstanding) { mutableStateOf(false) }
+    val isValid = totalAmount.isFinite() && (usePaise || (principalVal in 0.0..principalOutstanding && interestVal >= 0.0)) &&
+        (warning == null || reviewedExcess) && totalAmount > 0.0 && (!usePaise || paymentPurpose != null) &&
         (paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding)
     androidx.compose.runtime.LaunchedEffect(usePaise, leanAmountPreset, paymentAsOf, totalOutstanding, interestOutstanding) {
         if (!usePaise || leanAmountPreset == null) return@LaunchedEffect
@@ -690,6 +717,17 @@ fun PayDebtDialog(
             }
         },
     ) {
+        if (warning != null) {
+            Text(warning, color = MaterialTheme.colorScheme.error)
+            if (totalAmount.isFinite() && totalAmount > 0 &&
+                    (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
+                     else principalVal in 0.0..principalOutstanding && interestVal >= 0)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(reviewedExcess, { reviewedExcess = it })
+                    Text("I checked the amount and allocation")
+                }
+            }
+        }
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
             debt.interestWaived, debt.rate > 0, payable = true, currencyCode, locale,

@@ -13,7 +13,10 @@ internal sealed interface CorrectionState {
 }
 
 class BookRepairDelegate(private val ctx: ViewModelContext) {
-    private val engine = app.fynlo.data.CorrectionEngine(ctx.repository, ctx.context.noBackupFilesDir)
+    private val engine = app.fynlo.data.CorrectionEngine(ctx.repository, ctx.context.noBackupFilesDir, app.fynlo.data.DeviceCorrections)
+
+    internal suspend fun recoverable(id: String, project: String) =
+        kotlinx.coroutines.withContext(Dispatchers.IO) { engine.recoverable(id, project) }
     private val state = kotlinx.coroutines.flow.MutableStateFlow<CorrectionState>(CorrectionState.Idle)
     internal val correction: kotlinx.coroutines.flow.StateFlow<CorrectionState> = state
 
