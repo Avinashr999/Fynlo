@@ -111,16 +111,22 @@ class FynloApplication : Application() {
     }
 
     @Synchronized
-    fun initRemote(uid: String) {
+    fun initRemote(uid: String, recovering: Boolean = false) {
         if (uid.isBlank() || uid != authManager.userId || !authManager.isSignedIn) return
+        // The initial sign-in callback and application startup can race.
+        if (!recovering && ::syncManager.isInitialized && syncManager.userId == uid &&
+            syncManager.hasListeners && syncManager.status.value !is app.fynlo.data.SyncStatus.Error) return
         startupSync?.cancel()
         try {
             if (::syncManager.isInitialized && syncManager.userId.isNotEmpty()) {
                 syncManager.stopListening()
             }
-            val newFirestore = FirestoreRepository(uid)
-            syncManager = SyncManager(uid, dao, getSharedPreferences("cloud_progress", MODE_PRIVATE), noBackupFilesDir)
-            repository.updateRemote(newFirestore, syncManager)
+            syncManager = SyncManager(uid, dao, getSharedPreferences("cloud_progress", MODE_PRIVATE), noBackupFilesDir) { recovered ->
+                synchronized(this@FynloApplication) {
+                    if (syncManager === recovered && authManager.userId == uid) initRemote(uid, recovering = true)
+                }
+            }
+            repository.updateRemote(syncManager.remote, syncManager)
             syncManager.startListening(compareLocal = true)
         } catch (e: Exception) {
             Log.e("FynloApp", "initRemote setup failed: ${e.message}", e)
@@ -177,7 +183,10 @@ class FynloApplication : Application() {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (manager === syncManager) manager.finishStartup(failed = true)
+                if (manager === syncManager) {
+                    manager.handleQuota(e)
+                    manager.finishStartup(failed = true)
+                }
                 Log.e("FynloApp", "initRemote coroutine failed: ${e.message}", e)
                 FirebaseCrashlytics.getInstance().recordException(e)
             }

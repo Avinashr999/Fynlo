@@ -3401,6 +3401,7 @@ class FinanceRepository(
 
     suspend fun resetCloudSyncToLocal() {
         val manager = syncManager
+        check(!manager.quotaPaused) { app.fynlo.data.remote.QUOTA_MESSAGE }
         require(manager.userId.isNotBlank()) { "Sign in before resetting cloud records." }
         manager.stopListening()
         try {
@@ -3428,6 +3429,7 @@ class FinanceRepository(
                 runCatching { block() }
                     .onFailure { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
+                        if (manager.handleQuota(e)) throw e
                         failed++
                         android.util.Log.e("FynloSync", "Push failed [$label]: ${e.message}")
                     }
@@ -3637,15 +3639,15 @@ class FinanceRepository(
      * Never backs up if accounts are empty. Runs silently once per day.
      */
     suspend fun takeBackupIfNeeded(uid: String) {
-        if (uid.isBlank()) return
+        val manager = syncManager
+        if (uid.isBlank() || manager.userId != uid || manager.quotaPaused) return
         try {
             val today   = java.time.LocalDate.now().toString()
             val fs      = com.google.firebase.firestore.FirebaseFirestore.getInstance()
             val metaRef = fs.collection("users").document(uid)
                            .collection("backup_meta").document("last_backup")
 
-            val lastBackup = try { metaRef.get().await().getString("date") ?: "" }
-                            catch (e: Exception) { "" }
+            val lastBackup = metaRef.get().await().getString("date").orEmpty()
             if (lastBackup == today) return
 
             val summary = db.withTransaction { dao.dailyBackupSummary(today) } ?: return
@@ -3662,6 +3664,7 @@ class FinanceRepository(
             metaRef.set(mapOf("date" to today)).await()
 
         } catch (e: Exception) {
+            if (manager === syncManager) manager.handleQuota(e)
             android.util.Log.e("Backup", "takeBackupIfNeeded failed: ${e.message}", e)
         }
     }

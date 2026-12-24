@@ -17,7 +17,9 @@ fun cloudStatusPresentation(status: SyncStatus, hasCloudAccount: Boolean, delaye
         SyncStatus.Syncing -> CloudStatusPresentation("Syncing", "Syncing...")
         SyncStatus.Synced -> CloudStatusPresentation("Synced", "All changes synced to cloud")
         SyncStatus.Offline -> CloudStatusPresentation("Offline", "Offline - changes sync when reconnected")
-        is SyncStatus.Error -> CloudStatusPresentation("Sync failed", "Cloud backup needs attention. Check Profile & Security.")
+        is SyncStatus.Error -> if (status.message == app.fynlo.data.remote.QUOTA_MESSAGE)
+            CloudStatusPresentation("Cloud quota reached", status.message)
+        else CloudStatusPresentation("Sync failed", "Cloud backup needs attention. Check Profile & Security.")
     }
 }
 

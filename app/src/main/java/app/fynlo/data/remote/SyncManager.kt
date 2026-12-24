@@ -37,9 +37,11 @@ class SyncManager(
     private val dao: FynloDao,
     private val preferences: android.content.SharedPreferences? = null,
     private val backupDirectory: java.io.File? = null,
+    private val onRecovered: ((SyncManager) -> Unit)? = null,
 ) {
     private val db     = Firebase.firestore
-    private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    internal val remote = FirestoreRepository(userId)
+    @Volatile private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val listeners = mutableListOf<ListenerRegistration>()
 
     private val lastKey = "last_confirmed_$userId"
@@ -50,7 +52,7 @@ class SyncManager(
     private val historyRetry = MutableStateFlow(0L)
     private val serverHistory = MutableStateFlow<Map<String, NetWorthSnapshot>?>(null)
     private val revisions = ServerRevisions()
-    private var refreshRetry: Job? = null
+    @Volatile private var refreshRetry: Job? = null
     private val refreshLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var comparing = false
     private val progress = SyncProgress { now ->
@@ -61,12 +63,73 @@ class SyncManager(
     }
     val status = progress.status
 
+    private val refreshGate = RefreshGate { android.os.SystemClock.elapsedRealtime() }
+    private val quota = QuotaWindow(
+        preferences?.getLong("quota_until_$userId", 0L) ?: 0L,
+        preferences?.getInt("quota_attempt_$userId", 0) ?: 0,
+    ) { deadline, attempt ->
+        preferences?.edit()?.putLong("quota_until_$userId", deadline)
+            ?.putInt("quota_attempt_$userId", attempt)?.apply()
+    }
+    private var recovery: Job? = null
+    @Volatile private var listening = false
+    internal val quotaPaused get() = quota.paused
+    internal val hasListeners get() = listening
+
+    @Synchronized internal fun handleQuota(error: Throwable): Boolean {
+        if (!error.isQuotaFailure()) return false
+        if (userId.isNotBlank() && listening) {
+            quota.block()
+            scheduleRecovery()
+            // Avoid separate reconnects. Recovery reattaches all listeners together.
+            listeners.forEach { it.remove() }
+            listeners.clear()
+            serverHistory.value = null
+        }
+        return true
+    }
+
+    @Synchronized private fun scheduleRecovery() {
+        progress.listener("quota", SyncStatus.Error(QUOTA_MESSAGE))
+        if (recovery?.isActive == true) return
+        val session = scope
+        recovery = session.launch {
+            try {
+                quota.recover {
+                    withTimeout(12_000) {
+                        db.collection("users").document(userId)
+                            .get(com.google.firebase.firestore.Source.SERVER).await()
+                    }
+                }
+            } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
+                ensureActive()
+                quota.resume()
+                progress.listener("startup", SyncStatus.Error("Check your cloud account."))
+                progress.listener("quota", null)
+                return@launch
+            }
+            ensureActive()
+            if (scope !== session || !listening) return@launch
+            // A successful probe is not a completed sync. Reconnect under the same user
+            // and reconcile before publishing a new confirmed time.
+            if (onRecovered != null) onRecovered.invoke(this@SyncManager)
+            else {
+                stopListening()
+                startListening()
+            }
+        }
+    }
+
     private val correctionLock = kotlinx.coroutines.sync.Mutex()
     internal val pendingCorrections = MutableStateFlow<List<String>>(emptyList())
     private fun receiptKey(id: String) = "verified_${userId}_$id"
 
     internal fun queueCorrection(plan: CorrectionPlan) {
         if (userId.isBlank() || plan.before.userId != userId) return
+        if (quota.paused) {
+            pendingCorrections.value = (pendingCorrections.value + plan.id).distinct()
+            return
+        }
         scope.launch {
             try {
                 retryCorrections()
@@ -78,11 +141,13 @@ class SyncManager(
     }
 
     private suspend fun retryCorrections() = correctionLock.withLock {
+        if (quota.paused) return@withLock
         progress.listener("corrections", SyncStatus.Syncing)
         try {
             uploadPendingCorrections()
             progress.listener("corrections", null)
         } catch (e: Exception) {
+            handleQuota(e)
             progress.listener("corrections", SyncStatus.Error("Review pending corrections."))
             throw e
         }
@@ -103,6 +168,7 @@ class SyncManager(
         pendingCorrections.value = ids
         val job = currentCoroutineContext()
         for (id in ids) {
+            if (quota.paused) return
             val plan = withContext(Dispatchers.IO) { store.load(id) }
             if (plan.before.userId == userId) {
                 try {
@@ -127,7 +193,8 @@ class SyncManager(
         check(comparing && sameSession())
         retryCorrections()
         val snapshot = revisions.snapshot()
-        FirestoreRepository(userId).uploadChanges(dao, snapshot) { comparing && sameSession() }
+        remote.uploadChanges(dao, snapshot) { !quota.paused && comparing && sameSession() }
+        quota.confirmed()
         check(comparing && sameSession())
         finishStartup()
     }
@@ -142,11 +209,18 @@ class SyncManager(
     private val conflictJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     internal suspend fun trackUpload(full: Boolean = false, block: suspend () -> Unit) {
+        if (full) check(!quota.paused) { QUOTA_MESSAGE }
+        // Keep ordinary edits submitted to Firestore's durable write queue, even when
+        // reads are limited. Do not retry a rejected write in a tight loop.
+        refreshGate.invalidate()
         progress.begin()
         var success = false
         try {
             block()
             success = true
+        } catch (e: Exception) {
+            handleQuota(e)
+            throw e
         } finally {
             progress.finish(success, full)
         }
@@ -157,11 +231,11 @@ class SyncManager(
     }
 
     suspend fun refresh() {
-        if (userId.isBlank()) return
+        if (!listening || userId.isBlank() || quota.paused || refreshRetry?.isActive == true) return
         if (!refreshLock.tryLock()) return
         val sessionScope = scope
         try {
-            refreshRetry?.cancelAndJoin()
+            if (!refreshGate.acquire()) return
             progress.listener("refresh", SyncStatus.Syncing)
             // A navigation change can cancel the spinner, not the session's server check.
             val initial = sessionScope.async { confirmServer() }
@@ -180,11 +254,31 @@ class SyncManager(
         }
     }
 
+    private class VerificationMismatch : Exception()
+
     private suspend fun confirmServer(): Boolean {
+        if (quota.paused) return true
         try {
             withTimeout(12_000) {
                 db.waitForPendingWrites().await()
-                db.collection("users").document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
+                // Listener confirmations normally consume every ticket. For a missed echo
+                // check only the changed document, never reload a whole collection.
+                val remaining = remote.checks.snapshot()
+                if (remaining.isEmpty()) {
+                    db.collection("users").document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
+                }
+                for (ticket in remaining) {
+                    ensureActive()
+                    if (!remote.checks.current(ticket)) continue
+                    if (quota.paused) return@withTimeout
+                    val doc = col(ticket.collection).document(ticket.id)
+                        .get(com.google.firebase.firestore.Source.SERVER).await()
+                    if (doc.metadata.hasPendingWrites() || doc.metadata.isFromCache ||
+                        !remote.checks.confirm(ticket, doc.data)) {
+                        progress.listener("refresh", SyncStatus.Error("Changed record needs cloud review."))
+                        throw VerificationMismatch()
+                    }
+                }
             }
             try {
                 retryCorrections()
@@ -193,11 +287,13 @@ class SyncManager(
                 progress.listener("refresh", SyncStatus.Error("Review pending corrections."))
                 return true
             }
+            if (quota.paused) return true
             historyRetry.value++
             progress.listener("refresh", null)
             return true
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
+            if (handleQuota(e) || e is VerificationMismatch) return true
             if (e is com.google.firebase.firestore.FirebaseFirestoreException && !e.isTransient()) {
                 progress.listener("refresh", SyncStatus.Error("Check your cloud account."))
                 return true
@@ -213,6 +309,8 @@ class SyncManager(
         val queue = kotlinx.coroutines.sync.Mutex()
         val failedRecords = mutableSetOf<String>()
         listeners += col(name).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+            if (quota.paused || !activeScope.isActive || activeScope !== scope) return@addSnapshotListener
+            if (error != null && handleQuota(error)) return@addSnapshotListener
             if (error != null || snap == null) {
                 progress.listener(name, SyncStatus.Error("Unable to read cloud records."))
                 return@addSnapshotListener
@@ -221,6 +319,14 @@ class SyncManager(
                 queue.lock()
                 try {
                     withContext(Dispatchers.IO) {
+                        if (quota.paused) return@withContext
+                        if (!snap.metadata.isFromCache && !snap.metadata.hasPendingWrites()) {
+                            val tickets = remote.checks.snapshot().filter { it.collection == name }
+                            if (tickets.isNotEmpty()) {
+                                val docs = snap.documents.associateBy { it.id }
+                                for (ticket in tickets) remote.checks.confirm(ticket, docs[ticket.id]?.data)
+                            }
+                        }
                         if (comparing && !snap.metadata.isFromCache && !snap.metadata.hasPendingWrites()) {
                             revisions.replace(name, snap.documents.associate { doc ->
                                 doc.id to CloudRevision(
@@ -317,14 +423,20 @@ class SyncManager(
     }
 
     /** Start real-time listeners for every collection. */
-    fun startListening(compareLocal: Boolean = false) {
+    @Synchronized fun startListening(compareLocal: Boolean = false) {
         if (userId.isEmpty()) return
         if (scope.coroutineContext[Job]?.isCancelled == true) {
             scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         }
-        if (listeners.isNotEmpty()) return
+        if (listening) return
+        listening = true
+        if (quota.paused) {
+            scheduleRecovery()
+            return
+        }
 
         progress.listener("setup", SyncStatus.Initialising)
+        progress.listener("quota", null)
         comparing = compareLocal
         progress.reconciling(compareLocal)
         scope.launch {
@@ -341,12 +453,11 @@ class SyncManager(
         // Re-read confirmed data after a cache-only snapshot even when Firestore
         // reports no document changes. Never feed financial entries from history.
         scope.launch {
-            val remote = FirestoreRepository(userId)
             combine(serverHistory, dao.observeHistory(), historyRetry) { server, local, _ ->
                 server?.let { it to local }
             }.filterNotNull().collect { (server, local) ->
                 try {
-                    if (serverHistory.value != server) return@collect
+                    if (quota.paused || serverHistory.value != server) return@collect
                     val byDate = local.associateBy { it.date }
                     val incoming = mutableListOf<NetWorthSnapshot>()
                     val pending = mutableListOf<NetWorthSnapshot>()
@@ -362,9 +473,10 @@ class SyncManager(
                         progress.listener("history-upload", SyncStatus.Syncing)
                         remote.publishHistory(pending)
                     }
-                    if (serverHistory.value == server) progress.listener("history-upload", null)
+                    if (!quota.paused && serverHistory.value == server) progress.listener("history-upload", null)
                 } catch (e: Exception) {
                     currentCoroutineContext().ensureActive()
+                    handleQuota(e)
                     progress.listener("history-upload", SyncStatus.Error("Net worth history needs review."))
                 }
             }
@@ -896,7 +1008,11 @@ class SyncManager(
     }
 
     /** Call from Application.onTerminate or when user signs out. */
-    fun stopListening() {
+    @Synchronized fun stopListening() {
+        listening = false
+        recovery?.cancel()
+        recovery = null
+        refreshGate.invalidate()
         progress.listener("setup", SyncStatus.Initialising)
         progress.listener("refresh", null)
         progress.listener("startup", null)

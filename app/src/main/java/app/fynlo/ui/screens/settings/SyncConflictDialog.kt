@@ -84,7 +84,8 @@ internal fun SyncConflictDialog(
             app.fynlo.data.SyncStatus.Offline -> "Offline · Changes may be waiting"
             app.fynlo.data.SyncStatus.Syncing -> "Sync in progress"
             app.fynlo.data.SyncStatus.Initialising -> "Connecting"
-            is app.fynlo.data.SyncStatus.Error -> "Sync needs attention"
+            is app.fynlo.data.SyncStatus.Error -> if (status.message == app.fynlo.data.remote.QUOTA_MESSAGE)
+                status.message else "Sync needs attention"
         })
         Text("Corrections awaiting verification · ${pending.size}")
         if (!privacy) pending.forEach { Text("Pending · $it", style = MaterialTheme.typography.bodySmall) }

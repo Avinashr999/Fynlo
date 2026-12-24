@@ -24,23 +24,20 @@ import kotlinx.serialization.json.*
 class FirestoreRepository(private val userId: String) {
 
     private val db = Firebase.firestore
-    private val inFlight = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    internal val checks = ChangedRecords()
+    private val inFlight = InFlightWrites(checks)
 
     // Retry only this document, never an entire multi-record user action. A later
     // save/undo of the same ID supersedes a delayed retry.
     private suspend fun write(ref: com.google.firebase.firestore.DocumentReference, fields: Map<String, Any?>?) {
-        val ticket = Any()
-        inFlight[ref.path] = ticket
-        try {
+        inFlight.submit(ref.parent.id, ref.id, fields) { current ->
             retryCloudWrite {
                 currentCoroutineContext().ensureActive()
                 check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
-                if (inFlight[ref.path] === ticket) {
+                if (current()) {
                     if (fields == null) ref.delete().await() else ref.set(fields).await()
                 }
             }
-        } finally {
-            inFlight.remove(ref.path, ticket)
         }
     }
 
@@ -99,8 +96,10 @@ class FirestoreRepository(private val userId: String) {
                         }
                     })
                 }
-                val pending = rows.pendingWrites(plan.id, read(tx.get(marker))) {
-                    read(tx.get(col(it.collection).document(it.id)))
+                val receipt = read(tx.get(marker))
+                val pending = rows.pendingWrites(plan.id, receipt) {
+                    if (it.collection == "audit_events" && it.id == plan.id) receipt
+                    else read(tx.get(col(it.collection).document(it.id)))
                 }
                 verifySession()
                 for (row in pending) {
@@ -285,7 +284,7 @@ class FirestoreRepository(private val userId: String) {
     // ── Budgets ───────────────────────────────────────────────────────────────
 
     suspend fun setBudget(b: Budget)       { write(col("budgets").document(b.category), b.toFirestoreMap()) }
-    suspend fun deleteBudget(cat: String)  { col("budgets").document(cat).delete().await() }
+    suspend fun deleteBudget(cat: String)  { write(col("budgets").document(cat), null) }
 
     // ── Goals ─────────────────────────────────────────────────────────────────
 

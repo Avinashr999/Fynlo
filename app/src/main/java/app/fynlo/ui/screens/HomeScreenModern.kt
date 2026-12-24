@@ -1030,7 +1030,8 @@ private fun DashboardConfidenceCard(
         SyncStatus.Syncing -> "Cloud backup saving"
         SyncStatus.Offline -> "Cloud backup waiting for network"
         SyncStatus.Initialising -> "Cloud backup getting ready"
-        is SyncStatus.Error -> "Cloud backup needs attention"
+        is SyncStatus.Error -> if (syncStatus.message == app.fynlo.data.remote.QUOTA_MESSAGE)
+            "Cloud quota reached · Automatic retry" else "Cloud backup needs attention"
     }
     val freshness = if (updatedAt > 0L) {
         android.text.format.DateUtils.getRelativeTimeSpanString(

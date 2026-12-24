@@ -41,8 +41,7 @@ internal fun needsUpload(local: CloudRevision, server: CloudRevision?): Boolean 
 internal fun FirebaseFirestoreException.isTransient() = when (code) {
     FirebaseFirestoreException.Code.ABORTED,
     FirebaseFirestoreException.Code.UNAVAILABLE,
-    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
-    FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> true
+    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> true
     else -> false
 }
 

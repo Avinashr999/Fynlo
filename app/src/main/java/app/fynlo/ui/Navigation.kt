@@ -278,7 +278,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             is SyncStatus.Error -> {
                 if (startupSyncStartedFeedbackShown && !startupSyncFinishedFeedbackShown) {
                     startupSyncFinishedFeedbackShown = true
-                    viewModel.showFeedback("Cloud backup needs attention")
+                    viewModel.showFeedback(cloudStatusPresentation(syncStatus, true).message)
                 }
             }
         }
