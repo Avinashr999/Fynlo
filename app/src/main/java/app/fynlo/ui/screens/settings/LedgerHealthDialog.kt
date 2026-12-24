@@ -405,6 +405,7 @@ internal fun userFacingLedgerIssueTitle(issue: app.fynlo.logic.LedgerIssue): Str
     val detail = issue.detail.lowercase()
     return when {
         "investment value" in title || ("investment" in title && "value" in title && "missing" in title) -> "Investment value looks missing"
+        title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> issue.title
         "interest payment" in title -> "Interest payment needs review"
         "duplicate" in title -> "Possible duplicate record"
         "amount mismatch" in title -> "Amount needs review"
@@ -544,8 +545,8 @@ internal fun ledgerIssueExplanation(issue: app.fynlo.logic.LedgerIssue): String 
             "Debt-funded investments need a clear link so they do not incorrectly change account cash."
         "orphan" in title ->
             "A payment without its parent record cannot be trusted in borrower or debt totals."
-        "older" in title || "old" in detail ->
-            "Older open records may need review so due status, interest, and reports stay meaningful."
+        title.endsWith(" overdue") -> "The recorded due date has passed and principal or interest remains outstanding."
+        title == "scheduled review" -> "The date you chose to review this record has arrived."
         else ->
             "This item affects account clarity. Reviewing it makes balances and reports easier to trust."
     }
@@ -555,6 +556,7 @@ internal fun ledgerIssueSuggestion(issue: app.fynlo.logic.LedgerIssue): String {
     val title = issue.title.lowercase()
     val detail = issue.detail.lowercase()
     return when {
+        title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> "Open Financial review → Loans to check the balance and manage reminders."
         "interest payment" in title || "interest start date" in title || "interest period" in title || "assign it as previous" in detail ->
             "Open it and choose older interest, this period, paid ahead, or extra note."
         "duplicate" in title || "duplicate" in detail ->

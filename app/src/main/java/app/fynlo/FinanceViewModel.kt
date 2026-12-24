@@ -226,16 +226,29 @@ class FinanceViewModel @Inject constructor(
         showFeedback("Waiver verified. Interest and balances unchanged.")
     }
 
+    val financialAnalyticsDelegate = FinancialAnalyticsDelegate(ctx, transactions, accounts, investments, borrowers, debts, valuations, payments, debtPayments)
+    private val reminderPrefs = context.getSharedPreferences("loan_review_choices", android.content.Context.MODE_PRIVATE)
+    private val reminderChoices = MutableStateFlow(reminderPrefs.all.mapValues { it.value.toString() })
+
+    internal fun setReminder(row: app.fynlo.logic.LoanReminder, choice: String?) {
+        if (row !in ledgerAccountabilityReport.value.reminders) return
+        reminderPrefs.edit().putString(row.key, choice).apply()
+        reminderChoices.value = reminderPrefs.all.mapValues { it.value.toString() }
+    }
+
     val ledgerAccountabilityReport: StateFlow<LedgerAccountabilityReport> = combine(
         combine(accounts, transactions, borrowers) { accts, txns, loans -> Triple(accts, txns, loans) },
         combine(debts, investments, payments) { debtRows, investmentRows, loanPayments -> Triple(debtRows, investmentRows, loanPayments) },
         combine(debtPayments, syncStatus) { debtPaymentRows, sync -> debtPaymentRows to sync },
-        decisions, auditEvents,
+        decisions, combine(auditEvents, financialAnalyticsDelegate.ledgerDay, reminderChoices) { events, day, prefs ->
+            Triple(events, day, prefs)
+        },
     ) { left, middle, right, separate, history ->
         LedgerAccountability.inspect(
             accounts = left.first, transactions = left.second, borrowers = left.third,
             debts = middle.first, investments = middle.second, payments = middle.third,
-            debtPayments = right.first, syncStatus = right.second, separate = separate, auditEvents = history,
+            debtPayments = right.first, syncStatus = right.second, separate = separate, auditEvents = history.first,
+            today = history.second, reminderChoices = history.third,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LedgerAccountability.inspect(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SyncStatus.Initialising))
 
@@ -322,7 +335,6 @@ class FinanceViewModel @Inject constructor(
     fun deleteRecurringTransaction(r: RecurringTransaction) = planningDelegate.deleteRecurringTransaction(r)
     fun triggerDueRecurring(automatic: Boolean = false) = planningDelegate.triggerDueRecurring(automatic)
 
-    val financialAnalyticsDelegate = FinancialAnalyticsDelegate(ctx, transactions, accounts, investments, borrowers, debts, valuations, payments, debtPayments)
     val expenseAnalytics = financialAnalyticsDelegate.expenseAnalytics
     val financialSummary = financialAnalyticsDelegate.financialSummary
     fun getNetWorthSnapshots() = financialAnalyticsDelegate.getNetWorthSnapshots()

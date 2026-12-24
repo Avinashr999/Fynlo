@@ -21,6 +21,7 @@ import java.time.YearMonth
     currency: String, money: (Double) -> String, close: () -> Unit) {
     val borrowers by vm.borrowers.collectAsState()
     val payments by vm.payments.collectAsState()
+    ReminderPanel(vm, day, money)
     val starts by vm.collectionStarts.collectAsState()
     val today = day.toString()
     var selection by remember { mutableStateOf("") }

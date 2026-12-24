@@ -52,6 +52,7 @@ data class LedgerAccountabilityReport(
     val duplicates: List<LedgerDuplicateCandidate>,
     val trails: List<LedgerMoneyTrail>,
     val verifiedWaivers: List<WaiverReview> = emptyList(),
+    val reminders: List<LoanReminder> = emptyList(),
 ) {
     val headline: String
         get() = when {
@@ -76,7 +77,9 @@ object LedgerAccountability {
         today: LocalDate = LocalDate.now(),
         separate: Set<String> = emptySet(),
         auditEvents: List<app.fynlo.data.model.AuditEvent> = emptyList(),
+        reminderChoices: Map<String,String> = emptyMap(),
     ): LedgerAccountabilityReport {
+        val reminders = mutableListOf<LoanReminder>()
         val issues = mutableListOf<LedgerIssue>()
         val verified = mutableListOf<WaiverReview>()
         val confirmations = auditEvents.filter { it.action == WaiverReview.ACTION }
@@ -160,7 +163,14 @@ object LedgerAccountability {
             val linked = txByRef[borrower.id].orEmpty()
             val fundingTxn = linked.firstOrNull { it.category.equals("Lending", true) || it.type.equals("Expense", true) }
             val borrowerPayments = paymentsByLoan[borrower.id].orEmpty()
-            val interestBreakdown = app.fynlo.logic.InterestPolicy.borrowerBreakdown(borrower, borrowerPayments, today.toString())
+            val snapshot = InterestPolicy.borrowerSnapshot(borrower, borrowerPayments, today.toString())
+            val interestBreakdown = snapshot.interestBreakdown
+            with(borrower) {
+                LoanReminder.create(projectId, "loan", id, name, date, due, status, amount, rate,
+                    snapshot.principalOutstanding, if (rate > 0) snapshot.interestDue else 0.0,
+                    borrowerPayments.filter { InterestPolicy.paymentInterestAmount(it) > 0 }.map { it.date },
+                    today, reminderChoices)?.let { reminders += it }
+            }
             if (borrower.sourceAccount.isBlank() && fundingTxn == null) {
                 addIssue(LedgerIssueSeverity.INFO, "Loan funding trace missing", "${borrower.name} was created before a funding account was linked. Future loans record this automatically.", "loan", borrower.id)
             }
@@ -227,7 +237,14 @@ object LedgerAccountability {
             val receivedTxn = linked.firstOrNull { it.category.equals("Debt Received", true) }
             val debtRows = debtPaymentsByDebt[debt.id].orEmpty()
             val currentDebtPayments = debtRows.filter { it.date >= debt.date }
-            val interestBreakdown = app.fynlo.logic.InterestPolicy.debtBreakdown(debt, debtRows, today.toString())
+            val snapshot = InterestPolicy.debtSnapshot(debt, debtRows, today.toString())
+            val interestBreakdown = snapshot.interestBreakdown
+            with(debt) {
+                LoanReminder.create(projectId, "debt", id, name, date, due, status, amount, rate,
+                    snapshot.principalOutstanding, snapshot.interestDue,
+                    debtRows.filter { InterestPolicy.debtPaymentInterestAmount(it) > 0 }.map { it.date },
+                    today, reminderChoices)?.let { reminders += it }
+            }
             if (receivedTxn == null) {
                 addIssue(LedgerIssueSeverity.INFO, "Debt receipt trace missing", "${debt.name} has no linked Debt Received row. Future debts record the destination account automatically.", "debt", debt.id)
             } else if (receivedTxn.toAcct.isBlank()) {
@@ -469,14 +486,19 @@ object LedgerAccountability {
             )
         }
 
-        val oldOpenRecords = borrowers.count { isOldOpen(it.date, today) && it.paid < it.amount } +
-            debts.count { isOldOpen(it.date, today) && it.paid < it.amount }
-        if (oldOpenRecords > 0) {
-            addIssue(
-                LedgerIssueSeverity.INFO,
-                "Older open records",
-                "$oldOpenRecords open loan/debt records are older than 90 days. Consider reviewing or locking closed periods.",
-            )
+        reminders.filter { it.needsAttention }.forEach { row ->
+            val title = when {
+                row.invalidDate -> "Check due date"
+                row.overdue -> if (row.kind == "loan") "Loan overdue" else "Debt overdue"
+                else -> "Scheduled review"
+            }
+            val detail = when {
+                row.invalidDate -> "The saved due date could not be read."
+                row.overdue -> "Due " + row.due + ". A balance remains outstanding."
+                else -> "Your reminder is due."
+            }
+            addIssue(if (row.overdue) LedgerIssueSeverity.WARNING else LedgerIssueSeverity.INFO,
+                title, row.name + " · " + detail, row.kind, row.id)
         }
 
         val missingTrace = issues.count {
@@ -508,6 +530,8 @@ object LedgerAccountability {
             }.thenBy { it.title }),
             duplicates = duplicates,
             verifiedWaivers = verified,
+            reminders = reminders.sortedWith(compareByDescending<LoanReminder> { it.needsAttention }
+                .thenBy { it.due ?: LocalDate.MAX }.thenBy { it.name }),
             trails = trails.sortedBy { it.title.lowercase() },
         )
     }
@@ -529,9 +553,6 @@ object LedgerAccountability {
 
     private fun hasTag(transaction: Transaction, tag: String): Boolean =
         transaction.tags.split(",").any { it.trim().equals(tag, ignoreCase = true) }
-
-    private fun isOldOpen(date: String, today: LocalDate): Boolean =
-        runCatching { LocalDate.parse(date).plusDays(90).isBefore(today) }.getOrDefault(false)
 
     private fun borrowerPrincipalForPaidTotal(payment: Payment): Double = when {
         payment.type.equals("Interest Only", ignoreCase = true) -> 0.0
