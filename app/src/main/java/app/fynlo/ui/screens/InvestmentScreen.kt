@@ -158,7 +158,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                             viewModel.updateInvestment(req.investment)
                         }
                     }
-                    viewModel.showFeedback("Investment updated")
+
                 } else {
                     when (req.sourceType) {
                         "account"       -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId) }
@@ -166,7 +166,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                         "new_loan"      -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); req.newLoan?.let { viewModel.addInvestmentFundedByNewLoan(req.investment, it) } }
                         else            -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentWithSource(req.investment, req.sourceAccountName) }
                     }
-                    viewModel.showFeedback("Investment added")
+
                 }
                 editingInvest = null
             },

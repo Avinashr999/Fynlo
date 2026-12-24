@@ -4,19 +4,17 @@ import app.fynlo.data.model.Account
 import app.fynlo.data.model.Transaction
 import app.fynlo.data.Categories
 import app.fynlo.logic.Ids
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class AccountDelegate(private val ctx: ViewModelContext) {
 
     fun quickEditBalance(accountName: String, newBalance: Double, oldBalance: Double, accountId: String = "") {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Balance updated") {
             ctx.repository.quickEditBalance(accountName, newBalance, oldBalance, accountId)
         }
     }
 
     fun saveAccountFromDialog(previous: Account?, account: Account) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record(if (previous == null) "Account added" else "Account updated") {
             val now = System.currentTimeMillis()
             if (previous == null) {
                 ctx.repository.upsertAccount(
@@ -26,7 +24,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
                         createdAt = if (account.createdAt > 0L) account.createdAt else now,
                     )
                 )
-                return@launch
+                return@record
             }
 
             val metadataAccount = account.copy(
@@ -49,7 +47,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
     }
 
     fun saveAccount(account: Account) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Account saved") {
             ctx.repository.upsertAccount(
                 account.copy(
                     projectId = ctx.currentProjectId(),
@@ -62,7 +60,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
 
     fun transferBetweenAccounts(from: Account, to: Account, amount: Double) {
         if (amount <= 0.0 || from.id == to.id) return
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Transfer recorded", amount) {
             val now = System.currentTimeMillis()
             ctx.repository.insertTransaction(
                 Transaction(
@@ -95,7 +93,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
 
     fun saveAndCloseAccountFromDialog(previous: Account?, account: Account) {
         if (previous == null || kotlin.math.abs(account.balance) > 0.005) return
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Account closed") {
             val now = System.currentTimeMillis()
             val normalized = account.copy(
                 projectId = ctx.currentProjectId(),
@@ -123,7 +121,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
     }
 
     fun deleteUnusedAccount(account: Account) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Account deleted") {
             ctx.repository.deleteUnusedAccount(account)
         }
     }

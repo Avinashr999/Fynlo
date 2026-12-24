@@ -145,7 +145,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             onDismiss = { showEditDialog = false },
             onConfirm = { updated, source ->
                 viewModel.updateBorrowerWithSource(updated, source)
-                viewModel.showFeedback("Loan updated")
+
                 showEditDialog = false
             },
             initialBorrower = borrower
@@ -228,7 +228,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             onConfirm = { amount, reason ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.waiveBorrowerInterest(borrower, amount, reason)
-                viewModel.showFeedback("Interest waived")
+
                 showWaiveInterestDialog = false
             },
             currencyCode = currencyCode,
@@ -247,7 +247,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteBorrower(borrower)
-                    viewModel.showFeedback("Loan deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }

@@ -44,7 +44,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.createProject(project)
                 viewModel.switchProject(project.id)
-                viewModel.showFeedback("Project created")
+
                 showAddDialog = false
             }
         )
@@ -70,7 +70,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
                         updatedAt = 0L,
                     )
                 )
-                viewModel.showFeedback("Project duplicated")
+
                 duplicateTarget = null
             },
         )
@@ -86,7 +86,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
             onConfirm = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.deleteProject(proj)
-                viewModel.showFeedback("Project deleted")
+
                 deleteTarget = null
             },
         )

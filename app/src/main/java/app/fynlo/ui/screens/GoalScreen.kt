@@ -49,7 +49,7 @@ fun GoalScreen(viewModel: FinanceViewModel) {
             onConfirm = { goal ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.addGoal(goal)
-                viewModel.showFeedback("Goal added")
+
                 showAddDialog = false
             }
         )
@@ -83,7 +83,7 @@ fun GoalScreen(viewModel: FinanceViewModel) {
                     itemsIndexed(goals, key = { _, g -> g.id }) { index, goal ->
                         GoalCard(goal, currencyCode, locale, onDelete = {
                             viewModel.deleteGoal(goal)
-                            viewModel.showFeedback("Goal deleted")
+
                         })
                         if (index < goals.lastIndex) {
                             HorizontalDivider(thickness = 0.5.dp,

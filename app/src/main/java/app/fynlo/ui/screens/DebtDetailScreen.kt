@@ -126,7 +126,7 @@ fun DebtDetailScreen(
             onDismiss    = { showEditDialog = false },
             onConfirm    = { updated, destination ->
                 viewModel.updateDebtWithDestination(updated, destination)
-                viewModel.showFeedback("Debt updated")
+
                 showEditDialog = false
             },
             initialDebt  = debt,
@@ -152,7 +152,7 @@ fun DebtDetailScreen(
             onConfirm = { payment, source ->
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.payDebt(payment, source)
-                viewModel.showFeedback("Debt payment saved")
+
                 showPayDialog = false
             }
         )
@@ -169,7 +169,7 @@ fun DebtDetailScreen(
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteDebt(debt)
-                    viewModel.showFeedback("Debt deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }

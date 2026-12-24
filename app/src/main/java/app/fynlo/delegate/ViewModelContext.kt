@@ -15,5 +15,6 @@ class ViewModelContext(
     val showFeedback: (String) -> Unit,
     val runMoneyAction: (suspend () -> Unit) -> Unit,
     val currentProjectId: () -> String,
-    val today: () -> String
+    val today: () -> String,
+    val onEntry: (EntrySaved) -> Unit,
 )

@@ -72,7 +72,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                 // heuristic returns null.
                 viewModel.recordBudgetCategory(budget.category)
                 viewModel.addBudget(budget)
-                viewModel.showFeedback("Budget added")
+
                 showAddDialog = false
             }
         )
@@ -162,7 +162,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                     BudgetCard(budget, actualSpent, daysRemaining, daysPassed, currencySymbol, currencyCode, locale,
                         onDelete = {
                             viewModel.deleteBudget(budget)
-                            viewModel.showFeedback("Budget deleted")
+
                         })
                     if (index < sorted.lastIndex) {
                         HorizontalDivider(thickness = 0.5.dp,

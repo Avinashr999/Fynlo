@@ -157,11 +157,11 @@ fun AccountStatementScreen(
                             isPrivacy      = hidden,
                             onEdit         = {
                                 viewModel.editTransaction(txn, it)
-                                viewModel.showFeedback("Transaction updated")
+
                             },
                             onDelete       = {
                                 viewModel.deleteTransaction(txn)
-                                viewModel.showFeedback("Transaction deleted")
+
                             },
                             // 3.2.81 — propagate account names so the edit
                             // dialog's new Account picker shows real options.

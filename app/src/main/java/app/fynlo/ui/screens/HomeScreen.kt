@@ -67,11 +67,7 @@ fun HomeScreen(viewModel: FinanceViewModel, onNavigateToScreen: (String) -> Unit
             onDismiss = { showAddTxn = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showAddTxn = false
-            },
+            onConfirm = viewModel::addReviewedTransaction,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
             currencyCode    = currencyCode,

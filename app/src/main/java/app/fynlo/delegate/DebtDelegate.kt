@@ -6,29 +6,29 @@ import app.fynlo.data.model.DebtPayment
 class DebtDelegate(private val ctx: ViewModelContext) {
 
     fun updateDebt(debt: Debt) {
-        ctx.runMoneyAction { ctx.repository.updateDebt(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis())) }
+        ctx.record("Debt updated") { ctx.repository.updateDebt(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis())) }
     }
 
     fun updateDebtWithDestination(debt: Debt, destination: String) {
-        ctx.runMoneyAction { ctx.repository.updateDebtWithDestination(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()), destination) }
+        ctx.record("Debt updated") { ctx.repository.updateDebtWithDestination(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()), destination) }
     }
     
     fun addDebtWithDestination(debt: Debt, destination: String) {
-        ctx.runMoneyAction { ctx.repository.insertDebtWithDestination(debt.copy(projectId = ctx.currentProjectId()), destination, ctx.currentProjectId()) }
+        ctx.record("Debt added", debt.amount) { ctx.repository.insertDebtWithDestination(debt.copy(projectId = ctx.currentProjectId()), destination, ctx.currentProjectId()) }
     }
 
     fun deleteDebt(debt: Debt) {
-        ctx.runMoneyAction { ctx.repository.deleteDebt(debt) }
+        ctx.record("Debt deleted") { ctx.repository.deleteDebt(debt) }
     }
     
     fun payDebt(payment: DebtPayment, source: String) {
-        ctx.runMoneyAction { ctx.repository.insertDebtPaymentWithSource(payment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
+        ctx.record("Repayment recorded", payment.amount) { ctx.repository.insertDebtPaymentWithSource(payment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
     }
 
     fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) {
-        ctx.runMoneyAction {
+        ctx.record("Interest waived", amount) {
             ctx.repository.waiveDebtInterest(debt.copy(projectId = ctx.currentProjectId()), amount, reason)
-            ctx.showFeedback("Debt interest waived")
+
         }
     }
 }

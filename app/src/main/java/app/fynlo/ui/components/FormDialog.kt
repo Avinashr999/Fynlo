@@ -152,6 +152,7 @@ fun FormPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    saving: Boolean = false,
 ) {
     Button(
         onClick = onClick,
@@ -160,8 +161,16 @@ fun FormPrimaryButton(
             .fillMaxWidth()
             .heightIn(min = 52.dp),
         shape = RoundedCornerShape(15.dp),
-        colors = formButtonColors(destructive),
+        colors = if (!saving) formButtonColors(destructive) else ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
+        if (saving) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp),
+                color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+        }
         Text(
             text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),

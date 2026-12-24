@@ -120,7 +120,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                     RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil,
                         onDelete = {
                             viewModel.deleteRecurringTransaction(r)
-                            viewModel.showFeedback("Recurring entry deleted")
+
                         })
                     if (index < recurringList.lastIndex) {
                         HorizontalDivider(thickness = 0.5.dp,

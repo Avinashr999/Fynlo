@@ -65,8 +65,12 @@ import app.fynlo.ui.components.FormDialog
                     var saving by remember { mutableStateOf(false) }
                     Button(enabled = !saving, onClick = {
                         saving = true
-                        vm.addReviewedTransaction(row,emptySet(),false)
-                        close()
+                        vm.addReviewedTransaction(row, emptySet(), false) { error ->
+                            if (error == null) close() else {
+                                saving = false
+                                vm.showFeedback(error)
+                            }
+                        }
                     }) { Text("Save " + type.lowercase()) }
                 }
             }

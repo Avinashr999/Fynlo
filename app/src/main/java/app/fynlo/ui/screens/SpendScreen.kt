@@ -109,11 +109,7 @@ val transactions by viewModel.transactions.collectAsState()
             onDismiss = { showDialog = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = allAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showDialog = false
-            },
+            onConfirm = viewModel::addReviewedTransaction,
             initialIsIncome = false,
             allowTypeSwitch = false,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
@@ -233,11 +229,11 @@ val transactions by viewModel.transactions.collectAsState()
                 ExpenseRow(txn, currencyCode, locale, hidden,
                     onDelete = {
                         viewModel.deleteTransaction(txn)
-                        viewModel.showFeedback("Expense deleted")
+
                     },
                     onEdit   = {
                         viewModel.editTransaction(txn, it)
-                        viewModel.showFeedback("Expense updated")
+
                     },
                     bankAccounts = names,
                     accountIdToName = accountsById,

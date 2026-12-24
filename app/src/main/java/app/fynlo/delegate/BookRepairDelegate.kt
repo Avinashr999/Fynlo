@@ -80,6 +80,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
     internal fun approve(review: CorrectionState.Review, onSaved: () -> Unit = {}) = run(review) {
         check(ctx.currentProjectId() == review.project) { "Project changed. Preview again." }
         engine.apply(review.plan, review.project)
+        ctx.onEntry(EntrySaved("Changes saved", ledger = review.project))
         onSaved()
         CorrectionState.Message("Correction saved and checked. A verified backup is on this device.")
     }
@@ -89,21 +90,21 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         ctx.runMoneyAction {
             check(ctx.currentProjectId() == project) { "Ledger changed. Review again." }
             ctx.repository.saveReview(project, issue, key, decision, explanation)
-            ctx.showFeedback("Review saved in history. Financial entries unchanged.")
+            ctx.onEntry(EntrySaved("Review saved", ledger = ctx.currentProjectId()))
         }
     }
 
     fun closeMonth(month: String, note: String = "") {
         ctx.scope.launch(Dispatchers.IO) {
             ctx.repository.closeMonth(ctx.currentProjectId(), month, note)
-            ctx.showFeedback("Month closed")
+            ctx.onEntry(EntrySaved("Month closed", ledger = ctx.currentProjectId()))
         }
     }
 
     fun reopenMonth(month: String, note: String = "") {
         ctx.scope.launch(Dispatchers.IO) {
             ctx.repository.reopenMonth(ctx.currentProjectId(), month, note)
-            ctx.showFeedback("Month reopened")
+            ctx.onEntry(EntrySaved("Month reopened", ledger = ctx.currentProjectId()))
         }
     }
 
@@ -117,7 +118,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
                 return@runMoneyAction
             }
             val undone = ctx.repository.undoLastMoneyAction()
-            ctx.showFeedback(if (undone) "Last action undone" else "No recent action to undo")
+            if (undone) ctx.onEntry(EntrySaved("Last action undone")) else ctx.showFeedback("No recent action to undo")
         }
     }
 
@@ -154,14 +155,14 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
                     projectId = ctx.currentProjectId(),
                 )
             )
-            ctx.showFeedback("Proof attached")
+            ctx.onEntry(EntrySaved("Proof attached", ledger = ctx.currentProjectId()))
         }
     }
 
     fun deleteProofAttachment(id: String) {
         ctx.scope.launch(Dispatchers.IO) {
             ctx.repository.deleteProofAttachment(id)
-            ctx.showFeedback("Proof removed")
+            ctx.onEntry(EntrySaved("Proof removed", ledger = ctx.currentProjectId()))
         }
     }
 }

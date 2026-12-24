@@ -155,11 +155,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             onDismiss = { showAddTxn = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showAddTxn = false
-            },
+            onConfirm = viewModel::addReviewedTransaction,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
             currencyCode    = currencyCode,
@@ -193,7 +189,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             onConfirm = { account ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.saveAccountFromDialog(initial, account)
-                viewModel.showFeedback(if (initial == null) "Account added" else "Account updated")
+
                 showAccountDialog = false
             },
             onTransfer = initial?.let { account ->
@@ -207,7 +203,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
                 { updatedAccount ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.saveAndCloseAccountFromDialog(account, updatedAccount)
-                    viewModel.showFeedback("Account closed")
+
                     showAccountDialog = false
                 }
             },
@@ -215,7 +211,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
                 {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteUnusedAccount(account)
-                    viewModel.showFeedback("Account deleted")
+
                     showAccountDialog = false
                 }
             },
@@ -232,7 +228,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
                 if (from.id != to.id) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.transferBetweenAccounts(from, to, amount)
-                    viewModel.showFeedback("Transfer saved")
+
                     showTransferDialog = false
                 }
             },

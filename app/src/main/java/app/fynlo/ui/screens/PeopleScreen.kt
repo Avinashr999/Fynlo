@@ -176,10 +176,10 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
             onConfirm = { person ->
                 if (editingPerson != null) {
                     viewModel.updatePerson(person)
-                    viewModel.showFeedback("Contact updated")
+
                 } else {
                     viewModel.addPerson(person)
-                    viewModel.showFeedback("Contact added")
+
                 }
                 showAddDialog = false; editingPerson = null
             }
@@ -284,7 +284,7 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
                         onEdit   = { editingPerson = person },
                         onDelete = {
                             viewModel.deletePerson(person)
-                            viewModel.showFeedback("Contact deleted")
+
                         }
                     )
                     if (index < filteredPeople.lastIndex) {

@@ -31,6 +31,13 @@ class FinanceViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<UiState>(UiState.Initial)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    // No replay on rotation, resume, sync, restore or sign-in.
+    private val _entries = MutableSharedFlow<EntrySaved>(extraBufferCapacity = 32)
+    internal val entries = _entries.asSharedFlow()
+    private fun publishEntry(event: EntrySaved) {
+        if (!isPrivacyMode.value && (event.ledger == null || event.ledger == pid)) _entries.tryEmit(event)
+    }
+
     private val _feedbackEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val feedbackEvents: SharedFlow<String> = _feedbackEvents.asSharedFlow()
 
@@ -57,6 +64,7 @@ class FinanceViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { block() }
                 .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     val message = if (e is FinanceRepository.ClosedPeriodException || e is RepositoryHelper.ClosedPeriodException) {
                         e.message ?: "This month is closed. Reopen it before editing."
                     } else {
@@ -70,7 +78,7 @@ class FinanceViewModel @Inject constructor(
     val projectSyncDelegate = ProjectSyncDelegate(
         ViewModelContext(
             repository = repository, recalcCoordinator = recalcCoordinator, recentlyUsedTracker = recentlyUsedTracker, context = context,
-            scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction,
+            scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction, onEntry = ::publishEntry,
             currentProjectId = { "" }, today = { LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")) }
         )
     )
@@ -81,7 +89,7 @@ class FinanceViewModel @Inject constructor(
     // Core context with properly resolved pid
     private val ctx = ViewModelContext(
         repository = repository, recalcCoordinator = recalcCoordinator, recentlyUsedTracker = recentlyUsedTracker, context = context,
-        scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction,
+        scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction, onEntry = ::publishEntry,
         currentProjectId = ::pid, today = ::today
     )
 
@@ -192,13 +200,36 @@ class FinanceViewModel @Inject constructor(
         decisions.value = updated
     }
 
-    internal fun addReviewedTransaction(transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean) {
-        runMoneyAction {
-            check(transaction.projectId == pid) { "Project changed. Reopen the transaction." }
-            repository.insertReviewedTransaction(transaction, approved)
-            markSeparate(approved)
-            if (repeatMonthly) repository.insertRecurringTransaction(app.fynlo.logic.toRecurringTemplate(transaction))
-            showFeedback("Transaction saved")
+    internal fun addReviewedTransaction(
+        transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean,
+        completed: (String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val error = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    check(transaction.projectId == pid) { "Project changed. Reopen the transaction." }
+                    repository.insertReviewedTransaction(transaction, approved)
+                }
+                null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                e.message ?: "Couldn’t save entry. Try again."
+            }
+            completed(error)
+            if (error != null) return@launch
+            publishEntry(EntrySaved(entryLabel(transaction.type), transaction.amount, transaction.projectId))
+            // The original is committed. Retrying it if an optional follow-up fails could post it twice.
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    markSeparate(approved)
+                    if (repeatMonthly) repository.insertRecurringTransaction(app.fynlo.logic.toRecurringTemplate(transaction))
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showFeedback("Entry saved. Check duplicate decisions and any monthly schedule separately.")
+            }
         }
     }
 
@@ -217,6 +248,7 @@ class FinanceViewModel @Inject constructor(
                 break
             }
         }
+        if (count > 0) publishEntry(EntrySaved("$count imported", ledger = rows.first().transaction.projectId))
         return count
     }
 
