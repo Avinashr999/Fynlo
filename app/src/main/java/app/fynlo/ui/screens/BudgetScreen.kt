@@ -64,16 +64,11 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
             suggestCategory      = { viewModel.suggestBudgetCategory() },
             rememberLastCategory = { viewModel.rememberLastBudgetCategory() },
             onDismiss = { showAddDialog = false },
-            onConfirm = { budget ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                // Record the final pick on the recency layer so the
-                // fallback stays populated for the eventual case where
-                // every uncapped category gets a budget and the
-                // heuristic returns null.
-                viewModel.recordBudgetCategory(budget.category)
-                viewModel.addBudget(budget)
-                viewModel.showFeedback("Budget added")
-                showAddDialog = false
+            onConfirm = { budget, done ->
+                viewModel.addBudget(budget) { error ->
+                    if (error == null) viewModel.recordBudgetCategory(budget.category)
+                    done(error)
+                }
             }
         )
     }
@@ -135,7 +130,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                                 HorizontalDivider()
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (overBudget > 0) {
-                                        Surface(shape = RoundedCornerShape(8.dp), color = SemanticRed.copy(alpha = 0.1f)) {
+                                        Surface(shape = RoundedCornerShape(14.dp), color = SemanticRed.copy(alpha = 0.1f)) {
                                             Text("$overBudget exceeded",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SemanticRed,
@@ -143,7 +138,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                                         }
                                     }
                                     if (nearLimit > 0) {
-                                        Surface(shape = RoundedCornerShape(8.dp), color = SemanticAmber.copy(alpha = 0.1f)) {
+                                        Surface(shape = RoundedCornerShape(14.dp), color = SemanticAmber.copy(alpha = 0.1f)) {
                                             Text("$nearLimit near limit",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = SemanticAmber,
@@ -162,7 +157,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                     BudgetCard(budget, actualSpent, daysRemaining, daysPassed, currencySymbol, currencyCode, locale,
                         onDelete = {
                             viewModel.deleteBudget(budget)
-                            viewModel.showFeedback("Budget deleted")
+
                         })
                     if (index < sorted.lastIndex) {
                         HorizontalDivider(thickness = 0.5.dp,
@@ -196,7 +191,7 @@ fun BudgetScreen(viewModel: FinanceViewModel) {
                     showAddDialog = true
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).size(54.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
@@ -253,16 +248,17 @@ fun BudgetCard(
         else        -> MaterialTheme.colorScheme.primary
     }
 
-    Column(Modifier.fillMaxWidth().animateContentSize().padding(vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isExceeded) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = SemanticRed.copy(alpha = 0.15f)) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = SemanticRed.copy(alpha = 0.15f)) {
                             Text("EXCEEDED", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = SemanticRed, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
                     } else if (isNearLimit) {
-                        Surface(shape = RoundedCornerShape(8.dp), color = SemanticAmber.copy(alpha = 0.15f)) {
+                        Surface(shape = RoundedCornerShape(14.dp), color = SemanticAmber.copy(alpha = 0.15f)) {
                             Text("NEAR LIMIT", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = SemanticAmber, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
@@ -349,7 +345,7 @@ private fun InfoItem(label: String, value: String, color: Color) {
 private fun OverviewChip(label: String, value: String, color: Color, modifier: Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(14.dp),
         color = color.copy(alpha = 0.08f),
         border = androidx.compose.foundation.BorderStroke(0.5.dp, color.copy(alpha = 0.25f))
     ) {
@@ -368,7 +364,7 @@ private fun OverviewChip(label: String, value: String, color: Color, modifier: M
 fun AddBudgetDialog(
     currencySymbol: String,
     onDismiss: () -> Unit,
-    onConfirm: (Budget) -> Unit,
+    onConfirm: (Budget, app.fynlo.delegate.EntryResult) -> Unit,
     // C04 Stage 3: optional smart-default hooks. Defaults are no-ops so
     // the dialog stays previewable / testable without a ViewModel. The
     // production wiring above passes
@@ -430,9 +426,12 @@ fun AddBudgetDialog(
     val finalCategory = if (selectedCategory == "Custom") customCategory else selectedCategory
 
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
+    val submission = remember { app.fynlo.ui.components.EntrySubmission() }
+    fun save(item: Budget) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
     app.fynlo.ui.components.FormDialog(
         title = "Set Category Limit",
         onDismiss = onDismiss,
+        saving = submission.saving,
     ) {
         val limitNum = limit.toDoubleOrNull() ?: 0.0
         val disabledReason: String? = when {
@@ -458,7 +457,7 @@ fun AddBudgetDialog(
                 placeholder = { Text("Custom category name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
             )
         }
 
@@ -472,7 +471,7 @@ fun AddBudgetDialog(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(14.dp),
         )
 
         // C22 (3.2.57) — discrete warning-threshold slider (50..95 in 5%
@@ -499,15 +498,13 @@ fun AddBudgetDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = { onConfirm(Budget(finalCategory, limitNum, alertThresholdPct = thresholdPct)) },
+        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        app.fynlo.ui.components.FormPrimaryButton(
+            text = if (submission.saving) "Saving…" else "Save budget",
+            saving = submission.saving,
+            onClick = { save(Budget(finalCategory, limitNum, alertThresholdPct = thresholdPct)) },
             enabled = disabledReason == null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Save Budget", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
+        )
         app.fynlo.ui.components.DisabledButtonHint(disabledReason)
     }
 }

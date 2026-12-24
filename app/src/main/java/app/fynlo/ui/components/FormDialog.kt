@@ -7,6 +7,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,14 +36,17 @@ fun FormDialog(
     onDismiss: () -> Unit,
     subtitle: String = "",
     footer: (@Composable () -> Unit)? = null,
+    saving: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val pending by androidx.compose.runtime.rememberUpdatedState(saving)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (!pending) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+            confirmValueChange = { value -> !pending || value != androidx.compose.material3.SheetValue.Hidden }),
         sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         val scroll = rememberScrollState()
         val dragging by scroll.interactionSource.collectIsDraggedAsState()
@@ -71,7 +76,7 @@ fun FormDialog(
                     )
                 }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -134,7 +139,7 @@ fun FormActionRow(
             onClick = onPrimary,
             enabled = primaryEnabled,
             modifier = Modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = formButtonColors(destructive),
         ) {
             Text(
@@ -152,16 +157,25 @@ fun FormPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    saving: Boolean = false,
 ) {
     Button(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !saving,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = formButtonColors(destructive),
+        shape = RoundedCornerShape(15.dp),
+        colors = if (!saving) formButtonColors(destructive) else ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
+        if (saving) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp),
+                color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+        }
         Text(
             text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -175,3 +189,23 @@ private fun formButtonColors(destructive: Boolean) = ButtonDefaults.buttonColors
     disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
 )
+
+/** Form state is transient. On failure the entered fields and the action stay available. */
+internal class EntrySubmission {
+    var saving by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun submit(dismiss: () -> Unit, launch: (app.fynlo.delegate.EntryResult) -> Unit) {
+        if (saving) return
+        saving = true
+        error = null
+        launch { failure ->
+            if (failure == null) dismiss() else {
+                saving = false
+                error = failure
+            }
+        }
+    }
+}

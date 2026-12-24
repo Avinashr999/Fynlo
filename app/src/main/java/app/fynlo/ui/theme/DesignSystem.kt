@@ -33,15 +33,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 val TemplateScreenPadding = 16.dp
-val TemplateCardRadius = 16.dp
-val TemplatePanelRadius = 18.dp
+val TemplateCardRadius = 20.dp
+val TemplatePanelRadius = 20.dp
 val TemplateHeroRadius = 20.dp
 val TemplateMotionDurationMs = 200
 val TemplateBorder = Color(0xFFDDE1E7)
 val TemplateMutedText = Carbon600
 val TemplateCanvas = LightBackground
 val TemplateAction = LedgerBlue
-val TemplateActionDark = Color(0xFF123A87)
+val TemplateActionDark = Color(0xFF064F42)
 
 @Composable
 fun PremiumSoftGlassPanel(
@@ -443,7 +443,7 @@ fun PremiumCard(
         border = BorderStroke(0.7.dp, borderColor.copy(alpha = 0.82f)),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             content = content
         )
     }
@@ -517,7 +517,7 @@ fun LedgerPanel(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             content = content,
         )
     }
@@ -837,19 +837,7 @@ fun TemplateSegmentedSelector(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEachIndexed { index, option ->
-            TemplatePill(
-                text = option,
-                selected = selectedIndex == index,
-                onClick = { onSelected(index) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+    app.fynlo.ui.components.LoanFilterTabs(options, selectedIndex, onSelected, modifier)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

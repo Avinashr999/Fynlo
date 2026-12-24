@@ -49,7 +49,7 @@ internal fun expenseDays(expenses: List<Transaction>): Map<String, List<Transact
 
 
 @Composable
-fun SpendScreen(viewModel: FinanceViewModel) {
+fun SpendScreen(viewModel: FinanceViewModel, navigate: (app.fynlo.ui.Screen) -> Unit) {
     LaunchedEffect(Unit) { app.fynlo.data.Analytics.screenView("Expenses") }
         val haptic = LocalHapticFeedback.current
 val transactions by viewModel.transactions.collectAsState()
@@ -59,7 +59,7 @@ val transactions by viewModel.transactions.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
     val locale       = LocalLocale.current.platformLocale
     var showDialog   by remember { mutableStateOf(false) }
-    var showCategories by rememberSaveable { mutableStateOf(false) }
+    var showCategories by rememberSaveable { mutableStateOf(true) }
 
     // Month navigation
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
@@ -109,11 +109,7 @@ val transactions by viewModel.transactions.collectAsState()
             onDismiss = { showDialog = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = allAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showDialog = false
-            },
+            onConfirm = viewModel::addReviewedTransaction,
             initialIsIncome = false,
             allowTypeSwitch = false,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
@@ -139,24 +135,7 @@ val transactions by viewModel.transactions.collectAsState()
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) {
         item(key = "overview") {
-            Column {
-                PremiumScreenHeader(
-                    title = "Monthly spending",
-                    horizontalPadding = 0.dp,
-                    action = {
-                        FilledIconButton(
-                            onClick = { showDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Expense")
-                        }
-                    },
-                )
-                // Month selector
+            LedgerPanel {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     IconButton(onClick = { selectedMonth = selectedMonth.minusMonths(1) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous month", tint = MaterialTheme.colorScheme.onSurface)
@@ -172,7 +151,14 @@ val transactions by viewModel.transactions.collectAsState()
                 }
 
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Total spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Total spent", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { showDialog = true }) {
+                            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                            Text("Add expense")
+                        }
+                    }
                     Text(amount(total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                     Text(app.fynlo.logic.pluralize(expenses.size, "transaction"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (!hidden && (previousMonthTotal > 0 || total > 0)) {
@@ -193,6 +179,17 @@ val transactions by viewModel.transactions.collectAsState()
 
                 // Category breakdown with FIXED budget %
                 if (!hidden && byCat.isNotEmpty()) {
+                    val colors = MaterialTheme.colorScheme
+                    val segments = byCat.take(3).map { it.value } + byCat.drop(3).sumOf { it.value }
+                    if (total > 0) Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        segments.forEachIndexed { i, part ->
+                            val fraction = (part / total).toFloat()
+                            if (fraction > 0f && fraction.isFinite()) {
+                                Spacer(Modifier.weight(fraction).fillMaxHeight().background(
+                                    colors.primary.copy(alpha = 1f - i * .24f), RoundedCornerShape(4.dp)))
+                            }
+                        }
+                    }
                     TextButton(onClick = { showCategories = !showCategories }, modifier = Modifier.fillMaxWidth()) {
                         Text("By category", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
                         Icon(if (showCategories) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
@@ -213,6 +210,25 @@ val transactions by viewModel.transactions.collectAsState()
             }
         }
 
+        item(key = "shortcuts") {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(app.fynlo.ui.Screen.Budgets to "Budgets", app.fynlo.ui.Screen.Recurring to "Recurring").forEach { (page, label) ->
+                    Surface(onClick = { navigate(page) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(page.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(label, Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent expenses", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = {
+                    viewModel.updateSearchQuery("")
+                    navigate(app.fynlo.ui.Screen.History)
+                }) { Text("History") }
+            }
+        }
         days.forEach { (date, txns) ->
             item(key = "day:$date") {
                 val day = runCatching { LocalDate.parse(date) }.getOrNull()
@@ -233,16 +249,16 @@ val transactions by viewModel.transactions.collectAsState()
                 ExpenseRow(txn, currencyCode, locale, hidden,
                     onDelete = {
                         viewModel.deleteTransaction(txn)
-                        viewModel.showFeedback("Expense deleted")
+
                     },
                     onEdit   = {
                         viewModel.editTransaction(txn, it)
-                        viewModel.showFeedback("Expense updated")
+
                     },
                     bankAccounts = names,
                     accountIdToName = accountsById,
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(Modifier.height(6.dp))
             }
         }
         if (expenses.isEmpty()) item {
@@ -327,11 +343,12 @@ private fun ExpenseRow(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

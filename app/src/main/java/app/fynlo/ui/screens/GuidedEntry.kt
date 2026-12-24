@@ -33,14 +33,11 @@ internal fun GuidedEntry(vm: FinanceViewModel, close: () -> Unit, action: (Strin
     val fund = investments.singleOrNull { it.id == target }
     when {
         step == "sentence" -> PlainEntry(vm, accounts, code, { step = "start" }, close)
-        step == "transfer" -> AccountTransferDialog(null, accounts, code, close) { from, to, amount ->
-            vm.transferBetweenAccounts(from, to, amount)
-            close()
-        }
+        step == "transfer" -> AccountTransferDialog(null, accounts, code, close, vm::transferBetweenAccounts)
         step == "collect" && loan != null -> CollectPaymentDialog(loan, payments.filter { it.loanId == loan.id },
-            accounts, close, { row, dest -> vm.collectLoanPayment(row, dest); close() }, code)
+            accounts, close, vm::collectLoanPayment, code)
         step == "repay" && debt != null -> PayDebtDialog(debt, debtPayments.filter { it.debtId == debt.id },
-            accounts, close, { row, source -> vm.payDebt(row, source); close() }, code)
+            accounts, close, vm::payDebt, code)
         step == "withdraw" && fund != null -> ReturnDialog(vm, fund, accounts, transactions, code, close)
         step in setOf("cash", "support", "outside") -> OwnershipForm(vm, step, ledger, accounts, borrowers, close, action)
         else -> FormDialog(if (step == "start") "What happened?" else "Choose the record", close, "Active ledger · $ledger") {

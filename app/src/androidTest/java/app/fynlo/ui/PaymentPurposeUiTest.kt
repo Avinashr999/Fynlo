@@ -39,7 +39,7 @@ class PaymentPurposeUiTest {
         compose.setContent { FynloTheme {
             CollectPaymentDialog(Borrower(id = "ui-only", name = "Test", amount = 1_400_000.0,
                 rate = 24.0, date = start.toString(), intType = "Simple Interest"), accounts = emptyList(),
-                onDismiss = {}, onConfirm = { payment, _ -> saved = payment })
+                onDismiss = {}, onConfirm = { payment, _, finish -> saved = payment; finish(null) })
         } }
         choosePreviousMonthInterest("Record ")
         compose.runOnIdle {
@@ -57,7 +57,7 @@ class PaymentPurposeUiTest {
         compose.setContent { FynloTheme {
             PayDebtDialog(Debt(id = "ui-only", name = "Test", amount = 1_400_000.0,
                 rate = 24.0, date = start.toString(), intType = "Simple Interest"), accounts = emptyList(),
-                onDismiss = {}, onConfirm = { payment, _ -> saved = payment })
+                onDismiss = {}, onConfirm = { payment, _, finish -> saved = payment; finish(null) })
         } }
         choosePreviousMonthInterest("Pay ")
         compose.runOnIdle {

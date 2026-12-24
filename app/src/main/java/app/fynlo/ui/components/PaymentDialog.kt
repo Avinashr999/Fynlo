@@ -87,7 +87,7 @@ fun CollectPaymentDialog(
     payments: List<Payment> = emptyList(),
     accounts: List<Account>,
     onDismiss: () -> Unit,
-    onConfirm: (Payment, String) -> Unit,
+    onConfirm: (Payment, String, app.fynlo.delegate.EntryResult) -> Unit,
     currencyCode: String = "INR",
     action: String = "Record",
 ) {
@@ -123,6 +123,7 @@ fun CollectPaymentDialog(
     var interestStr  by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var interestAllocationType by remember { mutableStateOf(InterestPolicy.CURRENT_PERIOD_INTEREST) }
 
@@ -223,22 +224,31 @@ fun CollectPaymentDialog(
             penaltyPaise = split?.penaltyPaise ?: 0L,
             roundingPaise = split?.roundingPaise ?: 0L,
         )
-        onConfirm(payment, selectedAccount.name)
+        saveError = null
+        onConfirm(payment, selectedAccount.name) { error ->
+            if (error == null) onDismiss() else {
+                submitting = false
+                saveError = error
+            }
+        }
     }
-    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss,
+    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss, saving = submitting,
         footer = {
-            Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
-                    },
-                    enabled = isValid && !submitting && dateError == null,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors()
-                ) { Text("$action ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                    TextButton(onClick = onDismiss, enabled = !submitting) { Text("Cancel") }
+                    Spacer(Modifier.width(8.dp))
+                    FormPrimaryButton(
+                        text = if (submitting) "Saving…" else "$action ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}",
+                        saving = submitting,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
+                        },
+                        enabled = isValid && !submitting && dateError == null,
+                    )
+                }
             }
         },
     ) {
@@ -569,7 +579,7 @@ fun PayDebtDialog(
     payments: List<DebtPayment> = emptyList(),
     accounts: List<Account>,
     onDismiss: () -> Unit,
-    onConfirm: (DebtPayment, String) -> Unit,
+    onConfirm: (DebtPayment, String, app.fynlo.delegate.EntryResult) -> Unit,
     currencyCode: String = "INR",
 ) {
     val locale = LocalLocale.current.platformLocale
@@ -598,6 +608,7 @@ fun PayDebtDialog(
     var interestStr  by remember { mutableStateOf("") }
     var notes    by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var interestAllocationType by remember { mutableStateOf(InterestPolicy.CURRENT_PERIOD_INTEREST) }
 
@@ -698,22 +709,31 @@ fun PayDebtDialog(
             penaltyPaise = split?.penaltyPaise ?: 0L,
             roundingPaise = split?.roundingPaise ?: 0L,
         )
-        onConfirm(payment, selectedAccount.name)
+        saveError = null
+        onConfirm(payment, selectedAccount.name) { error ->
+            if (error == null) onDismiss() else {
+                submitting = false
+                saveError = error
+            }
+        }
     }
-    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss,
+    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss, saving = submitting,
         footer = {
-            Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
-                    },
-                    enabled = isValid && !submitting && dateError == null,
-                    shape   = RoundedCornerShape(14.dp),
-                    colors  = ButtonDefaults.buttonColors()
-                ) { Text("Pay ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}") }
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Row(Modifier.fillMaxWidth(), Arrangement.End) {
+                    TextButton(onClick = onDismiss, enabled = !submitting) { Text("Cancel") }
+                    Spacer(Modifier.width(8.dp))
+                    FormPrimaryButton(
+                        text = if (submitting) "Saving…" else "Pay ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}",
+                        saving = submitting,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (InterestPolicy.isFuturePaymentDate(paymentAsOf)) confirmFutureDate = true else recordPayment()
+                        },
+                        enabled = isValid && !submitting && dateError == null,
+                    )
+                }
             }
         },
     ) {

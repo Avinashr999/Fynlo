@@ -124,11 +124,7 @@ fun DebtDetailScreen(
         AddDebtDialog(
             viewModel    = viewModel,
             onDismiss    = { showEditDialog = false },
-            onConfirm    = { updated, destination ->
-                viewModel.updateDebtWithDestination(updated, destination)
-                viewModel.showFeedback("Debt updated")
-                showEditDialog = false
-            },
+            onConfirm = viewModel::updateDebtWithDestination,
             initialDebt  = debt,
             initialDestinationAccountName = receivedInto,
         )
@@ -149,12 +145,7 @@ fun DebtDetailScreen(
             currencyCode = currencyCode,
             accounts  = accounts,
             onDismiss = { showPayDialog = false },
-            onConfirm = { payment, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.payDebt(payment, source)
-                viewModel.showFeedback("Debt payment saved")
-                showPayDialog = false
-            }
+            onConfirm = viewModel::payDebt
         )
     }
     if (showDeleteConfirm) {
@@ -169,7 +160,7 @@ fun DebtDetailScreen(
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteDebt(debt)
-                    viewModel.showFeedback("Debt deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }
@@ -206,7 +197,7 @@ fun DebtDetailScreen(
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                app.fynlo.ui.theme.LedgerPanel {
                     StatementBalance(
                         total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
                         principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
@@ -441,8 +432,8 @@ private fun DebtExpandableSection(
             onToggle()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -573,8 +564,8 @@ private fun WhatIfSection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -742,8 +733,8 @@ private fun EmiPlanningSection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

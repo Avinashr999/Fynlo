@@ -2,6 +2,7 @@ package app.fynlo.ui
 
 internal fun ledgerNavigationTitle(route: String?): String = when (route?.substringBefore('?')) {
     null, "home" -> "Fynlo Ledger"
+    "accounts" -> "Accounts"
     "loans_hub", "lending" -> "Loans"
     "debts" -> "Debts"
     "invest" -> "Investments"

@@ -17,27 +17,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.unit.dp
 
-// -- Graphite + Ledger blue - Light -------------------------------------------------
+// -- Graphite + Fynlo Light - Light -------------------------------------------------
 internal val LightColorScheme = lightColorScheme(
-    primary                  = Color(0xFF075DE5),
+    primary                  = LedgerBlue,
     onPrimary                = Color.White,
-    primaryContainer         = Color(0xFFE8EFFF),
-    onPrimaryContainer       = Color(0xFF123A87),
-    secondary                = Color(0xFF075DE5),
+    primaryContainer         = Color(0xFFE3F3ED),
+    onPrimaryContainer       = Color(0xFF064F42),
+    secondary                = LedgerBlue,
     onSecondary              = Color.White,
-    secondaryContainer       = Color(0xFFE8EFFF),
-    onSecondaryContainer     = Color(0xFF123A87),
+    secondaryContainer       = Color(0xFFE3F3ED),
+    onSecondaryContainer     = Color(0xFF064F42),
     tertiary                 = SemanticBlue,
     onTertiary               = Color.White,
     background               = LightBackground,
     onBackground             = Carbon900,
     surface                  = LightSurface,
     onSurface                = Carbon900,
-    surfaceVariant           = Color(0xFFEDF0F1),
+    surfaceVariant           = Color(0xFFEBEEF4),
     onSurfaceVariant         = Carbon600,
-    surfaceContainer         = Color(0xFFEEF0F2),
-    surfaceContainerHigh     = Color(0xFFE8EBED),
-    surfaceContainerHighest  = Color(0xFFE0E4E6),
+    surfaceContainer         = Color(0xFFEDF0F5),
+    surfaceContainerHigh     = Color(0xFFE8EBF1),
+    surfaceContainerHighest  = Color(0xFFDFE4ED),
     surfaceContainerLow      = Color(0xFFF1F3F4),
     surfaceContainerLowest   = Color.White,
     outline                  = Color(0xFF727B87),
@@ -50,17 +50,17 @@ internal val LightColorScheme = lightColorScheme(
     scrim                    = Color.Black
 )
 
-// -- Graphite + Ledger blue - Dark --------------------------------------------------
+// -- Graphite + Fynlo Light - Dark --------------------------------------------------
 internal val DarkColorScheme = darkColorScheme(
     primary                  = LedgerBlueDark,
     onPrimary                = Carbon950,
-    primaryContainer         = Color(0xFF243C68),
-    onPrimaryContainer       = Color(0xFFE4EDFF),
+    primaryContainer         = Color(0xFF15453B),
+    onPrimaryContainer       = Color(0xFFD2F8EA),
     secondary                = LedgerBlueDark,
     onSecondary              = Carbon950,
-    secondaryContainer       = Color(0xFF243C68),
-    onSecondaryContainer     = Color(0xFFE4EDFF),
-    tertiary                 = Color(0xFF9FCBFF),
+    secondaryContainer       = Color(0xFF15453B),
+    onSecondaryContainer     = Color(0xFFD2F8EA),
+    tertiary                 = Color(0xFF9EDCCD),
     onTertiary               = Carbon950,
     background               = DarkBackground,
     onBackground             = Color(0xFFF3F5F7),
@@ -72,7 +72,7 @@ internal val DarkColorScheme = darkColorScheme(
     surfaceContainerHigh     = Color(0xFF2C3138),
     surfaceContainerHighest  = Color(0xFF353B44),
     surfaceContainerLow      = Color(0xFF1D2024),
-    surfaceContainerLowest   = Color(0xFF191C20),
+    surfaceContainerLowest   = Color(0xFF1B2230),
     outline                  = Color(0xFF8995A2),
     outlineVariant           = Color(0xFF48515A),
     error                    = Color(0xFFFFAAB5),

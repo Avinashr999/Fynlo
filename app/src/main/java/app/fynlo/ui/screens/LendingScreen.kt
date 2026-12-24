@@ -117,12 +117,7 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showAddDialog = false },
-            onConfirm = { borrower, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addBorrowerWithSource(borrower, source)
-                viewModel.showFeedback("Loan added")
-                showAddDialog = false
-            },
+            onConfirm = viewModel::addBorrowerWithSource,
             initialBorrower = null
         )
     }

@@ -44,7 +44,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.createProject(project)
                 viewModel.switchProject(project.id)
-                viewModel.showFeedback("Project created")
+
                 showAddDialog = false
             }
         )
@@ -70,7 +70,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
                         updatedAt = 0L,
                     )
                 )
-                viewModel.showFeedback("Project duplicated")
+
                 duplicateTarget = null
             },
         )
@@ -86,7 +86,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
             onConfirm = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.deleteProject(proj)
-                viewModel.showFeedback("Project deleted")
+
                 deleteTarget = null
             },
         )
@@ -149,12 +149,12 @@ private fun ProjectCard(
 ) {
         val haptic = LocalHapticFeedback.current
         val cardColor by animateColorAsState(
-            targetValue = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+            targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             label = "projectCardColor",
         )
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cardColor,
             tonalElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(

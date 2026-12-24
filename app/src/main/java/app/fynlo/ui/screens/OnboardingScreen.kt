@@ -172,27 +172,27 @@ fun IllustrationSync() {
 
 private val pages = listOf(
     OnboardingPage(
-        "Your Ledger, Clearly Separated",
+        "Your accounts, together",
         "Track accounts, cash, projects, loans, debts, and investments without mixing the books.",
         Emerald500, { IllustrationNetWorth() }
     ),
     OnboardingPage(
-        "Lend And Collect With Confidence",
-        "Follow every borrower, due date, payment, and interest method from one calm lending view.",
+        "Loans and collections",
+        "See what each borrower owes, when it’s due and which payments you’ve collected.",
         SemanticBlue, { IllustrationLending() }
     ),
     OnboardingPage(
-        "Plan Debts Before They Drift",
-        "See EMI, interest, payoff pressure, and payment history before a loan surprises you.",
+        "Your repayment plan",
+        "Review EMIs, interest, payment history and the dates you owe money.",
         SemanticRed, { IllustrationDebt() }
     ),
     OnboardingPage(
-        "Watch Wealth Grow",
+        "Your portfolio",
         "Track investments, valuations, XIRR, CAGR, and the cash that funds each asset.",
         SemanticAmber, { IllustrationInvestment() }
     ),
     OnboardingPage(
-        "Your Data Stays Portable",
+        "Backups and reports",
         "Use optional sync, simple exports, encrypted backups, and reports when you need them.",
         SemanticBlue, { IllustrationSync() }
     )
@@ -205,15 +205,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val compact = config.screenHeightDp < 700 || config.fontScale > 1.15f
 
-    Box(Modifier.fillMaxSize().background(
-        androidx.compose.ui.graphics.Brush.verticalGradient(
-            colors = listOf(
-                MaterialTheme.colorScheme.background,
-                MaterialTheme.colorScheme.background,
-                Emerald700.copy(alpha = 0.04f)
-            )
-        )
-    )) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
                 .padding(if (compact) 16.dp else 32.dp),
@@ -222,7 +214,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
         ) {
             Surface(
                 modifier = Modifier.size(if (compact) 116.dp else 208.dp).clip(RoundedCornerShape(28.dp)),
-                color    = current.color.copy(alpha = 0.10f)
+                color    = MaterialTheme.colorScheme.surface
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     current.illustration()
@@ -254,7 +246,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                         Modifier
                             .size(if (i == page) 24.dp else 8.dp, 8.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (i == page) current.color else MaterialTheme.colorScheme.outlineVariant)
+                            .background(if (i == page) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }
@@ -276,9 +268,9 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                             onComplete()
                         }
                     },
-                    shape   = RoundedCornerShape(12.dp),
+                    shape   = RoundedCornerShape(16.dp),
                     modifier = Modifier.heightIn(min = 48.dp),
-                    colors  = ButtonDefaults.buttonColors(containerColor = current.color)
+                    colors  = ButtonDefaults.buttonColors()
                 ) {
                     Text(
                         if (page == pages.lastIndex) "Get Started" else "Next",

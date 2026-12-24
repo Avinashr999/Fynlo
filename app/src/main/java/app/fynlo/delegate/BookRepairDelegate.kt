@@ -9,7 +9,7 @@ internal sealed interface CorrectionState {
     data object Idle : CorrectionState
     data object Busy : CorrectionState
     data class Review(val plan: app.fynlo.data.CorrectionPlan, val project: String) : CorrectionState
-    data class Message(val text: String) : CorrectionState
+    data class Message(val text: String, val receipt: EntrySaved? = null) : CorrectionState
 }
 
 class BookRepairDelegate(private val ctx: ViewModelContext) {
@@ -81,7 +81,8 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         check(ctx.currentProjectId() == review.project) { "Project changed. Preview again." }
         engine.apply(review.plan, review.project)
         onSaved()
-        CorrectionState.Message("Correction saved and checked. A verified backup is on this device.")
+        CorrectionState.Message("A verified backup is on this device.",
+            EntrySaved("Changes saved and checked", ledger = review.project))
     }
 
     internal fun reviewIssue(project: String, issue: app.fynlo.logic.LedgerIssue, key: String,
@@ -89,21 +90,19 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         ctx.runMoneyAction {
             check(ctx.currentProjectId() == project) { "Ledger changed. Review again." }
             ctx.repository.saveReview(project, issue, key, decision, explanation)
-            ctx.showFeedback("Review saved in history. Financial entries unchanged.")
+            ctx.onEntry(EntrySaved("Review saved", ledger = project))
         }
     }
 
     fun closeMonth(month: String, note: String = "") {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Month closed") {
             ctx.repository.closeMonth(ctx.currentProjectId(), month, note)
-            ctx.showFeedback("Month closed")
         }
     }
 
     fun reopenMonth(month: String, note: String = "") {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Month reopened") {
             ctx.repository.reopenMonth(ctx.currentProjectId(), month, note)
-            ctx.showFeedback("Month reopened")
         }
     }
 
@@ -117,7 +116,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
                 return@runMoneyAction
             }
             val undone = ctx.repository.undoLastMoneyAction()
-            ctx.showFeedback(if (undone) "Last action undone" else "No recent action to undo")
+            if (undone) ctx.onEntry(EntrySaved("Last action undone")) else ctx.showFeedback("No recent action to undo")
         }
     }
 
@@ -141,7 +140,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
         localUri: String,
         note: String = "",
     ) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Proof attached") {
             ctx.repository.addProofAttachment(
                 ProofAttachment(
                     id = Ids.newId(),
@@ -154,14 +153,12 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
                     projectId = ctx.currentProjectId(),
                 )
             )
-            ctx.showFeedback("Proof attached")
         }
     }
 
     fun deleteProofAttachment(id: String) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Proof removed") {
             ctx.repository.deleteProofAttachment(id)
-            ctx.showFeedback("Proof removed")
         }
     }
 }

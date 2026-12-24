@@ -38,7 +38,7 @@ class LoanStartDayAndCloudUiTest {
             rate = 18.0, date = LocalDate.now().toString(), intType = "Simple Interest")
         compose.setContent {
             FynloTheme {
-                CollectPaymentDialog(loan, accounts = emptyList(), onDismiss = {}, onConfirm = { _, _ -> })
+                CollectPaymentDialog(loan, accounts = emptyList(), onDismiss = {}, onConfirm = { _, _, _ -> })
             }
         }
         compose.onNodeWithText("Accrued interest").assertIsDisplayed()
@@ -51,7 +51,7 @@ class LoanStartDayAndCloudUiTest {
             rate = 18.0, date = LocalDate.now().toString(), intType = "Simple Interest")
         compose.setContent {
             FynloTheme {
-                PayDebtDialog(debt, accounts = emptyList(), onDismiss = {}, onConfirm = { _, _ -> })
+                PayDebtDialog(debt, accounts = emptyList(), onDismiss = {}, onConfirm = { _, _, _ -> })
             }
         }
         compose.onNodeWithText("Accrued interest").assertIsDisplayed()

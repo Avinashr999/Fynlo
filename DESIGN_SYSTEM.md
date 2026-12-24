@@ -1,5 +1,34 @@
 # Fynlo Design System
 
+## Fynlo Light · 25 December 2026
+
+This section supersedes the earlier blue palette, flat rows, underlined tabs and single navigation bar. Earlier sections still document feature requirements.
+
+### Appearance and launch
+
+- Use the same brand mark and neutral background from Android startup through sign-in, setup, PIN and the ledger. Android supplies the launch window using the device appearance. Compose honours the saved appearance when the activity starts.
+- Use mist #F4F5F8, white #FFFFFF, ink #202744, slate #61697E and emerald #006855. Reserve status colours for financial meaning. Keep the dark palette, local fonts and existing appearance controls.
+- Use DM Sans for text, Manrope for large figures, an 8 dp grid, 16 dp page insets, 20 dp main cards and 48 dp minimum action targets. Preserve currency precision, small interest amounts and the full text of long labels.
+
+### Navigation and screen coverage
+
+- Home and Accounts share the same records. Home shows net worth, verified history when available, Add, Expense, Transfer, dues and recent activity. Accounts keeps the original statement, edit, close, transfer and repair paths.
+- The upper tabs switch between Home, Accounts, Loans and Reports. The lower dock opens Home, Expenses, Portfolio and Collections. A separate Book Check button opens the existing review flow. The drawer keeps secondary destinations.
+- Loans keeps Lent and Owed separate. Total, principal and interest use the existing calculations. Keep period selection, corrections, account sources, payments, waivers, proof and statement exports on details.
+- Reports reuses the selected period and existing operating totals. Expenses includes category amounts, comparison, history, budgets and recurring entries. Portfolio keeps active and archived holdings, valuations, proof and funding controls.
+- Collections offers a week and a month, selection by date, a view of all dates and status filters. Totals separate receivables and payables. Search opens borrower or debt details, transaction details and valuation history.
+- Projects, contacts, goals, budgets, recurring entries and Settings use the shared surfaces. Other tools inherit the typography, colours, form and button styles.
+
+### Entry feedback
+
+Show a check and the saved amount, when applicable, only after the local write returns successfully. Keep cloud status separate. A 245 ms check animation replaces Book Check for about 2.35 seconds. Detail pages use the same receipt above the system bar. Approved repairs show the check inside the backup confirmation. Batch operations may show a count.
+
+The event stream has no replay. Respect the active project, lock state and privacy mode. Keep existing validation, preview and backup requirements. Forms with an in-progress save block repeat taps and keep the draft when rejected. Never replay a completed entry if a later recurring setup fails.
+
+### Device checks before release
+
+Use a disposable ledger. Check cold launch in both appearances, lock and unlock, navigation with large text, the keyboard, offline entry, duplicate review and a closed month. Save an expense, collect interest, record a repayment and transfer between accounts. Confirm one receipt per save, correct account balances and no change in net worth from a transfer. Verify statements, history, proof, split receipt preview, archive, report export and Book Check. Compare existing balances after relaunch. These checks require a device or emulator.
+
 ## 2026-10-02 Drawer and Forms Consistency (3.3.20)
 
 - Drawer destinations use the contextual toolbar as their page title; do not repeat a large title/subtitle beneath it. Keep meaningful controls inside the page.

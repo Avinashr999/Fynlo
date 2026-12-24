@@ -59,12 +59,16 @@ class ProjectSyncDelegate(private val ctx: ViewModelContext) {
     fun switchProject(projectId: String) { _currentProjectId.value = projectId }
 
     fun createProject(project: Project) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.insertProject(project) }
+        ctx.runMoneyAction {
+            ctx.repository.insertProject(project)
+            ctx.onEntry(EntrySaved("Project saved"))
+        }
     }
 
     fun deleteProject(project: Project) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             ctx.repository.deleteProject(project)
+            ctx.onEntry(EntrySaved("Project deleted"))
             if (_currentProjectId.value == project.id) _currentProjectId.value = "personal"
         }
     }

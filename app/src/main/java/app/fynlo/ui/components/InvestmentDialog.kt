@@ -54,7 +54,7 @@ fun AddInvestmentDialog(
     debts: List<Debt> = emptyList(),
     currencyCode: String = "INR",
     onDismiss: () -> Unit,
-    onConfirm: (InvestmentSaveRequest) -> Unit,
+    onConfirm: (InvestmentSaveRequest, app.fynlo.delegate.EntryResult) -> Unit,
     onSplit: (() -> Unit)? = null,
     initialInvestment: Investment?= null
 ) {
@@ -66,7 +66,9 @@ fun AddInvestmentDialog(
     var date     by remember { mutableStateOf(initialInvestment?.date?.let { DateUtils.formatToDisplay(it) } ?: java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var type     by remember { mutableStateOf(initialInvestment?.type     ?: "Stocks") }
     var notes    by remember { mutableStateOf(initialInvestment?.notes    ?: "") }
-    var submitting by remember(initialInvestment?.id) { mutableStateOf(false) }
+    val submission = remember(initialInvestment?.id) { EntrySubmission() }
+    val submitting = submission.saving
+    fun save(request: InvestmentSaveRequest) = submission.submit(onDismiss) { done -> onConfirm(request, done) }
 
     val investTypes = listOf("Stocks", "Mutual Funds", "Gold", "Fixed Deposit", "Business", "Real Estate", "Crypto", "Other")
     var typeExpanded by remember { mutableStateOf(false) }
@@ -139,6 +141,7 @@ fun AddInvestmentDialog(
     FormDialog(
         title = if (isNew) "Add Investment" else "Edit Investment",
         onDismiss = onDismiss,
+        saving = submitting,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -412,18 +415,19 @@ fun AddInvestmentDialog(
                     )
                 }
 
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 // ── Buttons ───────────────────────────────────────────────────
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TemplateSecondaryButton(
                         text = "Cancel",
-                        onClick = onDismiss,
+                        onClick = { if (!submission.saving) onDismiss() },
                         modifier = Modifier.weight(1f),
                     )
-                    TemplatePrimaryButton(
-                        text = if (isNew) "Save Investment" else "Update",
+                    FormPrimaryButton(
+                        saving = submitting,
+                        text = if (submitting) "Saving…" else if (isNew) "Save investment" else "Update",
                         onClick = {
                             if (!submitting) {
-                                submitting = true
                                 val now = System.currentTimeMillis()
                                 val parsedDate = DateUtils.parseInput(date)
                                 val finalId = initialInvestment?.id?.takeIf { it.isNotBlank() } ?: app.fynlo.logic.Ids.newId()
@@ -458,7 +462,7 @@ fun AddInvestmentDialog(
                                 )
 
                                 if (!isNew) {
-                                    onConfirm(
+                                    save(
                                         InvestmentSaveRequest(
                                             investment = investment,
                                             sourceType = sourceType,
@@ -497,7 +501,7 @@ fun AddInvestmentDialog(
                                         }
                                         else -> InvestmentSaveRequest(investment, sourceType = "")
                                     }
-                                    onConfirm(req)
+                                    save(req)
                                 }
                             }
                         },
@@ -569,6 +573,32 @@ private fun InvestmentMoneyMovementPreview(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** Home and Portfolio must route the exact same funding request. */
+internal fun app.fynlo.FinanceViewModel.saveHolding(
+    request: InvestmentSaveRequest, editing: Boolean, completed: app.fynlo.delegate.EntryResult,
+) {
+    val item = request.investment
+    val account = request.sourceAccountName
+    val id = request.sourceAccountId
+    if (editing) {
+        when (request.sourceType) {
+            SOURCE_ACCOUNT -> updateInvestmentFundedByAccount(item, account, id, completed)
+            SOURCE_EXISTING_DEBT -> request.sourceDebt?.let { updateInvestmentFundedByExistingDebt(item, it, completed) }
+                ?: updateInvestment(item, completed)
+            else -> updateInvestment(item, completed)
+        }
+    } else {
+        when (request.sourceType) {
+            SOURCE_ACCOUNT -> addInvestmentFundedByAccount(item, account, id, completed)
+            SOURCE_EXISTING_DEBT -> request.sourceDebt?.let { addInvestmentFundedByExistingDebt(item, it, completed) }
+                ?: completed("Choose the debt that funded this investment.")
+            SOURCE_NEW_LOAN -> request.newLoan?.let { addInvestmentFundedByNewLoan(item, it, completed) }
+                ?: completed("Check the loan details and try again.")
+            else -> addInvestmentWithSource(item, account, completed)
         }
     }
 }

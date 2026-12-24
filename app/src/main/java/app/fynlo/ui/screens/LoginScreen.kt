@@ -137,14 +137,14 @@ fun LoginScreen(onSignedIn: () -> Unit) {
             horizontalAlignment   = Alignment.CenterHorizontally,
             verticalArrangement   = Arrangement.Center
         ) {
-            FynloBrandMark(size = 96.dp)
+            FynloBrandMark(size = 72.dp)
 
             Spacer(Modifier.height(24.dp))
 
             // App name
             Text(
                 "Fynlo Ledger",
-                fontSize   = 30.sp,
+                style      = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.SemiBold,
                 color      = MaterialTheme.colorScheme.onSurface,
                 letterSpacing = 0.sp
@@ -152,25 +152,14 @@ fun LoginScreen(onSignedIn: () -> Unit) {
 
             Spacer(Modifier.height(8.dp))
 
-            // Tagline
             Text(
-                "Personal Finance Manager",
-                fontSize  = 15.sp,
-                color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium
+                "Track accounts, loans, investments and net worth in one place.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
 
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                "Track loans, debts, investments & net worth\nall in one place.",
-                fontSize   = 14.sp,
-                color      = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign  = TextAlign.Center,
-                lineHeight = 22.sp
-            )
-
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(40.dp))
 
             // ── Google Sign-In button ─────────────────────────────────────
             Button(
@@ -218,7 +207,7 @@ fun LoginScreen(onSignedIn: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape    = RoundedCornerShape(16.dp),
                 colors   = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-                border   = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border   = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Text(
                     "Continue without signing in",

@@ -59,6 +59,7 @@ internal fun StatementBalance(total: String, principal: String, interest: String
         style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
         maxLines = 1, autoSize = TextAutoSize.StepBased(14.sp, 34.sp))
     if (settled) Text("Paid in full", style = MaterialTheme.typography.bodyMedium)
+    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
     StatementLine("Principal remaining", principal)
     StatementLine(if (payable) "Interest payable" else "Interest due", interest)
 }

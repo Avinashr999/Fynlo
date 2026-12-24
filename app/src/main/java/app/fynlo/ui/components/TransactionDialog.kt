@@ -36,7 +36,7 @@ import java.util.*
 @Composable
 fun AddTransactionDialog(
     onDismiss: () -> Unit,
-    onConfirm: (Transaction, Set<String>, Boolean) -> Unit,
+    onConfirm: (Transaction, Set<String>, Boolean, (String?) -> Unit) -> Unit,
     accountIds: Map<String, String>,
     projectId: String,
     initialIsIncome: Boolean = false,
@@ -95,6 +95,7 @@ fun AddTransactionDialog(
     }
     var selectedCategory by remember { mutableStateOf("") }
     var submitting by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     // C04 (subsuming C05's reset, completed by Stage 2.5): on every toggle
     // flip - and on initial open - ask the recency layer for the user's
     // most-recently-used category for the new type. Three cases:
@@ -145,7 +146,7 @@ fun AddTransactionDialog(
         else -> "Add Expense"
     }
 
-    FormDialog(title = dialogTitle, onDismiss = onDismiss) {
+    FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting) {
                 // -- Expense / Income toggle -----------------------------------
                 if (allowTypeSwitch) {
                     TemplateSegmentedSelector(
@@ -349,13 +350,28 @@ fun AddTransactionDialog(
                 Spacer(Modifier.height(24.dp))
 
                 // -- Save ------------------------------------------------------
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 FormPrimaryButton(
-                    text = if (isIncome) "Add income" else "Add expense",
+                    saving = submitting,
+                    text = when {
+                        submitting -> "Saving…"
+                        saveError != null -> "Retry"
+                        isIncome -> "Save income"
+                        else -> "Save expense"
+                    },
                     onClick = {
                         if (submitting) return@FormPrimaryButton
                         submitting = true
-                        onRecordCategory(isIncome, previewCategory)
-                        onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly)
+                        saveError = null
+                        onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly) { error ->
+                            if (error == null) {
+                                onRecordCategory(isIncome, previewCategory)
+                                onDismiss()
+                            } else {
+                                saveError = error
+                                submitting = false
+                            }
+                        }
                     },
                     enabled = run {
                         val amt = amount.toDoubleOrNull() ?: 0.0

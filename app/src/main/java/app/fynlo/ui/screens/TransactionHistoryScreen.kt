@@ -420,11 +420,11 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                                 },
                                 onEdit   = {
                                     viewModel.editTransaction(transaction, it)
-                                    viewModel.showFeedback("Transaction updated")
+
                                 },
                                 onDelete = {
                                     viewModel.deleteTransaction(transaction)
-                                    viewModel.showFeedback("Transaction deleted")
+
                                 },
                                 // 3.2.81 - accounts for the edit dialog's new Account picker.
                                 bankAccounts = allAccounts.map { it.name },

@@ -143,11 +143,7 @@ val borrowers by viewModel.borrowers.collectAsState()
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showEditDialog = false },
-            onConfirm = { updated, source ->
-                viewModel.updateBorrowerWithSource(updated, source)
-                viewModel.showFeedback("Loan updated")
-                showEditDialog = false
-            },
+            onConfirm = viewModel::updateBorrowerWithSource,
             initialBorrower = borrower
         )
     }
@@ -199,20 +195,19 @@ val borrowers by viewModel.borrowers.collectAsState()
                 currencyCode = currencyCode,
                 action = if (!split) "Record" else if (first == null) "Next with" else "Preview split",
                 onDismiss = { showCollectDialog = false },
-                onConfirm = { payment, dest ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onConfirm = { payment, dest, completed ->
                     if (split && first == null) {
                         pending = payment.copy(projectId = target.projectId) to dest
                         targetId = null
                     } else {
-                        if (first == null) viewModel.collectLoanPayment(payment, dest)
+                        if (first == null) viewModel.collectLoanPayment(payment, dest, completed)
                         else {
                             val full = total.toDouble()
                             viewModel.bookRepairDelegate.preview("Split $full into ${first.second} | #${first.first.loanId.takeLast(6)} and #${target.id.takeLast(6)}") {
                                 previewSplitReceipt(first.first, payment.copy(projectId = target.projectId), first.second, full)
                             }
+                            showCollectDialog = false
                         }
-                        showCollectDialog = false
                     }
                 }
             )
@@ -228,7 +223,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             onConfirm = { amount, reason ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.waiveBorrowerInterest(borrower, amount, reason)
-                viewModel.showFeedback("Interest waived")
+
                 showWaiveInterestDialog = false
             },
             currencyCode = currencyCode,
@@ -247,7 +242,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteBorrower(borrower)
-                    viewModel.showFeedback("Loan deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }
@@ -525,7 +520,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                app.fynlo.ui.theme.LedgerPanel {
                     StatementBalance(
                         total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
                         principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
@@ -750,8 +745,8 @@ private fun LoanExpandableSection(
             onToggle()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -31,6 +31,13 @@ class FinanceViewModel @Inject constructor(
     private val _uiState = MutableStateFlow<UiState>(UiState.Initial)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
+    // No replay on rotation, resume, sync, restore or sign-in.
+    private val _entries = MutableSharedFlow<EntrySaved>(extraBufferCapacity = 32)
+    internal val entries = _entries.asSharedFlow()
+    private fun publishEntry(event: EntrySaved) {
+        if (event.visibleIn(pid, isPrivacyMode.value)) _entries.tryEmit(event)
+    }
+
     private val _feedbackEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val feedbackEvents: SharedFlow<String> = _feedbackEvents.asSharedFlow()
 
@@ -57,6 +64,7 @@ class FinanceViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { block() }
                 .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     val message = if (e is FinanceRepository.ClosedPeriodException || e is RepositoryHelper.ClosedPeriodException) {
                         e.message ?: "This month is closed. Reopen it before editing."
                     } else {
@@ -70,7 +78,7 @@ class FinanceViewModel @Inject constructor(
     val projectSyncDelegate = ProjectSyncDelegate(
         ViewModelContext(
             repository = repository, recalcCoordinator = recalcCoordinator, recentlyUsedTracker = recentlyUsedTracker, context = context,
-            scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction,
+            scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction, onEntry = ::publishEntry,
             currentProjectId = { "" }, today = { LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")) }
         )
     )
@@ -81,7 +89,7 @@ class FinanceViewModel @Inject constructor(
     // Core context with properly resolved pid
     private val ctx = ViewModelContext(
         repository = repository, recalcCoordinator = recalcCoordinator, recentlyUsedTracker = recentlyUsedTracker, context = context,
-        scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction,
+        scope = viewModelScope, showFeedback = ::showFeedback, runMoneyAction = ::runMoneyAction, onEntry = ::publishEntry,
         currentProjectId = ::pid, today = ::today
     )
 
@@ -192,13 +200,36 @@ class FinanceViewModel @Inject constructor(
         decisions.value = updated
     }
 
-    internal fun addReviewedTransaction(transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean) {
-        runMoneyAction {
-            check(transaction.projectId == pid) { "Project changed. Reopen the transaction." }
-            repository.insertReviewedTransaction(transaction, approved)
-            markSeparate(approved)
-            if (repeatMonthly) repository.insertRecurringTransaction(app.fynlo.logic.toRecurringTemplate(transaction))
-            showFeedback("Transaction saved")
+    internal fun addReviewedTransaction(
+        transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean,
+        completed: (String?) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val error = try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    check(transaction.projectId == pid) { "Project changed. Reopen the transaction." }
+                    repository.insertReviewedTransaction(transaction, approved)
+                }
+                null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                e.message ?: "Couldn’t save entry. Try again."
+            }
+            completed(error)
+            if (error != null) return@launch
+            publishEntry(EntrySaved(entryLabel(transaction.type), transaction.amount, transaction.projectId))
+            // The original is committed. Retrying it if an optional follow-up fails could post it twice.
+            try {
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    markSeparate(approved)
+                    if (repeatMonthly) repository.insertRecurringTransaction(app.fynlo.logic.toRecurringTemplate(transaction))
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                showFeedback("Entry saved. Check duplicate decisions and any monthly schedule separately.")
+            }
         }
     }
 
@@ -217,13 +248,14 @@ class FinanceViewModel @Inject constructor(
                 break
             }
         }
+        if (count > 0) publishEntry(EntrySaved("$count imported", ledger = rows.first().transaction.projectId))
         return count
     }
 
     internal fun verifyWaiver(review: app.fynlo.logic.WaiverReview) = runMoneyAction {
         check(review.project == pid) { "Ledger changed. Review the waiver again." }
         repository.verifyWaiver(review)
-        showFeedback("Waiver verified. Interest and balances unchanged.")
+        publishEntry(EntrySaved("Waiver verified. Balances unchanged.", ledger = review.project))
     }
 
     val financialAnalyticsDelegate = FinancialAnalyticsDelegate(ctx, transactions, accounts, investments, borrowers, debts, valuations, payments, debtPayments)
@@ -278,37 +310,37 @@ class FinanceViewModel @Inject constructor(
     fun executeFlow(result: FlowResult) = transactionDelegate.executeFlow(result)
 
     val lendingDelegate = LendingDelegate(ctx)
-    fun addBorrowerWithSource(borrower: Borrower, source: String) = lendingDelegate.addBorrowerWithSource(borrower, source)
+    fun addBorrowerWithSource(borrower: Borrower, source: String, completed: EntryResult) = lendingDelegate.addBorrowerWithSource(borrower, source, completed)
     fun deleteBorrower(borrower: Borrower) = lendingDelegate.deleteBorrower(borrower)
     fun updateBorrower(borrower: Borrower) = lendingDelegate.updateBorrower(borrower)
-    fun updateBorrowerWithSource(borrower: Borrower, source: String) = lendingDelegate.updateBorrowerWithSource(borrower, source)
+    fun updateBorrowerWithSource(borrower: Borrower, source: String, completed: EntryResult) = lendingDelegate.updateBorrowerWithSource(borrower, source, completed)
     fun restoreBorrowerToActive(borrower: Borrower) = lendingDelegate.restoreBorrowerToActive(borrower)
     fun markBorrowerDefaulted(borrower: Borrower) = lendingDelegate.markBorrowerDefaulted(borrower)
     fun writeOffBorrower(borrower: Borrower) = lendingDelegate.writeOffBorrower(borrower)
-    fun collectLoanPayment(payment: Payment, destination: String) = lendingDelegate.collectLoanPayment(payment, destination)
+    fun collectLoanPayment(payment: Payment, destination: String, completed: EntryResult) = lendingDelegate.collectLoanPayment(payment, destination, completed)
     fun waiveBorrowerInterest(borrower: Borrower, amount: Double, reason: String) = lendingDelegate.waiveBorrowerInterest(borrower, amount, reason)
 
     val debtDelegate = DebtDelegate(ctx)
     fun updateDebt(debt: Debt) = debtDelegate.updateDebt(debt)
-    fun updateDebtWithDestination(debt: Debt, destination: String) = debtDelegate.updateDebtWithDestination(debt, destination)
-    fun addDebtWithDestination(debt: Debt, destination: String) = debtDelegate.addDebtWithDestination(debt, destination)
+    fun updateDebtWithDestination(debt: Debt, destination: String, completed: EntryResult) = debtDelegate.updateDebtWithDestination(debt, destination, completed)
+    fun addDebtWithDestination(debt: Debt, destination: String, completed: EntryResult) = debtDelegate.addDebtWithDestination(debt, destination, completed)
     fun deleteDebt(debt: Debt) = debtDelegate.deleteDebt(debt)
-    fun payDebt(payment: DebtPayment, source: String) = debtDelegate.payDebt(payment, source)
+    fun payDebt(payment: DebtPayment, source: String, completed: EntryResult) = debtDelegate.payDebt(payment, source, completed)
     fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) = debtDelegate.waiveDebtInterest(debt, amount, reason)
 
     val investmentDelegate = InvestmentDelegate(ctx)
     fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String, accountId: String) =
         investmentDelegate.withdrawFromInvestment(investment, amount, toAccount, accountId)
-    fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") = investmentDelegate.addInvestmentFundedByAccount(investment, accountName, accountId)
-    fun addInvestmentFundedByExistingDebt(investment: Investment, debt: Debt) = investmentDelegate.addInvestmentFundedByExistingDebt(investment, debt)
-    fun addInvestmentFundedByNewLoan(investment: Investment, newDebt: Debt) = investmentDelegate.addInvestmentFundedByNewLoan(investment, newDebt)
-    fun addInvestmentWithSource(investment: Investment, source: String) = investmentDelegate.addInvestmentWithSource(investment, source)
+    fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "", completed: EntryResult? = null) = investmentDelegate.addInvestmentFundedByAccount(investment, accountName, accountId, completed)
+    fun addInvestmentFundedByExistingDebt(investment: Investment, debt: Debt, completed: EntryResult? = null) = investmentDelegate.addInvestmentFundedByExistingDebt(investment, debt, completed)
+    fun addInvestmentFundedByNewLoan(investment: Investment, newDebt: Debt, completed: EntryResult? = null) = investmentDelegate.addInvestmentFundedByNewLoan(investment, newDebt, completed)
+    fun addInvestmentWithSource(investment: Investment, source: String, completed: EntryResult? = null) = investmentDelegate.addInvestmentWithSource(investment, source, completed)
     fun updateInvestmentValue(investment: Investment, newCurrentVal: Double) = investmentDelegate.updateInvestmentValue(investment, newCurrentVal)
-    fun updateInvestment(investment: Investment) = investmentDelegate.updateInvestment(investment)
-    fun updateInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") = investmentDelegate.updateInvestmentFundedByAccount(investment, accountName, accountId)
-    fun updateInvestmentFundedByExistingDebt(investment: Investment, debt: Debt) = investmentDelegate.updateInvestmentFundedByExistingDebt(investment, debt)
+    fun updateInvestment(investment: Investment, completed: EntryResult? = null) = investmentDelegate.updateInvestment(investment, completed)
+    fun updateInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "", completed: EntryResult? = null) = investmentDelegate.updateInvestmentFundedByAccount(investment, accountName, accountId, completed)
+    fun updateInvestmentFundedByExistingDebt(investment: Investment, debt: Debt, completed: EntryResult? = null) = investmentDelegate.updateInvestmentFundedByExistingDebt(investment, debt, completed)
     fun executeLinkedInvestment(investment: Investment, fundingSourceType: String, sourceName: String, debtDetails: Debt?= null) = investmentDelegate.executeLinkedInvestment(investment, fundingSourceType, sourceName, debtDetails)
-    fun addValuation(v: InvestmentValuation) = investmentDelegate.addValuation(v)
+    fun addValuation(v: InvestmentValuation, completed: EntryResult? = null) = investmentDelegate.addValuation(v, completed)
     fun getValuationsForInvestment(invId: String) = investmentDelegate.getValuationsForInvestment(invId)
     fun deleteInvestment(investment: Investment) = investmentDelegate.deleteInvestment(investment)
     fun deleteInvestmentAndReverseAccount(investment: Investment) = investmentDelegate.deleteInvestmentAndReverseAccount(investment)
@@ -322,7 +354,7 @@ class FinanceViewModel @Inject constructor(
         } else accountDelegate.saveAccountFromDialog(previous, account)
     }
     fun saveAccount(account: Account) = accountDelegate.saveAccount(account)
-    fun transferBetweenAccounts(from: Account, to: Account, amount: Double) = accountDelegate.transferBetweenAccounts(from, to, amount)
+    fun transferBetweenAccounts(from: Account, to: Account, amount: Double, completed: EntryResult) = accountDelegate.transferBetweenAccounts(from, to, amount, completed)
     fun closeAccount(account: Account) = accountDelegate.closeAccount(account)
     fun saveAndCloseAccountFromDialog(previous: Account?, account: Account) {
         if (previous != null && kotlin.math.abs(previous.balance - account.balance) > 0.005) {
@@ -332,17 +364,17 @@ class FinanceViewModel @Inject constructor(
     fun deleteUnusedAccount(account: Account) = accountDelegate.deleteUnusedAccount(account)
 
     val planningDelegate = PlanningDelegate(ctx)
-    fun addPerson(person: Person) = planningDelegate.addPerson(person)
-    fun updatePerson(person: Person) = planningDelegate.updatePerson(person)
+    fun addPerson(person: Person, completed: EntryResult? = null) = planningDelegate.addPerson(person, completed)
+    fun updatePerson(person: Person, completed: EntryResult? = null) = planningDelegate.updatePerson(person, completed)
     fun deletePerson(person: Person) = planningDelegate.deletePerson(person)
-    fun addBudget(budget: Budget) = planningDelegate.addBudget(budget)
+    fun addBudget(budget: Budget, completed: EntryResult? = null) = planningDelegate.addBudget(budget, completed)
     fun deleteBudget(budget: Budget) = planningDelegate.deleteBudget(budget)
-    fun addGoal(goal: Goal) = planningDelegate.addGoal(goal)
+    fun addGoal(goal: Goal, completed: EntryResult? = null) = planningDelegate.addGoal(goal, completed)
     fun deleteGoal(goal: Goal) = planningDelegate.deleteGoal(goal)
     val recurringTransactions = combine(ctx.repository.getAllRecurringTransactions(), currentProjectId) { list, project ->
         list.filter { ProjectScope.belongsToSelectedProject(it.projectId, project) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    fun addRecurringTransaction(r: RecurringTransaction) = planningDelegate.addRecurringTransaction(r)
+    fun addRecurringTransaction(r: RecurringTransaction, completed: EntryResult? = null) = planningDelegate.addRecurringTransaction(r, completed)
     fun deleteRecurringTransaction(r: RecurringTransaction) = planningDelegate.deleteRecurringTransaction(r)
     fun triggerDueRecurring(automatic: Boolean = false) = planningDelegate.triggerDueRecurring(automatic)
 
