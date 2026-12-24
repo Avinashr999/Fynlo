@@ -29,5 +29,15 @@ data class Investment(
     val createdAt: Long = 0L          // audit: first-created timestamp (#05)
 ) {
     @get:androidx.room.Ignore
-    val totalGain: Double get() = currentVal + withdrawn - invested
+    val totalGain: Double get() = currentVal + profitMoved + withdrawn - invested
+
+    // A reclassification is neither a cash withdrawal nor a new realized gain.
+    @get:androidx.room.Ignore
+    val profitMoved: Double get() = if (currentVal == 0.0 && subtype.startsWith(PROFIT_ARCHIVE))
+        subtype.removePrefix(PROFIT_ARCHIVE).substringBefore(':').toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0 } ?: 0.0 else 0.0
+
+    companion object {
+        const val PROFIT_ARCHIVE = "fynlo:archived:profit:"
+    }
 }

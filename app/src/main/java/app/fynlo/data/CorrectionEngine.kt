@@ -72,7 +72,7 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
             check(finalPlan.cloudRows().size <= 450) { "Review fewer changes at once." }
             approveCorrection(finalPlan, current, today(), store) {
                 approved = finalPlan
-                persist(a, target, now)
+                persist(a, target, now, plan.recovery)
                 check(repo.syncManager === session && snapshot() == target) {
                     "Correction did not match the preview. Changes rolled back."
                 }
@@ -83,10 +83,17 @@ internal class CorrectionEngine(private val repo: FinanceRepository, directory: 
         }
     }
 
-    private suspend fun persist(a: BackupData, b: BackupData, now: Long) {
+    private suspend fun persist(a: BackupData, b: BackupData, now: Long, recovery: Boolean) {
         for ((old, new) in changes(a.accounts, b.accounts) { it.id }) {
-            val row = requireNotNull(new).copy(updatedAt = now)
-            dao.insertAccount(row)
+            if (new == null) {
+                // Only undo a newly created, untouched profit account on exact snapshot recovery.
+                val account = requireNotNull(old)
+                check(recovery && account.type == BUSINESS_PROFIT)
+                dao.deleteAccountById(account.id)
+                dao.insertDeletedRemoteDoc(DeletedRemoteDoc("accounts", account.id))
+            } else {
+                dao.insertAccount(new.copy(updatedAt = now))
+            }
         }
         for ((old, new) in changes(a.transactions, b.transactions) { it.id }) {
             if (new == null) {

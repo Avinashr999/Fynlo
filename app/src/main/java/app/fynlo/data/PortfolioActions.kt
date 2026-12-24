@@ -11,7 +11,9 @@ import kotlin.math.abs
 private const val GROUP = "fynlo:group:"
 private const val CLOSED = "fynlo:archived:"
 internal val Investment.archived get() = subtype.startsWith(CLOSED) && currentVal == 0.0
-internal val Investment.groupId get() = subtype.removePrefix(CLOSED).takeIf { it.startsWith(GROUP) } ?: id
+internal val Investment.groupId get() = (if (profitMoved > 0)
+    subtype.removePrefix(Investment.PROFIT_ARCHIVE).substringAfter(':').substringAfter(':')
+    else subtype.removePrefix(CLOSED)).takeIf { it.startsWith(GROUP) } ?: id
 internal val Investment.canArchive get() = !archived && currentVal == 0.0 && withdrawn > 0 &&
     abs(invested - withdrawn + realized) < 0.005
 

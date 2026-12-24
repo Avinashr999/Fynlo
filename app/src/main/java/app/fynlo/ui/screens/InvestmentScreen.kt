@@ -85,6 +85,37 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     var archive by rememberSaveable(project) { mutableStateOf(false) }
     var query by remember(archive) { mutableStateOf("") }
     val active = investments.filterNot { it.archived }
+    var profitSource by remember(project) { mutableStateOf<Investment?>(null) }
+    profitSource?.let { source ->
+        val lines = active.filter { it.groupId == source.groupId }
+        var label by remember(source.id) { mutableStateOf("${source.name.trim()} Profit") }
+        val available = label.isNotBlank() && accounts.none { it.name.trim().equals(label.trim(), true) }
+        AlertDialog(
+            onDismissRequest = { profitSource = null },
+            title = { Text("Move to profit account") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("The business still holds this profit. Its value will move from Investments to Accounts. Income and net worth stay unchanged.")
+                    if (!isPrivacy) Text(CurrencyFormatter.exact(lines.sumOf { it.currentVal }, currencyCode),
+                        style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(label, { label = it.take(100) }, label = { Text("New account name") },
+                        singleLine = true, isError = !available)
+                    if (!available) Text("Choose a new account name.")
+                    Text("Funding and withdrawals stay in the investment archive. Record only future gains as income.")
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = available && source in lines && lines.all { it.onlyProfitLeft }, onClick = {
+                    val name = label.trim()
+                    viewModel.bookRepairDelegate.preview("Move ${source.name} to $name") {
+                        previewBusinessProfit(lines, name)
+                    }
+                    profitSource = null
+                }) { Text("Preview impact") }
+            },
+            dismissButton = { TextButton({ profitSource = null }) { Text("Cancel") } }
+        )
+    }
     val visibleInvestments = investments.filter { it.archived == archive && (isPrivacy || query.isBlank() ||
         it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
             listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
@@ -441,6 +472,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     if (lots.size == 1 || expanded) items(lots, key = { "investment-${it.id}" }) { invest ->
                         InvestmentCard(
                             onRoute = { routing = invest },
+                            onProfit = if (invest.onlyProfitLeft && active.filter { it.groupId == invest.groupId }.all { it.onlyProfitLeft })
+                                ({ profitSource = invest }) else null,
                             onArchive = {
                                 viewModel.bookRepairDelegate.preview("Close and archive ${invest.name} · keep history") {
                                     previewArchive(invest)
@@ -615,6 +648,7 @@ fun InvestmentCard(
     onWithdraw: () -> Unit = {},
     onRoute: () -> Unit = {},
     onArchive: () -> Unit = {},
+    onProfit: (() -> Unit)? = null,
     proofAttachments: List<app.fynlo.data.model.ProofAttachment> = emptyList(),
     onAddProof: (String, String, String) -> Unit = { _, _, _ -> },
     onDeleteProof: (String) -> Unit = {},
@@ -672,6 +706,8 @@ fun InvestmentCard(
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (!invest.archived) DropdownMenuItem(text = { Text("Update value") }, onClick = { menuOpen = false; onUpdate() })
+                        if (onProfit != null) DropdownMenuItem(text = { Text("Move to profit account") },
+                            onClick = { menuOpen = false; onProfit() })
                         if (invest.currentVal > 0) {
                             DropdownMenuItem(text = { Text("Withdraw") }, onClick = { menuOpen = false; onWithdraw() })
                         }
@@ -690,6 +726,8 @@ fun InvestmentCard(
             val gainLossText = if (isPrivacy) "Hidden" else
                 (if (growth > 0) "+" else "") + CurrencyFormatter.exact(growth, currencyCode)
             val growthPctText = String.format(LocalLocale.current.platformLocale, "%.1f", growthPercent)
+            if (invest.profitMoved > 0) StatementLine("Moved to profit account",
+                if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.profitMoved, currencyCode))
             StatementLine("Current value", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.currentVal, currencyCode))
             StatementLine("Invested", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.invested, currencyCode))
             StatementLine(if (isPrivacy) "Gain / loss" else "Gain / loss ($growthPctText%)", gainLossText,

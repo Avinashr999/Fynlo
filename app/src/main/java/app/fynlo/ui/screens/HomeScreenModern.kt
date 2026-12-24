@@ -462,6 +462,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                         name = entry.key,
                         balance = fmt(entry.value),
                         icon = iconFor(entry.key),
+                        businessHeld = account?.type == app.fynlo.data.BUSINESS_PROFIT,
                         onClick = { onNavigateToScreen("statement/${android.net.Uri.encode(entry.key)}") },
                         onEdit = account?.takeUnless { isPrivacy }?.let { account ->
                             {
@@ -1322,6 +1323,7 @@ private fun NeoAction(label: String, icon: ImageVector, color: Color, modifier: 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NeoAccountRow(
+    businessHeld: Boolean,
     name: String,
     balance: String,
     icon: ImageVector,
@@ -1356,6 +1358,8 @@ private fun NeoAccountRow(
                         name,
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (businessHeld) Text("Business profit held externally",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -1399,7 +1403,7 @@ private fun AccountManageDialog(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBalanceConfirm by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf<Account?>(null) }
-    val accountTypes = listOf("Bank", "Cash", "UPI", "Trading")
+    val accountTypes = listOf("Bank", "Cash", "UPI", "Trading", app.fynlo.data.BUSINESS_PROFIT)
     val amount = balance.toDoubleOrNull()
     val isValid = name.isNotBlank() && amount != null
     val balanceChanged = initial != null && amount != null && kotlin.math.abs(amount - initial.balance) > 0.005
@@ -1513,7 +1517,9 @@ private fun AccountManageDialog(
             shape = RoundedCornerShape(14.dp),
         )
         Text(
-            if (initial == null) "Opening balance for this account."
+            if (type == app.fynlo.data.BUSINESS_PROFIT && initial == null)
+                "For profit already in Investments, use Move to profit account there to avoid counting it twice."
+            else if (initial == null) "Opening balance for this account."
             else "Changing this creates a balance correction entry.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
