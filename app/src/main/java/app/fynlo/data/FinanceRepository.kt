@@ -77,6 +77,8 @@ class FinanceRepository(
 
     private val session = kotlinx.coroutines.flow.MutableStateFlow(syncManager)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val reminderSession = session.map { it.reminders }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val syncStatus: StateFlow<SyncStatus> by lazy {
         session.flatMapLatest { it.status }.stateIn(ioScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, syncManager.status.value)
     }

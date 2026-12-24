@@ -26,6 +26,8 @@ import java.time.YearMonth
     val due = rows.filter { it.needsAttention }
     val managed = rows.filter { it.snoozedUntil != null || it.verified != null || it.followUp }
     ReviewTitle("Loan and debt reminders")
+    val sync by vm.reminderStatus.collectAsState(initial = "")
+    if (sync.isNotEmpty()) Text(sync,style = MaterialTheme.typography.bodySmall)
     Figure("Past due",overdue.size.toString())
     Figure("No due date · optional review",rows.count { it.noDate }.toString())
     Figure("Due today or later",rows.count { it.due != null && !it.overdue }.toString())
@@ -74,7 +76,7 @@ import java.time.YearMonth
                 Text(if (options) "Hide options" else "Manage reminder")
             }
             if (options) {
-                Text("These choices apply to this record on this phone. Verification leaves overdue alerts active. A reminder appears in Book check on the chosen date.",
+                Text("These choices apply only to this record and sync when signed in. Verification leaves overdue alerts active. A reminder appears in Book check on the chosen date.",
                     style = MaterialTheme.typography.bodySmall)
                 fun choose(value: String?) {
                     val choice = when {

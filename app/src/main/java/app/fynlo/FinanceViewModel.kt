@@ -228,12 +228,23 @@ class FinanceViewModel @Inject constructor(
 
     val financialAnalyticsDelegate = FinancialAnalyticsDelegate(ctx, transactions, accounts, investments, borrowers, debts, valuations, payments, debtPayments)
     private val reminderPrefs = context.getSharedPreferences("loan_review_choices", android.content.Context.MODE_PRIVATE)
-    private val reminderChoices = MutableStateFlow(reminderPrefs.all.mapValues { it.value.toString() })
+    private val localReminders = MutableStateFlow(app.fynlo.data.remote.ReminderFields.read(reminderPrefs.all))
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val reminderChoices = repository.reminderSession.flatMapLatest { it?.values ?: localReminders }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val reminderStatus = repository.reminderSession.flatMapLatest {
+        it?.status ?: flowOf("Reminders saved on this phone")
+    }
 
     internal fun setReminder(row: app.fynlo.logic.LoanReminder, choice: String?) {
         if (row !in ledgerAccountabilityReport.value.reminders) return
-        reminderPrefs.edit().putString(row.key, choice).apply()
-        reminderChoices.value = reminderPrefs.all.mapValues { it.value.toString() }
+        val sync = repository.syncManager.reminders
+        if (sync != null) {
+            sync.set(row.key,choice)
+        } else {
+            reminderPrefs.edit().putString(row.key, choice).apply()
+            localReminders.value = app.fynlo.data.remote.ReminderFields.read(reminderPrefs.all)
+        }
     }
 
     val ledgerAccountabilityReport: StateFlow<LedgerAccountabilityReport> = combine(

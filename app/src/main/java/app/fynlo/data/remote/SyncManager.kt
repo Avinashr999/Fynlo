@@ -44,6 +44,15 @@ class SyncManager(
     internal val remote = FirestoreRepository(userId)
     @Volatile private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val listeners = ListenerRegistry()
+    internal var reminders: ReminderSync? = null
+        private set
+
+    internal fun configureReminders(cache: android.content.SharedPreferences, legacy: Map<String,String>) {
+        check(userId.isNotBlank() && !listening)
+        reminders = ReminderSync(col("backup_meta").document("loan_reminders_v1"), cache, legacy) { error ->
+            scope.launch { handleQuota(error) }
+        }
+    }
 
     private val lastKey = "last_confirmed_$userId"
     private val confirmed = MutableStateFlow(preferences?.getLong(lastKey, 0L) ?: 0L)
@@ -84,6 +93,7 @@ class SyncManager(
             scheduleRecovery()
             // Avoid separate reconnects. Recovery reattaches all listeners together.
             listeners.clear()
+            reminders?.pause()
             serverHistory.value = null
         }
         return true
@@ -593,6 +603,7 @@ class SyncManager(
                     }
                 }
         }
+        reminders?.let { listeners.register("loan_reminders_v1", it.listen()) }
         indexed(HISTORY) { /* History is merged as one confirmed set below. */ }
         // Re-read confirmed data after a cache-only snapshot even when Firestore
         // reports no document changes. Never feed financial entries from history.
@@ -1158,6 +1169,7 @@ class SyncManager(
         finishStartup()
         slow.value = false
         listeners.clear()
+        reminders?.pause()
         scope.cancel()
         serverHistory.value = null
         progress.listener("history-upload", null)

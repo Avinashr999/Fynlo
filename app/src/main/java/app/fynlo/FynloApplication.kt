@@ -126,6 +126,18 @@ class FynloApplication : Application() {
                     if (syncManager === recovered && authManager.userId == uid) initRemote(uid, recovering = true)
                 }
             }
+            val owner = app.fynlo.data.remote.digest(uid)
+            val migration = getSharedPreferences("reminder_migration", MODE_PRIVATE)
+            val previous = getSharedPreferences("cloud_progress", MODE_PRIVATE).all.keys
+                .filter { it.startsWith("last_confirmed_") }
+            if (!migration.contains("owner")) {
+                val eligible = previous.isEmpty() || previous.singleOrNull() == "last_confirmed_" + uid
+                migration.edit().putString("owner", if (eligible) owner else "unclaimed").apply()
+            }
+            val legacy = if (migration.getString("owner",null) == owner)
+                app.fynlo.data.remote.ReminderFields.read(getSharedPreferences("loan_review_choices",MODE_PRIVATE).all)
+            else emptyMap()
+            syncManager.configureReminders(getSharedPreferences("loan_reminders_" + owner,MODE_PRIVATE),legacy)
             repository.updateRemote(syncManager.remote, syncManager)
             syncManager.startListening(compareLocal = true)
         } catch (e: Exception) {
