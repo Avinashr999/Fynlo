@@ -1,5 +1,7 @@
 package app.fynlo.ui.screens
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -28,7 +30,6 @@ import java.time.YearMonth
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun FinancialReview(vm: FinanceViewModel, currency: String) {
     val hidden by vm.isPrivacyMode.collectAsState()
     val projectId by vm.currentProjectId.collectAsState()
@@ -42,8 +43,8 @@ import java.time.YearMonth
             LaunchedEffect(Unit) { open = false }
             return
         }
-        val sectionNames = listOf("Overview", "Trace money", "Loans", "Businesses", "Month close", "Recovery")
-        var page by remember { mutableIntStateOf(0) }
+        var page by remember { mutableStateOf(ReviewPage.Home) }
+        val overviewScroll = rememberScrollState()
         val accounts by vm.accounts.collectAsState()
         val entries by vm.transactions.collectAsState()
         val holdings by vm.investments.collectAsState()
@@ -54,27 +55,40 @@ import java.time.YearMonth
         val day by vm.financialAnalyticsDelegate.ledgerDay.collectAsState()
         val money: (Double) -> String = { CurrencyFormatter.exact(it, currency) }
         val close = { open = false }
-        Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val back: () -> Unit = { if (page == ReviewPage.Home) close() else page = ReviewPage.Home }
+        Dialog(back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(ledger?.name ?: "Financial review", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+                        if (page != ReviewPage.Home) IconButton(back) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back to financial review")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(page.title,style = MaterialTheme.typography.titleLarge)
+                            Text(ledger?.name ?: "Personal",style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         TextButton(close) { Text("Done") }
-                    }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 3) {
-                        sectionNames.forEachIndexed { i, name -> FilterChip(page == i, { page = i }, { Text(name) }) }
                     }
                     HorizontalDivider()
                     key(page) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
+                        val scroll = if (page == ReviewPage.Home) overviewScroll else rememberScrollState()
+                        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (page) {
-                                0 -> OverviewReview(vm, day, money)
-                                1 -> TraceReview(vm, entries, accounts, holdings, debts, currency, money)
-                                2 -> LoanReview(vm, day, events, currency, money, close)
-                                3 -> BusinessReview(vm, project, accounts, holdings, debts, paid, entries, day, currency, money)
-                                4 -> MonthReview(vm, entries, accounts, day, currency, close)
-                                5 -> RecoveryReview(vm, project, events, money, close)
+                                ReviewPage.Home -> {
+                                    val summary by vm.financialSummary.collectAsState()
+                                    val report by vm.ledgerAccountabilityReport.collectAsState()
+                                    ReviewHome(summary, report, money) { page = it }
+                                }
+                                ReviewPage.Worth, ReviewPage.Health -> BalanceReview(vm, day, money, page)
+                                ReviewPage.Changes -> ChangesReview(vm, day, money)
+                                ReviewPage.Checks -> BookChecks(vm, money)
+                                ReviewPage.Trace -> TraceReview(vm, entries, accounts, holdings, debts, currency, money)
+                                ReviewPage.Loans -> LoanReview(vm, day, events, currency, money, close)
+                                ReviewPage.Business -> BusinessReview(vm, project, accounts, holdings, debts, paid, entries, day, currency, money)
+                                ReviewPage.Month -> MonthReview(vm, entries, accounts, day, currency, close)
+                                ReviewPage.Recovery -> RecoveryReview(vm, project, events, money, close)
                             }
                         }
                     }
@@ -84,13 +98,10 @@ import java.time.YearMonth
     }
 }
 
-@Composable private fun OverviewReview(vm: FinanceViewModel, day: LocalDate, money: (Double) -> String) {
+@Composable private fun BalanceReview(vm: FinanceViewModel, day: LocalDate, money: (Double) -> String, page: ReviewPage) {
     val summary by vm.financialSummary.collectAsState()
-    val report by vm.ledgerAccountabilityReport.collectAsState()
     val borrowers by vm.borrowers.collectAsState()
     val payments by vm.payments.collectAsState()
-    val tx by vm.transactions.collectAsState()
-    val history by remember(vm) { vm.getNetWorthSnapshots() }.collectAsState(initial = emptyList())
     val parts = remember(borrowers, payments, day) {
         val groups = payments.groupBy { it.loanId }
         borrowers.filter { it.status != "WrittenOff" }.map {
@@ -98,21 +109,33 @@ import java.time.YearMonth
             if (it.rate <= 0.0) snapshot.copy(interestDue = 0.0) else snapshot
         }
     }
-    ReviewTitle("What makes up net worth")
-    Figure("Accounts", money(summary.totalCash))
-    Figure("Investments at current value", money(summary.totalInvestments))
-    Figure("Loans receivable", money(summary.totalInterestLoans + summary.totalHandLoans))
-    Figure("    Principal outstanding", money(parts.map { it.principalOutstanding }.moneySum()))
-    Figure("    Interest due", money(parts.map { it.interestDue }.moneySum()))
-    Figure("Less borrowed principal", money(summary.totalDebtPrincipal))
-    Figure("Less interest payable", money(summary.totalDebtInterest))
-    HorizontalDivider()
-    Figure("Net worth", money(summary.netWorth))
-    val month = tx.filter { it.date.startsWith(day.toString().take(7)) && it.date <= day.toString() && it.isOperatingCashEntry() }
-    Figure("Operating surplus this month", money(month.map { if (it.isSpendingExpense()) -it.amount else it.amount }.moneySum()))
-    ReviewTitle("Financial health")
-    val accounts by vm.accounts.collectAsState()
     val debtTotal = summary.totalDebtPrincipal + summary.totalDebtInterest
+    if (page == ReviewPage.Worth) {
+        ReviewTitle("Assets")
+        Figure("Accounts", money(summary.totalCash))
+        Figure("Investments at current value", money(summary.totalInvestments))
+        Figure("Loans receivable", money(summary.totalInterestLoans + summary.totalHandLoans))
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Included in loans receivable",style = MaterialTheme.typography.labelMedium)
+                Figure("Principal", money(parts.map { it.principalOutstanding }.moneySum()))
+                Figure("Interest", money(parts.map { it.interestDue }.moneySum()))
+            }
+        }
+        Figure("Total assets",money(summary.totalAssets))
+        HorizontalDivider()
+        ReviewTitle("Debts")
+        Figure("Borrowed principal", money(summary.totalDebtPrincipal))
+        Figure("Interest payable", money(summary.totalDebtInterest))
+        Figure("Total debts",money(debtTotal))
+        HorizontalDivider()
+        ReviewTitle("Net worth")
+        Text(money(summary.netWorth),style = MaterialTheme.typography.headlineSmall)
+        Text("Total assets minus total debts",style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    ReviewTitle("Debt coverage")
+    val accounts by vm.accounts.collectAsState()
     val cash = accounts.filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }.map { it.balance }.moneySum()
     Figure("Debts as a share of assets", shareLabel(debtTotal,summary.totalAssets))
     Figure("Cash and bank balances", money(cash))
@@ -120,12 +143,22 @@ import java.time.YearMonth
     Text("Cash may include money held by others. Business profit is already in Accounts and is excluded from this coverage calculation.",style = MaterialTheme.typography.bodySmall)
     val largest = parts.maxOfOrNull { it.principalOutstanding + it.interestDue } ?: 0.0
     if (largest > 0) {
+        HorizontalDivider()
+        ReviewTitle("Lending concentration")
         Figure("Largest single loan",money(largest))
         Figure("Share of all receivables",shareLabel(largest,summary.totalReceivables))
         Text("This share depends on one loan being collected. Net worth includes amounts still owed to you.",style = MaterialTheme.typography.bodySmall)
     }
+    HorizontalDivider()
     LiquidityReview(vm, money)
-    ReviewTitle("Why net worth changed")
+}
+
+@Composable private fun ChangesReview(vm: FinanceViewModel, day: LocalDate, money: (Double) -> String) {
+    val tx by vm.transactions.collectAsState()
+    val history by remember(vm) { vm.getNetWorthSnapshots() }.collectAsState(initial = emptyList())
+    val month = tx.filter { it.date.startsWith(day.toString().take(7)) && it.date <= day.toString() && it.isOperatingCashEntry() }
+    Figure("Operating surplus this month", money(month.map { if (it.isSpendingExpense()) -it.amount else it.amount }.moneySum()))
+    ReviewTitle("Compare dates")
     val dates = history.filter { it.date <= day.toString() }.sortedBy { it.date }
     if (dates.size >= 2) {
         var a by remember(dates) { mutableStateOf(dates[dates.lastIndex - 1]) }
@@ -147,9 +180,13 @@ import java.time.YearMonth
         Text("Entries after the starting day are shown for context. Snapshots also include valuation and interest changes.", style = MaterialTheme.typography.bodySmall)
         changes.sortedByDescending { it.amount }.take(5).forEach { Figure(it.date + " · " + it.category, money(it.amount)) }
     } else Text("Two verified daily snapshots are needed.")
-    ReviewTitle("Book checks · " + report.issueCount)
+}
+
+@Composable private fun BookChecks(vm: FinanceViewModel, money: (Double) -> String) {
+    val report by vm.ledgerAccountabilityReport.collectAsState()
     var pending by remember { mutableStateOf<WaiverReview?>(null) }
-    report.issues.forEach {
+    report.issues.forEachIndexed { index, it ->
+        if (index > 0) HorizontalDivider()
         Text((if (it.severity == LedgerIssueSeverity.INFO) "Reminder" else "Review") + " · " + it.title,
             style = MaterialTheme.typography.titleSmall)
         Text(it.detail)
@@ -172,6 +209,7 @@ import java.time.YearMonth
         )
     }
     if (report.verifiedWaivers.isNotEmpty()) {
+        HorizontalDivider()
         ReviewTitle("Verified — Intentional waiver")
         report.verifiedWaivers.forEach { Figure(it.name + " · " + it.kind + " · " + it.date, money(it.amount)) }
     }

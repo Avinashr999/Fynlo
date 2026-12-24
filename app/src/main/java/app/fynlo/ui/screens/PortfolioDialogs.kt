@@ -34,7 +34,15 @@ private val inputDate = java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu
     .withResolverStyle(java.time.format.ResolverStyle.STRICT)
 internal fun iso(value: String) = runCatching { LocalDate.parse(value, inputDate).toString() }.getOrDefault("")
 internal fun todayText() = LocalDate.now().format(inputDate)
-internal fun Account.label() = "$name #${id.takeLast(6)}"
+internal fun Account.pickerName(options: List<Account>): String {
+    val sameName = options.filter { it.name.trim().equals(name.trim(), ignoreCase = true) }
+    if (sameName.size < 2) return name
+    val sameType = sameName.filter { it.type.equals(type, ignoreCase = true) }
+    val description = name + " · " + type.ifBlank { "Account" }
+    if (sameType.size < 2) return description
+    val index = sameType.sortedWith(compareBy<Account> { it.createdAt }.thenBy { it.id }).indexOfFirst { it.id == id }
+    return if (index < 0) description else description + " " + (index + 1)
+}
 
 @Composable
 internal fun AmountInput(value: String, change: (String) -> Unit) {
@@ -96,7 +104,7 @@ internal fun FundingDialog(vm: FinanceViewModel, project: String, accounts: List
                 FilterChip(row.direct, { drafts[index] = row.copy(direct = !row.direct) },
                     { Text("Lender paid directly · no deposit") })
             } else if (!row.loan) {
-                Pick("Source", accounts, part.account, { it.label() }) { drafts[index] = row.copy(source = it.id) }
+                Pick("Source", accounts, part.account, { it.pickerName(accounts) }) { drafts[index] = row.copy(source = it.id) }
             } else {
                 Pick("Loan", debts.filterNot { it.id.startsWith("reimburse-external-") }, part.loan,
                     { "${it.name} #${it.id.takeLast(6)} · ${it.date} · ${money(it.amount)}" }) {
@@ -163,7 +171,7 @@ internal fun ReturnDialog(vm: FinanceViewModel, i: Investment, accounts: List<Ac
             if (receipt != null && account == null) Text("Review the receipt account first.")
         } else {
             AmountInput(raw) { raw = it }
-            Pick("Credit to", accounts, account, { it.label() }) { accountId = it.id }
+            Pick("Credit to", accounts, account, { it.pickerName(accounts) }) { accountId = it.id }
             DatePickerField(value = date, onValueChange = { date = it }, label = "Withdrawal date")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

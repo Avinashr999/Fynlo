@@ -123,7 +123,7 @@ private fun OwnershipForm(vm: FinanceViewModel, mode: String, ledger: String, ac
             if (opening != false) return@FormDialog
             Text("This increases cash and net worth as a balance correction. Earnings stay unchanged.")
         }
-        if (!outside) Pick("Account", accounts, account, { it.label() }) { accountId = it.id }
+        if (!outside) Pick("Account", accounts, account, { it.pickerName(accounts) }) { accountId = it.id }
         if (outside || included == true) {
             Pick("Owner ledger", others, owner, { "${it.name} · ${it.currency}" }) { ownerId = it.id }
             TextButton({ action("projects") }) { Text("Manage ledgers") }

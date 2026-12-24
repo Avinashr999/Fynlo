@@ -556,7 +556,7 @@ internal fun ledgerIssueSuggestion(issue: app.fynlo.logic.LedgerIssue): String {
     val title = issue.title.lowercase()
     val detail = issue.detail.lowercase()
     return when {
-        title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> "Open Financial review → Loans to check the balance and manage reminders."
+        title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> "Open Financial review → Loans and debts to check the balance and manage reminders."
         "interest payment" in title || "interest start date" in title || "interest period" in title || "assign it as previous" in detail ->
             "Open it and choose older interest, this period, paid ahead, or extra note."
         "duplicate" in title || "duplicate" in detail ->

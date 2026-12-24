@@ -36,10 +36,11 @@ import app.fynlo.ui.components.FormDialog
             val choices = (if (income) Categories.INCOME else Categories.EXPENSE).filterNot(::needsDedicatedForm)
             var category by remember { mutableStateOf(draft.category?.takeIf { it in choices }) }
             var id by remember { mutableStateOf("") }
-            val account = accounts.singleOrNull { it.id == id }
+            val eligible = accounts.filterNot { it.type == BUSINESS_PROFIT }
+            val account = eligible.singleOrNull { it.id == id }
             Figure(type + " · " + draft.date, CurrencyFormatter.exact(draft.amount,currency))
             Pick("Category",choices,category,{ it }) { category = it }
-            Pick(if (income) "Received in" else "Paid from",accounts.filterNot { it.type == BUSINESS_PROFIT },account,{ it.label() }) { id = it.id }
+            Pick(if (income) "Received in" else "Paid from",eligible,account,{ it.pickerName(eligible) }) { id = it.id }
             val cat = category
             Text("Check the date, amount and account before continuing. The sentence will be the description.")
             if (account != null && cat != null) key(account,cat) {
@@ -58,7 +59,7 @@ import app.fynlo.ui.components.FormDialog
                     Button({ review = true }) { Text("Preview impact") }
                 } else {
                     val delta = if (income) draft.amount else -draft.amount
-                    Figure("Before · " + account.name,CurrencyFormatter.exact(account.balance,currency))
+                    Figure("Before · " + account.pickerName(eligible),CurrencyFormatter.exact(account.balance,currency))
                     Figure("After",CurrencyFormatter.exact(account.balance + delta,currency))
                     Figure("Change in net worth",CurrencyFormatter.exact(delta,currency))
                     var saving by remember { mutableStateOf(false) }
