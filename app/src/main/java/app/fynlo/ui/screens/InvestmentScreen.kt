@@ -89,6 +89,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
         it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
             listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
     val groups = visibleInvestments.groupBy { it.groupId }
+    var expandedHolding by rememberSaveable(project, archive) { mutableStateOf<String?>(null) }
     if (funding) FundingDialog(viewModel, project.ifBlank { "personal" }, accounts, debts, investments, transactions, currencyCode) { funding = false }
     routing?.let { RepaymentRouteDialog(viewModel, it, transactions, currencyCode) { routing = null } }
     val controls: @Composable () -> Unit = {
@@ -412,11 +413,29 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             }
 
                 groups.forEach { (id, lots) ->
+                    val expanded = expandedHolding == id
                     if (lots.size > 1) item(key = "group-$id") {
-                        Text("${lots.first().name} · ${lots.size} funding lines", style = MaterialTheme.typography.titleMedium)
-                        if (!isPrivacy) Text("Cost ${CurrencyFormatter.exact(lots.sumOf { it.invested }, currencyCode)} · Value ${CurrencyFormatter.exact(lots.sumOf { it.currentVal }, currencyCode)}")
+                        Card(
+                            onClick = { expandedHolding = if (expanded) null else id },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(lots.first().name, style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold)
+                                    Text(if (isPrivacy) "••••" else CurrencyFormatter.exact(lots.sumOf { it.currentVal }, currencyCode),
+                                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    Text(if (expanded) "Hide funding details" else "Show funding details",
+                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+                            }
+                        }
                     }
-                    items(lots, key = { it.id }) { invest ->
+                    if (lots.size == 1 || expanded) items(lots, key = { it.id }) { invest ->
                         InvestmentCard(
                             onRoute = { routing = invest },
                             onArchive = {
