@@ -670,6 +670,7 @@ class SyncManager(
                 status    = doc.str("status"),
                 defaultDate    = doc.str("defaultDate"),
                 frozenInterest = doc.dbl("frozenInterest"),
+                interestStopDate = doc.str("interestStopDate"),
                 sourceAccount  = doc.str("sourceAccount"),
                 stopInterestAfterDue = doc.bool("stopInterestAfterDue"),
                 compoundFrequency = app.fynlo.logic.InterestEngine.normalizeCompoundFrequency(doc.getString("compoundFrequency")),

@@ -22,13 +22,14 @@ data class LoanReminder(
             project: String, kind: String, id: String, name: String, start: String, dueText: String,
             status: String, original: Double, rate: Double, principal: Double, interest: Double,
             interestDates: List<String>, day: LocalDate, choices: Map<String,String>,
+            agreementDate: String = dueText,
         ): LoanReminder? {
             if (status.lowercase() in setOf("settled","cleared","writtenoff","closed") ||
                 (principal < .005 && interest < .005) || start > day.toString()) return null
             val due = runCatching { LocalDate.parse(dueText) }.getOrNull()
             val invalid = due == null && dueText.isNotBlank()
             val late = due != null && due < day
-            val key = digest(listOf(project,kind,id,start,dueText,original,rate).joinToString { it.toString().length.toString() + ":" + it })
+            val key = digest(listOf(project,kind,id,start,agreementDate,original,rate).joinToString { it.toString().length.toString() + ":" + it })
             val choice = choices[key]
             val verified = choice?.substringBefore("|")?.takeIf { !invalid && (it == LONG_TERM || (it == OPEN_ENDED && due == null)) }
             val reminder = choice?.substringAfterLast("|")?.let { runCatching { LocalDate.parse(it) }.getOrNull() }

@@ -78,7 +78,7 @@ internal data class CorrectionPlan(
                 val detail = when {
                     old == null -> "Add"
                     new == null -> "Remove"
-                    else -> old.keys.filter { it != "updatedAt" && old[it] != new[it] }.joinToString("\n") {
+                    else -> (old.keys + new.keys).filter { it != "updatedAt" && old[it] != new[it] }.joinToString("\n") {
                         "${readable(it)}  ${value(old, it)} → ${value(new, it)}"
                     }.ifBlank { "Refresh timestamp only" }
                 }

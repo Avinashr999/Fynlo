@@ -571,6 +571,9 @@ val borrowers by viewModel.borrowers.collectAsState()
                     StatementLine("Disbursed from", moneyTrail.disbursedFrom)
                     StatementLine("Recorded lending date", DateUtils.formatToDisplay(borrower.date))
                     StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
+                    if (borrower.interestStopDate.isNotBlank()) {
+                        StatementLine("Interest stops on", DateUtils.formatToDisplay(borrower.interestStopDate))
+                    }
                     StatementLine("Interest rate", interestRateLabel(borrower.rate))
                     StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
                     Spacer(Modifier.height(8.dp))

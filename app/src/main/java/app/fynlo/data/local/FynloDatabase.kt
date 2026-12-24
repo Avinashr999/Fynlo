@@ -31,11 +31,17 @@ import app.fynlo.data.model.FlowTemplate
         ProofAttachment::class,
         SyncConflict::class
     ],
-    version = 33,
+    version = 34,
     exportSchema = true
 )
 abstract class FynloDatabase : RoomDatabase() {
     abstract fun dao(): FynloDao
+}
+
+val MIGRATION_33_34 = object : Migration(33, 34) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE borrowers ADD COLUMN interestStopDate TEXT NOT NULL DEFAULT ''")
+    }
 }
 
 val MIGRATION_32_33 = object : Migration(32, 33) {

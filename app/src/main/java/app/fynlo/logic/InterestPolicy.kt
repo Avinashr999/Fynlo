@@ -77,9 +77,9 @@ object InterestPolicy {
             borrower.rate,
             borrower.date,
             borrower.intType,
-            borrower.due,
+            borrower.interestBoundary,
             totalPaid = borrower.paidPrincipal,
-            asOf = effectiveAsOf(borrower.due, borrower.stopInterestAfterDue, asOf),
+            asOf = effectiveAsOf(borrower.interestBoundary, borrower.stopsInterest, asOf),
         )
     }
 
@@ -340,8 +340,8 @@ object InterestPolicy {
                 startDate = borrower.date,
                 accrualStartDate = currentStartDate,
                 interestType = borrower.intType,
-                dueDate = borrower.due,
-                stopAfterDue = borrower.stopInterestAfterDue,
+                dueDate = borrower.interestBoundary,
+                stopAfterDue = borrower.stopsInterest,
                 principalPayments = rows.map { it.date to borrowerPrincipalAmount(it) },
                 asOf = asOf,
             )
@@ -583,7 +583,7 @@ object InterestPolicy {
                 asOf = asOf,
                 payments = rows.map { payment -> borrowerReplayPayment(borrower, payment, currentStartDate) },
                 compoundMonths = InterestEngine.compoundMonthsFor(borrower.compoundFrequency),
-                accrueThrough = effectiveAsOf(borrower.due, borrower.stopInterestAfterDue, asOf),
+                accrueThrough = effectiveAsOf(borrower.interestBoundary, borrower.stopsInterest, asOf),
             )
         } else {
             paiseBalancesFromTerms(
@@ -594,7 +594,7 @@ object InterestPolicy {
                 paidInterestRupees = borrower.paidInterest,
                 waivedInterestRupees = borrower.interestWaived,
                 method = method,
-                asOf = effectiveAsOf(borrower.due, borrower.stopInterestAfterDue, asOf),
+                asOf = effectiveAsOf(borrower.interestBoundary, borrower.stopsInterest, asOf),
                 compoundMonths = InterestEngine.compoundMonthsFor(borrower.compoundFrequency),
             )
         }

@@ -63,6 +63,11 @@ import java.time.YearMonth
             Text(status, color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             Figure("Principal outstanding",money(row.principal))
             Figure("Interest due",money(row.interest))
+            val loans by vm.borrowers.collectAsState()
+            val loan = loans.singleOrNull { row.kind == "loan" && it.id == row.id }
+            if (loan != null && loan.interestStopDate.isNotBlank()) {
+                Figure("Interest stops on", loan.interestStopDate)
+            }
             val last = row.recentInterest.firstOrNull()
             if (last != null) {
                 Figure(if (row.kind == "loan") "Last interest received" else "Last interest paid",last.toString())
@@ -87,6 +92,20 @@ import java.time.YearMonth
                     }
                     vm.setReminder(row,choice)
                     options = false
+                }
+                if (loan != null && loan.stopInterestAfterDue && loan.interestStopDate.isBlank() &&
+                    row.due != null && row.due <= day && loan.due == row.due.toString()) {
+                    OutlinedButton({
+                        vm.bookRepairDelegate.preview("Remove due date for " + loan.name + " · Keep interest stopped at " + loan.due) {
+                            requireOpenPreview(loan.date,loan.projectId)
+                            require(dao.getBorrowerById(loan.id) == loan) { "Loan changed. Review it again." }
+                            val updated = loan.withoutDeadline()
+                            val payments = dao.getPaymentsForLoanOnce(loan.id)
+                            check(InterestPolicy.borrowerSnapshot(loan,payments) ==
+                                InterestPolicy.borrowerSnapshot(updated,payments)) { "Interest would change. No edits made." }
+                            dao.insertBorrower(updated)
+                        }
+                    }) { Text("Remove due date and keep interest stopped") }
                 }
                 if (!row.invalidDate) {
                     TextButton({ choose(LoanReminder.LONG_TERM) }) { Text(LoanReminder.LONG_TERM) }

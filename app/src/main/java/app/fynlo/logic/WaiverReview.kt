@@ -29,7 +29,7 @@ data class WaiverReview private constructor(
         const val ACTION = "VERIFY_INTEREST_WAIVER"
         fun of(row: Borrower) = with(row) {
             WaiverReview(projectId.ifBlank { "personal" }, "loan", id, name, interestWaived, date,
-                key(interestWaived, date, due, amount, rate, intType, stopInterestAfterDue,
+                key(interestWaived, date, interestBoundary, amount, rate, intType, stopsInterest,
                     compoundFrequency, defaultDate, frozenInterest, createdAt))
         }
         fun of(row: Debt) = with(row) {

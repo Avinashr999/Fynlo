@@ -54,5 +54,21 @@ data class Borrower(
     val notes: String = "",
     val projectId: String = "personal",
     val updatedAt: Long = 0L,
-    val createdAt: Long = 0L
-)
+    val createdAt: Long = 0L,
+    @ColumnInfo(defaultValue = "''")
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val interestStopDate: String = "",
+) {
+    internal fun withoutDeadline(): Borrower {
+        require(stopInterestAfterDue && due.isNotBlank() && interestStopDate.isBlank())
+        require(java.time.LocalDate.parse(due) >= java.time.LocalDate.parse(date))
+        return copy(due = "", interestStopDate = due, stopInterestAfterDue = false)
+    }
+
+    @get:androidx.room.Ignore
+    val interestBoundary: String get() = interestStopDate.orEmpty().ifBlank { due }
+
+    @get:androidx.room.Ignore
+    val stopsInterest: Boolean get() = stopInterestAfterDue || !interestStopDate.isNullOrBlank()
+}

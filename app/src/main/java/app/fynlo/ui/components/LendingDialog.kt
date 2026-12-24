@@ -246,7 +246,10 @@ fun AddLendingDialog(
                 Spacer(Modifier.height(12.dp))
                 DatePickerField(value = due, onValueChange = { due = it }, label = "Due date", optional = true)
                 Spacer(Modifier.height(12.dp))
-                Surface(
+                if (initialBorrower != null && initialBorrower.interestStopDate.isNotBlank()) {
+                    Text("Interest stops on " + DateUtils.formatToDisplay(initialBorrower.interestStopDate) +
+                        " regardless of the repayment due date.",style = MaterialTheme.typography.bodyMedium)
+                } else Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),

@@ -169,7 +169,7 @@ object LedgerAccountability {
                 LoanReminder.create(projectId, "loan", id, name, date, due, status, amount, rate,
                     snapshot.principalOutstanding, if (rate > 0) snapshot.interestDue else 0.0,
                     borrowerPayments.filter { InterestPolicy.paymentInterestAmount(it) > 0 }.map { it.date },
-                    today, reminderChoices)?.let { reminders += it }
+                    today, reminderChoices, due.ifBlank { interestBoundary })?.let { reminders += it }
             }
             if (borrower.sourceAccount.isBlank() && fundingTxn == null) {
                 addIssue(LedgerIssueSeverity.INFO, "Loan funding trace missing", "${borrower.name} was created before a funding account was linked. Future loans record this automatically.", "loan", borrower.id)
