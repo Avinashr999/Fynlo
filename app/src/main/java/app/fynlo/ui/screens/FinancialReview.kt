@@ -29,25 +29,13 @@ import java.time.YearMonth
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable internal fun FinancialReview(vm: FinanceViewModel, currency: String, home: Boolean = false) {
+@Composable internal fun FinancialReview(vm: FinanceViewModel, currency: String) {
     val hidden by vm.isPrivacyMode.collectAsState()
     val projectId by vm.currentProjectId.collectAsState()
     val project = projectId.ifBlank { "personal" }
     if (hidden) return
     var open by remember(project) { mutableStateOf(false) }
-    if (home) {
-        val accounts by vm.accounts.collectAsState()
-        val profit = accounts.filter { it.type == BUSINESS_PROFIT }.map { it.balance }.moneySum()
-        val other = accounts.filter { it.type != BUSINESS_PROFIT }.map { it.balance }.moneySum()
-        OutlinedCard(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ReviewTitle("Cash and business profit  ›")
-                Figure("Other account balances", CurrencyFormatter.exact(other, currency))
-                Figure("Business profit accounts", CurrencyFormatter.exact(profit, currency))
-                Text("Both are included in Accounts. Tap for a breakdown.", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    } else FilledTonalButton({ open = true }, Modifier.fillMaxWidth()) { Text("Financial review") }
+    FilledTonalButton({ open = true }, Modifier.fillMaxWidth()) { Text("Financial review") }
     if (open) key(project) {
         val correction by vm.bookRepairDelegate.correction.collectAsState()
         if (correction !is app.fynlo.delegate.CorrectionState.Idle) {
@@ -122,6 +110,20 @@ import java.time.YearMonth
     Figure("Net worth", money(summary.netWorth))
     val month = tx.filter { it.date.startsWith(day.toString().take(7)) && it.date <= day.toString() && it.isOperatingCashEntry() }
     Figure("Operating surplus this month", money(month.map { if (it.isSpendingExpense()) -it.amount else it.amount }.moneySum()))
+    ReviewTitle("Financial health")
+    val accounts by vm.accounts.collectAsState()
+    val debtTotal = summary.totalDebtPrincipal + summary.totalDebtInterest
+    val cash = accounts.filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }.map { it.balance }.moneySum()
+    Figure("Debts as a share of assets", shareLabel(debtTotal,summary.totalAssets))
+    Figure("Cash and bank balances", money(cash))
+    Figure("Share of debts covered", shareLabel(cash,debtTotal))
+    Text("Cash may include money held by others. Business profit is already in Accounts and is excluded from this coverage calculation.",style = MaterialTheme.typography.bodySmall)
+    val largest = parts.maxOfOrNull { it.principalOutstanding + it.interestDue } ?: 0.0
+    if (largest > 0) {
+        Figure("Largest single loan",money(largest))
+        Figure("Share of all receivables",shareLabel(largest,summary.totalReceivables))
+        Text("This share depends on one loan being collected. Net worth includes amounts still owed to you.",style = MaterialTheme.typography.bodySmall)
+    }
     LiquidityReview(vm, money)
     ReviewTitle("Why net worth changed")
     val dates = history.filter { it.date <= day.toString() }.sortedBy { it.date }
@@ -146,7 +148,11 @@ import java.time.YearMonth
         changes.sortedByDescending { it.amount }.take(5).forEach { Figure(it.date + " · " + it.category, money(it.amount)) }
     } else Text("Two verified daily snapshots are needed.")
     ReviewTitle("Book checks · " + report.issueCount)
-    report.issues.take(6).forEach { Text(it.title + " · " + it.detail) }
+    report.issues.forEach {
+        Text((if (it.severity == LedgerIssueSeverity.INFO) "Reminder" else "Review") + " · " + it.title,
+            style = MaterialTheme.typography.titleSmall)
+        Text(it.detail)
+    }
     if (report.issueCount == 0) Text("No issues flagged by the current checks.")
 }
 
@@ -162,7 +168,10 @@ import java.time.YearMonth
     ReviewTitle("Source and use")
     FilterChip(reviewOnly, { reviewOnly = !reviewOnly }, { Text("Receipts to check · " + unclear.size) })
     OutlinedTextField(filter, { filter = it }, label = { Text("Amount, name, date or account") }, singleLine = true)
+    val query = remember(filter) { PlainMoney.query(filter) }
+    Text("Try “Where did my ₹5 lakh go?” or an amount and an account.",style = MaterialTheme.typography.bodySmall)
     val found = (if (reviewOnly) unclear else entries).filter {
+        if (query != null) return@filter query.matches(it)
         listOf(it.amount.toString(),it.person,it.desc,it.category,it.fromAcct,it.toAcct,it.date,it.notes).any { v ->
             v.contains(filter.trim().replace(",",""),true)
         }
@@ -170,6 +179,7 @@ import java.time.YearMonth
     var selected by remember { mutableStateOf("") }
     val row = found.find { it.id == selected } ?: found.firstOrNull()
     fun label(t: Transaction) = t.date + " · " + t.desc.ifBlank { t.category } + " · " + money(t.amount)
+    Text("Matching entries · " + found.size)
     Pick("Entry", found, row, ::label) { selected = it.id }
     if (row == null) return
     val source = lots.find { it.id == row.ref }?.name ?: debts.find { it.id == row.ref }?.name ?:
@@ -178,6 +188,16 @@ import java.time.YearMonth
     Figure("From", row.fromAcct.ifBlank { source.ifBlank { "Unidentified" } })
     Figure("To", row.toAcct.ifBlank { source.ifBlank { "Unidentified" } })
     if (source.isNotBlank()) Text("Related to " + source)
+    Text(row.plainExplanation(), style = MaterialTheme.typography.bodySmall)
+    val proofs by vm.proofAttachments.collectAsState()
+    key(row.projectId,row.id) {
+        app.fynlo.ui.components.ProofAttachmentSection(
+            title = "Receipt or payment proof",
+            attachments = proofs.filter { it.ownerType == "transaction" && it.ownerId == row.id && it.projectId == row.projectId },
+            onAddProof = { name, type, uri -> vm.addProofAttachment("transaction",row.id,name,type,uri) },
+            onDeleteProof = vm::deleteProofAttachment
+        )
+    }
     val links = row.connections(entries)
     if (links.isEmpty()) Text("No explicit link to another entry. Equal amounts alone cannot establish a funding source.")
     links.forEach { (why, other) ->

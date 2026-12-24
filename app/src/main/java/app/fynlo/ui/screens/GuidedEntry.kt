@@ -32,6 +32,7 @@ internal fun GuidedEntry(vm: FinanceViewModel, close: () -> Unit, action: (Strin
     val debt = debts.singleOrNull { it.id == target }
     val fund = investments.singleOrNull { it.id == target }
     when {
+        step == "sentence" -> PlainEntry(vm, accounts, code, { step = "start" }, close)
         step == "transfer" -> AccountTransferDialog(null, accounts, code, close) { from, to, amount ->
             vm.transferBetweenAccounts(from, to, amount)
             close()
@@ -44,6 +45,7 @@ internal fun GuidedEntry(vm: FinanceViewModel, close: () -> Unit, action: (Strin
         step in setOf("cash", "support", "outside") -> OwnershipForm(vm, step, ledger, accounts, borrowers, close, action)
         else -> FormDialog(if (step == "start") "What happened?" else "Choose the record", close, "Active ledger · $ledger") {
             if (step == "start") {
+                TextButton({ step = "sentence" }) { Text("Type an entry · తెలుగు / English") }
                 listOf("income" to "I earned", "expense" to "I spent", "debt" to "I borrowed",
                     "lending" to "I lent", "collect" to "Someone paid me back", "repay" to "I repaid",
                     "invest" to "I invested", "withdraw" to "I withdrew an investment",

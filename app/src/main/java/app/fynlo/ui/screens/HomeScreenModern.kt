@@ -429,16 +429,11 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // -- Accounts ----------------------------------------------------------
-        FinancialReview(viewModel, currencyCode, home = true)
-        Spacer(Modifier.height(12.dp))
-        val activeAccountByName = remember(activeAccounts) { activeAccounts.associateBy { it.name } }
-        val visibleAccountEntries = remember(summary.accountBreakdown, activeAccountByName) {
-                    summary.accountBreakdown.entries.filter { it.key in activeAccountByName }
-                }
+        val (profits, ordinary) = activeAccounts.partition { it.type == app.fynlo.data.BUSINESS_PROFIT }
         Column {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(fmt(visibleAccountEntries.sumOf { it.value }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 if (!isPrivacy) IconButton(onClick = {
                     accountDialogInitial = null
                     accountDialogDefaultType = "Bank"
@@ -447,7 +442,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                     Icon(Icons.Default.Add, contentDescription = "Add Account", tint = MaterialTheme.colorScheme.primary)
                 }
             }
-            if (visibleAccountEntries.isEmpty()) {
+            if (activeAccounts.isEmpty()) {
                 if (!isPrivacy) EmptyAccountsCard(
                     onAddAccount = {
                         accountDialogInitial = null
@@ -461,25 +456,39 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                     },
                 )
             } else {
-                visibleAccountEntries.forEach { entry ->
-                    val account = activeAccountByName[entry.key]
-                    NeoAccountRow(
-                        name = entry.key,
-                        balance = fmt(entry.value),
-                        icon = iconFor(entry.key),
-                        businessHeld = account?.type == app.fynlo.data.BUSINESS_PROFIT,
-                        onClick = { onNavigateToScreen("statement/${android.net.Uri.encode(entry.key)}") },
-                        onEdit = account?.takeUnless { isPrivacy }?.let { account ->
-                            {
+                listOf(ordinary, profits).forEachIndexed { index, group ->
+                    if (group.isEmpty()) return@forEachIndexed
+                    val business = index == 1
+                    var expanded by remember(group.first().projectId, business) { mutableStateOf(!business) }
+                    if (profits.isNotEmpty()) {
+                        HorizontalDivider()
+                        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (business) "Profit held in businesses" else "Cash, bank & other accounts",
+                                Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary)
+                            if (ordinary.isNotEmpty()) Text(fmt(group.sumOf { it.balance }), style = MaterialTheme.typography.titleSmall)
+                            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                if (expanded) "Collapse" else "Expand")
+                        }
+                    }
+                    if (expanded || profits.isEmpty()) group.forEach { account ->
+                        NeoAccountRow(
+                            name = account.name,
+                            balance = fmt(account.balance),
+                            icon = iconFor(account.name),
+                            businessHeld = business,
+                            onClick = { onNavigateToScreen("statement/${android.net.Uri.encode(account.name)}") },
+                            onEdit = if (isPrivacy) null else ({
                                 accountDialogInitial = account
                                 showAccountDialog = true
-                            }
-                        },
-                    )
+                            }),
+                        )
+                    }
                 }
             }
         }
-
+        FinancialReview(viewModel, currencyCode)
         Spacer(Modifier.height(10.dp))
 
         // -- Insights ----------------------------------------------------------

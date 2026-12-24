@@ -303,7 +303,14 @@ object LedgerAccountability {
             val linked = txByRef[investment.id].orEmpty()
             val investmentRows = linked.filter { it.category.equals("Investment", true) }
             val exactInvestmentRows = investmentRows.filter { abs(it.amount - investment.invested) <= 0.01 }
-            if (investment.invested > 0.01 && investment.currentVal <= 0.01) {
+            val archivedProfit = investment.profitMoved > 0 && investment.withdrawn >= investment.invested &&
+                abs(investment.invested - investment.withdrawn + investment.realized) < .005 &&
+                accounts.any { account ->
+                    account.projectId == investment.projectId && account.type == app.fynlo.data.BUSINESS_PROFIT &&
+                        account.id == investment.subtype.removePrefix(Investment.PROFIT_ARCHIVE)
+                            .substringAfter(':', "").substringBefore(':')
+                }
+            if (!archivedProfit && investment.invested > 0.01 && investment.currentVal <= 0.01) {
                 addIssue(
                     LedgerIssueSeverity.WARNING,
                     "Investment value looks missing",

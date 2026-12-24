@@ -118,8 +118,10 @@ fun GlobalSearchScreen(
                 }
             }
             if (typeFilter == "All" || typeFilter == "Transactions") {
+                val smart = app.fynlo.logic.PlainMoney.query(query)
                 transactions.forEach { t ->
-                    val s = FuzzyMatch.scoreAny(listOf(t.desc, t.category, t.fromAcct, t.toAcct, t.notes), query)
+                    val s = if (smart != null) { if (smart.matches(t)) 100 else -1 }
+                        else FuzzyMatch.scoreAny(listOf(t.desc, t.category, t.fromAcct, t.toAcct, t.notes), query)
                     if (s >= 0) add(SearchResult(
                         id = t.id, title = t.desc.ifBlank { t.category },
                         subtitle = "${t.type} - ${t.date} - ${t.category}",
