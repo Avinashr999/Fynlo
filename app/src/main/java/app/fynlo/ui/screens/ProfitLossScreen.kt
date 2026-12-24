@@ -339,13 +339,23 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
                 "Investments",
                 listOf(
                     "Realised Returns (withdrawn)"  to investReturns,
+                    "Retained Business Profit" to profit.retainedBusinessProfit,
                     "Unrealised Growth (on paper)"  to investGrowth.coerceAtLeast(0.0),
                     "Unrealised Loss (on paper)"    to investGrowth.coerceAtMost(0.0)
                 ),
-                investGrowth + investReturns,
-                if (investGrowth + investReturns >= 0) green else red,
+                profit.investmentGain,
+                if (profit.investmentGain >= 0) green else red,
                 currencyCode, locale
             )
+
+            if (profit.retainedBusinessProfit > 0.0) {
+                Text(
+                    "Retained profit shows the amount moved to business profit accounts. It is excluded from revenue. See Accounts for current balances.",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Spacer(Modifier.height(48.dp))
         }
