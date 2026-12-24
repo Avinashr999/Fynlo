@@ -220,16 +220,22 @@ class FinanceViewModel @Inject constructor(
         return count
     }
 
+    internal fun verifyWaiver(review: app.fynlo.logic.WaiverReview) = runMoneyAction {
+        check(review.project == pid) { "Ledger changed. Review the waiver again." }
+        repository.verifyWaiver(review)
+        showFeedback("Waiver verified. Interest and balances unchanged.")
+    }
+
     val ledgerAccountabilityReport: StateFlow<LedgerAccountabilityReport> = combine(
         combine(accounts, transactions, borrowers) { accts, txns, loans -> Triple(accts, txns, loans) },
         combine(debts, investments, payments) { debtRows, investmentRows, loanPayments -> Triple(debtRows, investmentRows, loanPayments) },
         combine(debtPayments, syncStatus) { debtPaymentRows, sync -> debtPaymentRows to sync },
-        decisions,
-    ) { left, middle, right, separate ->
+        decisions, auditEvents,
+    ) { left, middle, right, separate, history ->
         LedgerAccountability.inspect(
             accounts = left.first, transactions = left.second, borrowers = left.third,
             debts = middle.first, investments = middle.second, payments = middle.third,
-            debtPayments = right.first, syncStatus = right.second, separate = separate,
+            debtPayments = right.first, syncStatus = right.second, separate = separate, auditEvents = history,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LedgerAccountability.inspect(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), SyncStatus.Initialising))
 

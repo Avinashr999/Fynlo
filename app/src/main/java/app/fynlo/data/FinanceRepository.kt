@@ -713,6 +713,20 @@ class FinanceRepository(
             afterValue = decision, projectId = project, reason = explanation)
     }
 
+    internal suspend fun verifyWaiver(review: app.fynlo.logic.WaiverReview) {
+        val event = db.withTransaction {
+            val current = when (review.kind) {
+                "loan" -> dao.getBorrowerById(review.id)?.let { app.fynlo.logic.WaiverReview.of(it) }
+                "debt" -> dao.getDebtById(review.id)?.let { app.fynlo.logic.WaiverReview.of(it) }
+                else -> null
+            }
+            require(current == review) { "Waiver changed. Review the current amount again." }
+            if (dao.getAllAuditEventsOnce().any(review::matches)) return@withTransaction null
+            review.confirmation().also { dao.insertAuditEvent(it) }
+        } ?: return
+        sync { setAuditEvent(event) }
+    }
+
     private suspend fun recordAudit(
         action: String,
         entityType: String,

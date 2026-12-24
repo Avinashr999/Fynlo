@@ -148,10 +148,32 @@ import java.time.YearMonth
         changes.sortedByDescending { it.amount }.take(5).forEach { Figure(it.date + " · " + it.category, money(it.amount)) }
     } else Text("Two verified daily snapshots are needed.")
     ReviewTitle("Book checks · " + report.issueCount)
+    var pending by remember { mutableStateOf<WaiverReview?>(null) }
     report.issues.forEach {
         Text((if (it.severity == LedgerIssueSeverity.INFO) "Reminder" else "Review") + " · " + it.title,
             style = MaterialTheme.typography.titleSmall)
         Text(it.detail)
+        it.waiver?.let { waiver ->
+            Figure(waiver.kind.replaceFirstChar { c -> c.uppercase() } + " · " + waiver.date, money(waiver.amount))
+            OutlinedButton({ pending = waiver }) { Text("Verified — Intentional waiver") }
+        }
+    }
+    pending?.let { waiver ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Confirm intentional waiver") },
+            text = { Text(waiver.name + " · " + waiver.kind + " · " + waiver.date + "\n" +
+                money(waiver.amount) + " waived interest\n\nThis saves a verification in your synced audit history. Interest and balances stay unchanged.") },
+            confirmButton = { TextButton({
+                pending = null
+                vm.verifyWaiver(waiver)
+            }) { Text("Verify waiver") } },
+            dismissButton = { TextButton({ pending = null }) { Text("Cancel") } },
+        )
+    }
+    if (report.verifiedWaivers.isNotEmpty()) {
+        ReviewTitle("Verified — Intentional waiver")
+        report.verifiedWaivers.forEach { Figure(it.name + " · " + it.kind + " · " + it.date, money(it.amount)) }
     }
     if (report.issueCount == 0) Text("No issues flagged by the current checks.")
 }

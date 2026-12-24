@@ -19,6 +19,7 @@ data class LedgerIssue(
     val detail: String,
     val recordType: String = "",
     val recordId: String = "",
+    val waiver: WaiverReview? = null,
 )
 
 data class LedgerDuplicateCandidate(
@@ -50,6 +51,7 @@ data class LedgerAccountabilityReport(
     val issues: List<LedgerIssue>,
     val duplicates: List<LedgerDuplicateCandidate>,
     val trails: List<LedgerMoneyTrail>,
+    val verifiedWaivers: List<WaiverReview> = emptyList(),
 ) {
     val headline: String
         get() = when {
@@ -61,6 +63,7 @@ data class LedgerAccountabilityReport(
 
 object LedgerAccountability {
 
+    @JvmOverloads
     fun inspect(
         accounts: List<Account>,
         transactions: List<Transaction>,
@@ -72,8 +75,21 @@ object LedgerAccountability {
         syncStatus: SyncStatus,
         today: LocalDate = LocalDate.now(),
         separate: Set<String> = emptySet(),
+        auditEvents: List<app.fynlo.data.model.AuditEvent> = emptyList(),
     ): LedgerAccountabilityReport {
         val issues = mutableListOf<LedgerIssue>()
+        val verified = mutableListOf<WaiverReview>()
+        val confirmations = auditEvents.filter { it.action == WaiverReview.ACTION }
+        fun waiverIssue(review: WaiverReview): (LedgerIssueSeverity, String, String, String, String) -> Unit {
+            val acknowledged = review.amount > 0 && confirmations.any(review::matches)
+            if (acknowledged) verified += review
+            return { severity, title, detail, kind, id ->
+                if (severity != LedgerIssueSeverity.WARNING || !acknowledged) {
+                    issues += LedgerIssue(severity, title, detail, kind, id,
+                        review.takeIf { severity == LedgerIssueSeverity.WARNING })
+                }
+            }
+        }
         val trails = mutableListOf<LedgerMoneyTrail>()
         val accountNames = accounts.map { it.name }.toSet()
         val accountIds = accounts.map { it.id }.toSet()
@@ -185,7 +201,7 @@ object LedgerAccountability {
                 detail = "${borrower.name} has more waived interest than its unpaid interest balance.",
                 recordType = "loan",
                 recordId = borrower.id,
-                addIssue = ::addIssue,
+                addIssue = waiverIssue(WaiverReview.of(borrower)),
             )
             addInterestPaidAheadIssue(
                 paidInterest = interestBreakdown.paid,
@@ -278,7 +294,7 @@ object LedgerAccountability {
                 detail = "${debt.name} has more waived interest than its unpaid interest balance.",
                 recordType = "debt",
                 recordId = debt.id,
-                addIssue = ::addIssue,
+                addIssue = waiverIssue(WaiverReview.of(debt)),
             )
             addInterestPaidAheadIssue(
                 paidInterest = interestBreakdown.paid,
@@ -491,6 +507,7 @@ object LedgerAccountability {
                 }
             }.thenBy { it.title }),
             duplicates = duplicates,
+            verifiedWaivers = verified,
             trails = trails.sortedBy { it.title.lowercase() },
         )
     }
