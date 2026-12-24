@@ -53,14 +53,13 @@ import java.util.Locale
  * color. Reuses the exact data bindings and interactions of HomeScreen.
  */
 @Composable
-fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateToScreen: (String) -> Unit = {}) {
-    LaunchedEffect(Unit) { app.fynlo.data.Analytics.screenView("Home") }
+fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnly: Boolean = false, onNavigateToScreen: (String) -> Unit = {}) {
+    LaunchedEffect(accountsOnly) { app.fynlo.data.Analytics.screenView(if (accountsOnly) "Accounts" else "Home") }
     val haptic            = LocalHapticFeedback.current
     val summary           by viewModel.financialSummary.collectAsState()
     val accounts          by viewModel.accounts.collectAsState()
     val ledgerReport      by viewModel.ledgerAccountabilityReport.collectAsState()
     val syncStatus        by viewModel.syncStatus.collectAsState()
-    val projects          by viewModel.projects.collectAsState()
     val currentProjectId  by viewModel.currentProjectId.collectAsState()
     val currentProject    by viewModel.currentProject.collectAsState()
     val isSyncReady       by viewModel.isSyncReady.collectAsState()
@@ -345,30 +344,15 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             Spacer(Modifier.height(12.dp))
         }
 
-        if (projects.size > 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    projects.forEach { project ->
-                        val sel = project.id == currentProjectId
-                        Surface(
-                            onClick = { viewModel.switchProject(project.id) },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            border = if (sel) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        ) {
-                            Text(project.name,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal),
-                                color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp))
-                        }
-                    }
-                }
-        Spacer(Modifier.height(10.dp))
+        if (!accountsOnly) {
+        val day by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
+        val history = remember(currentProjectId) { viewModel.getAllNetWorthHistory() }
+        val records by history.collectAsState(initial = emptyList())
+        val trend = remember(records, currentProjectId, day, isPrivacy) {
+            if (isPrivacy) emptyList() else app.fynlo.logic.NetWorthTimeline.from(records, day).days
+                .filter { it.projectId == currentProjectId && it.date >= day.minusMonths(6).toString() && it.netWorth.isFinite() }
+                .asReversed()
         }
-
         val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
         var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
         var explain by remember(currentProjectId) { mutableStateOf(false) }
@@ -378,6 +362,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             assets = fmt(summary.totalAssets),
             debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
             freshness = lastUpdatedLabel,
+            trend = trend,
             onNetWorth = { onNavigateToScreen("net_worth_hist") },
             onExplain = { if (!isPrivacy) explain = true },
             onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
@@ -416,8 +401,8 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                 TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
             } else {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                NeoAction("Add", Icons.Default.Add, LedgerIncome, Modifier.weight(1f)) { onAdd() }
-                NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
+                NeoAction("Add", Icons.Default.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onAdd() }
+                NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
                 NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
                     transferFromAccount = null
                     showTransferDialog = true
@@ -426,13 +411,37 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
         }
 
         Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-        // -- Accounts ----------------------------------------------------------
+        if (!isPrivacy && !isFreshBook) {
+            DueToday(viewModel, day, ::fmt, onNavigateToScreen)
+            Spacer(Modifier.height(12.dp))
+        }
+        } else if (!isPrivacy) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("All accounts", style = MaterialTheme.typography.titleMedium)
+                    Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.displaySmall)
+                    Text("Cash, bank & other   " + fmt(activeAccounts.filterNot { it.type == app.fynlo.data.BUSINESS_PROFIT }.sumOf { it.balance }))
+                    Text("Business profit   " + fmt(activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }.sumOf { it.balance }))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    transferFromAccount = null
+                    showTransferDialog = true
+                }
+                NeoAction("History", Icons.Default.History, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    viewModel.updateSearchQuery("")
+                    onNavigateToScreen("history")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         val (profits, ordinary) = activeAccounts.partition { it.type == app.fynlo.data.BUSINESS_PROFIT }
-        Column {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(if (accountsOnly) "By account" else "Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 if (!isPrivacy) IconButton(onClick = {
                     accountDialogInitial = null
@@ -488,7 +497,9 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                 }
             }
         }
-        FinancialReview(viewModel, currencyCode)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (!accountsOnly) FinancialReview(viewModel, currencyCode)
         Spacer(Modifier.height(10.dp))
 
         // -- Insights ----------------------------------------------------------
@@ -1310,28 +1321,17 @@ private fun SectionHeader(title: String) {
 
 @Composable
 private fun NeoAction(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 72.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = 0.10f)), Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = color)
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+    val primary = icon == Icons.Default.Add
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(15.dp),
+        color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else color) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 15.sp))
         }
     }
 }

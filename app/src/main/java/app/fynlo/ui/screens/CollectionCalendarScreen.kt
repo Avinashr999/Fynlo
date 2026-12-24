@@ -81,60 +81,16 @@ fun CollectionCalendarScreen(
     onNavigateToBorrower: (String) -> Unit = {},
     onNavigateToDebt: (String) -> Unit = {},
 ) {
-    val borrowers by viewModel.borrowers.collectAsState()
-    val debts by viewModel.debts.collectAsState()
-    val payments by viewModel.payments.collectAsState()
-    val debtPayments by viewModel.debtPayments.collectAsState()
     val currentProject by viewModel.currentProject.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
-    val today = remember { LocalDate.now() }
+    val today by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
     val locale = LocalLocale.current.platformLocale
     val dbFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     var displayMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(today) }
 
-    // Build due entries for all active borrower and debt rows that have a due date.
-    val allEntries = remember(borrowers, debts, payments, debtPayments, today) {
-        val paymentsByLoan = payments.groupBy { it.loanId }
-        val paymentsByDebt = debtPayments.groupBy { it.debtId }
-        val lendingEntries = borrowers
-            .filter { it.due.isNotBlank() && app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(it, paymentsByLoan[it.id].orEmpty()) > 0.01 }
-            .mapNotNull { b ->
-                try {
-                    val due = LocalDate.parse(b.due, dbFmt)
-                    val outstanding = app.fynlo.logic.InterestPolicy.borrowerSnapshot(b, paymentsByLoan[b.id].orEmpty()).totalReceivable
-                    DueEntry(
-                        id = b.id,
-                        title = b.name,
-                        subtitle = b.phone,
-                        kind = DueKind.LENDING,
-                        dueDate = due,
-                        outstanding = outstanding,
-                        status = dueStatus(due, today, outstanding),
-                    )
-                } catch (e: Exception) { null }
-            }
-        val debtEntries = debts
-            .filter { it.due.isNotBlank() && it.status != "Cleared" }
-            .mapNotNull { d: Debt ->
-                try {
-                    val due = LocalDate.parse(d.due, dbFmt)
-                    val outstanding = app.fynlo.logic.InterestPolicy.debtSnapshot(d, paymentsByDebt[d.id].orEmpty()).totalPayable
-                    DueEntry(
-                        id = d.id,
-                        title = d.name,
-                        subtitle = "Debt you owe",
-                        kind = DueKind.DEBT,
-                        dueDate = due,
-                        outstanding = outstanding,
-                        status = dueStatus(due, today, outstanding),
-                    )
-                } catch (e: Exception) { null }
-            }
-        lendingEntries + debtEntries
-    }
-
+    val allEntries = rememberDues(viewModel, today)
     // Group by date for the calendar
     val entriesByDate = remember(allEntries) {
         allEntries.groupBy { it.dueDate }
@@ -544,5 +500,88 @@ private fun LegendItem(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun rememberDues(viewModel: FinanceViewModel, today: LocalDate): List<DueEntry> {
+    val borrowers by viewModel.borrowers.collectAsState()
+    val debts by viewModel.debts.collectAsState()
+    val payments by viewModel.payments.collectAsState()
+    val debtPayments by viewModel.debtPayments.collectAsState()
+    val dbFmt = DateTimeFormatter.ISO_LOCAL_DATE
+    // Build due entries for all active borrower and debt rows that have a due date.
+    return remember(borrowers, debts, payments, debtPayments, today) {
+        val paymentsByLoan = payments.groupBy { it.loanId }
+        val paymentsByDebt = debtPayments.groupBy { it.debtId }
+        val lendingEntries = borrowers
+            .filter { it.due.isNotBlank() && app.fynlo.logic.InterestPolicy.borrowerPrincipalOutstanding(it, paymentsByLoan[it.id].orEmpty()) > 0.01 }
+            .mapNotNull { b ->
+                try {
+                    val due = LocalDate.parse(b.due, dbFmt)
+                    val outstanding = app.fynlo.logic.InterestPolicy.borrowerSnapshot(b, paymentsByLoan[b.id].orEmpty()).totalReceivable
+                    DueEntry(
+                        id = b.id,
+                        title = b.name,
+                        subtitle = b.phone,
+                        kind = DueKind.LENDING,
+                        dueDate = due,
+                        outstanding = outstanding,
+                        status = dueStatus(due, today, outstanding),
+                    )
+                } catch (e: Exception) { null }
+            }
+        val debtEntries = debts
+            .filter { it.due.isNotBlank() && it.status != "Cleared" }
+            .mapNotNull { d: Debt ->
+                try {
+                    val due = LocalDate.parse(d.due, dbFmt)
+                    val outstanding = app.fynlo.logic.InterestPolicy.debtSnapshot(d, paymentsByDebt[d.id].orEmpty()).totalPayable
+                    DueEntry(
+                        id = d.id,
+                        title = d.name,
+                        subtitle = "Debt you owe",
+                        kind = DueKind.DEBT,
+                        dueDate = due,
+                        outstanding = outstanding,
+                        status = dueStatus(due, today, outstanding),
+                    )
+                } catch (e: Exception) { null }
+            }
+        lendingEntries + debtEntries
+    }
+
+}
+
+@Composable
+internal fun DueToday(viewModel: FinanceViewModel, day: LocalDate, money: (Double) -> String, open: (String) -> Unit) {
+    val entries = rememberDues(viewModel, day)
+    val today = remember(entries, day) { entries.filter { it.status == DueStatus.TODAY } }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Due today", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        TextButton({ open("collection_calendar") }) { Text("View all") }
+    }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth()) {
+            if (today.isEmpty()) Text("Nothing due today", Modifier.padding(16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            today.take(2).forEachIndexed { index, item ->
+                val lent = item.kind == DueKind.LENDING
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                Row(Modifier.fillMaxWidth().clickable {
+                    open((if (lent) "customer/" else "debt/") + android.net.Uri.encode(item.id))
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.title, style = MaterialTheme.typography.titleMedium)
+                        Text(if (lent) "Receivable" else "Payable", style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(money(item.outstanding), Modifier.weight(1f), textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (lent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+        }
     }
 }

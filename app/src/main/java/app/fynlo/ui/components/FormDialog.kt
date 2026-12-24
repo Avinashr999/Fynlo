@@ -41,7 +41,7 @@ fun FormDialog(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         val scroll = rememberScrollState()
         val dragging by scroll.interactionSource.collectIsDraggedAsState()
@@ -134,7 +134,7 @@ fun FormActionRow(
             onClick = onPrimary,
             enabled = primaryEnabled,
             modifier = Modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(15.dp),
             colors = formButtonColors(destructive),
         ) {
             Text(
@@ -159,7 +159,7 @@ fun FormPrimaryButton(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(15.dp),
         colors = formButtonColors(destructive),
     ) {
         Text(
