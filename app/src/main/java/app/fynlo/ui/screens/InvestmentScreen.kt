@@ -88,7 +88,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     val visibleInvestments = investments.filter { it.archived == archive && (isPrivacy || query.isBlank() ||
         it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
             listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
-    val groups = visibleInvestments.groupBy { it.groupId }
+    val groups = remember(visibleInvestments) { investmentHeadings(visibleInvestments) }
     var expandedHolding by rememberSaveable(project, archive) { mutableStateOf<String?>(null) }
     if (funding) FundingDialog(viewModel, project.ifBlank { "personal" }, accounts, debts, investments, transactions, currencyCode) { funding = false }
     routing?.let { RepaymentRouteDialog(viewModel, it, transactions, currencyCode) { routing = null } }
@@ -412,7 +412,9 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 }
             }
 
-                groups.forEach { (id, lots) ->
+                groups.forEach { heading ->
+                    val id = heading.key
+                    val lots = heading.entries
                     val expanded = expandedHolding == id
                     if (lots.size > 1) item(key = "group-$id") {
                         Card(
@@ -423,19 +425,20 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                         ) {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(lots.first().name, style = MaterialTheme.typography.titleMedium,
+                                    Text(heading.name, style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold)
-                                    Text(if (isPrivacy) "••••" else CurrencyFormatter.exact(lots.sumOf { it.currentVal }, currencyCode),
+                                    Text(if (isPrivacy) "••••" else CurrencyFormatter.exact(heading.value, currencyCode, locale),
                                         style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary)
-                                    Text(if (expanded) "Hide funding details" else "Show funding details",
+                                    val action = if (expanded) "Hide" else "Show"
+                                    Text("$action ${heading.details}",
                                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
                             }
                         }
                     }
-                    if (lots.size == 1 || expanded) items(lots, key = { it.id }) { invest ->
+                    if (lots.size == 1 || expanded) items(lots, key = { "investment-${it.id}" }) { invest ->
                         InvestmentCard(
                             onRoute = { routing = invest },
                             onArchive = {
