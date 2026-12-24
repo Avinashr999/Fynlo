@@ -1,5 +1,8 @@
 package app.fynlo.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -17,20 +20,21 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun LoanFilterTabs(options: List<String>, selectedIndex: Int, onSelected: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().selectableGroup()) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            Column(
-                Modifier.weight(1f).selectable(selected, role = Role.Tab, onClick = { onSelected(index) }),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                HorizontalDivider(thickness = if (selected) 2.dp else 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().selectableGroup()
+        .background(colors.surfaceContainerHigh, RoundedCornerShape(14.dp)).padding(3.dp)) {
+        options.forEachIndexed { i, label ->
+            val selected = i == selectedIndex
+            val fill = androidx.compose.animation.animateColorAsState(
+                if (selected) colors.surface else androidx.compose.ui.graphics.Color.Transparent,
+                label = "Selected segment",
+            )
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(11.dp))
+                .background(fill.value).selectable(selected, role = Role.Tab, onClick = { onSelected(i) })
+                .padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) colors.onSurface else colors.onSurfaceVariant)
             }
         }
     }
@@ -43,7 +47,8 @@ fun LoanLedgerRow(
     principal: String, interest: String, overdue: Boolean, onClick: () -> Unit,
     collectionsLabel: String = "",
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -66,5 +71,4 @@ fun LoanLedgerRow(
         if (accountLabel.isNotBlank()) Text(accountLabel, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }

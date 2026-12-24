@@ -511,7 +511,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
         }
 
         if (isPrivacy) return@Column
-            val recentTransactions = remember(allTransactionsHome) {
+        val recentTransactions = remember(allTransactionsHome) {
             dashboardRecentActivity(allTransactionsHome)
         }
         val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }

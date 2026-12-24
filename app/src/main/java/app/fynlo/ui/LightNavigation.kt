@@ -8,7 +8,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -79,7 +78,7 @@ internal fun LightDock(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Verified, null, Modifier.size(20.dp))
+                    Icon(Icons.Outlined.FactCheck, null, Modifier.size(20.dp))
                     Text("Book Check", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                     if (count != null) {
                         Box(Modifier.size(6.dp).background(if (count == 0) color.primary else LedgerPending, CircleShape))

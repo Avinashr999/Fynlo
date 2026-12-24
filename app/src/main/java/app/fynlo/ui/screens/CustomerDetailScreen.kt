@@ -525,7 +525,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                app.fynlo.ui.theme.LedgerPanel {
                     StatementBalance(
                         total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
                         principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
@@ -750,8 +750,8 @@ private fun LoanExpandableSection(
             onToggle()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

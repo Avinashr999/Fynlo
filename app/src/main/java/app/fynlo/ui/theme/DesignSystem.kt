@@ -837,19 +837,7 @@ fun TemplateSegmentedSelector(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEachIndexed { index, option ->
-            TemplatePill(
-                text = option,
-                selected = selectedIndex == index,
-                onClick = { onSelected(index) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+    app.fynlo.ui.components.LoanFilterTabs(options, selectedIndex, onSelected, modifier)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

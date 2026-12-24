@@ -87,8 +87,11 @@ fun CollectionCalendarScreen(
     val locale = LocalLocale.current.platformLocale
     val dbFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
-    var displayMonth by remember { mutableStateOf(YearMonth.now()) }
-    var selectedDate by remember { mutableStateOf<LocalDate?>(today) }
+    var focus by remember(today) { mutableStateOf(today) }
+    val displayMonth = YearMonth.from(focus)
+    var fullMonth by remember { mutableStateOf(false) }
+    var filter by remember(today) { mutableStateOf<DueStatus?>(null) }
+    var selectedDate by remember(today) { mutableStateOf<LocalDate?>(today) }
 
     val allEntries = rememberDues(viewModel, today)
     // Group by date for the calendar
@@ -96,176 +99,120 @@ fun CollectionCalendarScreen(
         allEntries.groupBy { it.dueDate }
     }
 
-    // Entries for the selected date
-    val selectedEntries = remember(selectedDate, allEntries) {
-        if (selectedDate == null) allEntries.sortedBy { it.dueDate }
-        else allEntries.filter { it.dueDate == selectedDate }
+    val selectedEntries = remember(selectedDate, filter, allEntries) {
+        allEntries.filter { entry ->
+            when (filter) {
+                DueStatus.UPCOMING -> entry.status == DueStatus.UPCOMING || entry.status == DueStatus.UPCOMING_SOON
+                null -> selectedDate == null || entry.dueDate == selectedDate
+                else -> entry.status == filter
+            }
+        }.sortedBy { it.dueDate }
     }
-
-    // Summary counts
-    val overdueCount  = allEntries.count { it.status == DueStatus.OVERDUE }
-    val todayCount    = allEntries.count { it.status == DueStatus.TODAY }
-    val upcomingCount = allEntries.count { it.status == DueStatus.UPCOMING || it.status == DueStatus.UPCOMING_SOON }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        PremiumScreenHeader(
-            title = "Collection Calendar",
-            subtitle = "Due dates & overdue loans",
-            action = {
-                // 3.2.12: was `IconButton + tint = Color.White` against the
-                // plain surface background of `PremiumScreenHeader` — invisible
-                // in light mode (same bug pattern as the RecurringScreen header
-                // `+` fixed in 3.2.7). `FilledTonalIconButton` paints a
-                // theme-aware secondary container behind a properly-tinted
-                // icon, so it stays legible in both light and dark themes.
-                FilledTonalIconButton(onClick = onNavigateBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-            }
-        )
-        val padding = androidx.compose.foundation.layout.PaddingValues(0.dp)
-        LazyColumn(
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            // ── Summary chips ────────────────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SummaryChip("$overdueCount Overdue",  SemanticRed,     Modifier.weight(1f)) {
-                        selectedDate = null
+    fun choose(date: LocalDate) {
+        filter = null
+        selectedDate = if (selectedDate == date) null else date
+        focus = date
+    }
+    val overdue = allEntries.count { it.status == DueStatus.OVERDUE }
+    val upcoming = allEntries.count { it.dueDate > today && it.status != DueStatus.SETTLED }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        item {
+            Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { focus = if (fullMonth) focus.minusMonths(1) else focus.minusWeeks(1) }) {
+                            Icon(Icons.Default.ChevronLeft, if (fullMonth) "Previous month" else "Previous week")
+                        }
+                        Text(displayMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale)),
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                        IconButton(onClick = { focus = if (fullMonth) focus.plusMonths(1) else focus.plusWeeks(1) }) {
+                            Icon(Icons.Default.ChevronRight, if (fullMonth) "Next month" else "Next week")
+                        }
                     }
-                    SummaryChip("$todayCount Today",      MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
-                        selectedDate = today
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                        listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { day ->
+                            Text(day, Modifier.weight(1f), textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    SummaryChip("$upcomingCount Upcoming", SemanticAmber,  Modifier.weight(1f)) {
-                        selectedDate = null
-                    }
-                }
-            }
-
-            // ── Month header + navigation ────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { displayMonth = displayMonth.minusMonths(1) }) {
-                        Icon(Icons.Default.ChevronLeft, "Previous month")
-                    }
-                    Text(
-                        displayMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy")),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                    )
-                    IconButton(onClick = { displayMonth = displayMonth.plusMonths(1) }) {
-                        Icon(Icons.Default.ChevronRight, "Next month")
-                    }
-                }
-            }
-
-            // ── Day-of-week headers ─────────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp)
-                ) {
-                    listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat").forEach { day ->
-                        Text(
-                            day,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-
-            // ── Calendar grid ───────────────────────────────────────────────
-            item {
-                CalendarGrid(
-                    month = displayMonth,
-                    today = today,
-                    selectedDate = selectedDate,
-                    entriesByDate = entriesByDate,
-                    onSelectDate = { date ->
-                        selectedDate = if (selectedDate == date) null else date
-                    }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
-            // ── Legend ──────────────────────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    LegendItem("Overdue",       SemanticRed)
-                    LegendItem("Today",         MaterialTheme.colorScheme.primary)
-                    LegendItem("This week",     SemanticAmber)
-                    LegendItem("Upcoming",      SemanticBlue)
-                }
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
-
-            // ── Selected date / all overdue header ──────────────────────────
-            item {
-                val headerText = when {
-                    selectedDate == null && overdueCount > 0 -> "All overdue & upcoming"
-                    selectedDate == null -> "All upcoming dues"
-                    selectedDate == today -> "Today's collections"
-                    else -> "Due on ${DateUtils.formatToDisplay(selectedDate!!.format(dbFmt))}"
-                }
-                Text(
-                    headerText,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-            }
-
-            // ── Borrower list for selected date ─────────────────────────────
-            if (selectedEntries.isEmpty()) {
-                item {
-                    Text(
-                        "No dues on this date",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-            } else {
-                items(selectedEntries, key = { "${it.kind}:${it.id}" }) { entry ->
-                    DueEntryCard(
-                        entry = entry,
-                        currencyCode = currencyCode,
-                        today = today,
-                        locale = locale,
-                        onClick = {
-                            when (entry.kind) {
-                                DueKind.LENDING -> onNavigateToBorrower(entry.id)
-                                DueKind.DEBT -> onNavigateToDebt(entry.id)
+                    if (fullMonth) {
+                        CalendarGrid(displayMonth, today, selectedDate, entriesByDate, ::choose)
+                    } else {
+                        val start = focus.minusDays((focus.dayOfWeek.value % 7).toLong())
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                            repeat(7) { day ->
+                                val date = start.plusDays(day.toLong())
+                                val dues = entriesByDate[date].orEmpty().filter { it.status != DueStatus.SETTLED }
+                                val status = dues.minByOrNull { it.status.ordinal }?.status
+                                CalendarDay(date.dayOfMonth, date == today, date == selectedDate,
+                                    status?.let { state -> @Composable { statusColorValue(state) } },
+                                    dues.size, { choose(date) }, Modifier.weight(1f))
                             }
                         }
-                    )
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { fullMonth = !fullMonth }) { Text(if (fullMonth) "Week view" else "Full month") }
+                        TextButton(onClick = { filter = null; selectedDate = null }) { Text("All dates") }
+                    }
+                    if (fullMonth) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            LegendItem("Overdue", SemanticRed)
+                            LegendItem("Today", MaterialTheme.colorScheme.primary)
+                            LegendItem("This week", SemanticAmber)
+                            LegendItem("Upcoming", SemanticBlue)
+                        }
+                    }
                 }
+            }
+        }
+        item {
+            val filters = listOf(DueStatus.TODAY, DueStatus.OVERDUE, DueStatus.UPCOMING_SOON, DueStatus.UPCOMING)
+            app.fynlo.ui.components.LoanFilterTabs(
+                options = listOf("Today", "Overdue ($overdue)", "Next 6 days", "Upcoming ($upcoming)"),
+                selectedIndex = if (selectedDate == today) 0 else filters.indexOfFirst { it == filter },
+                onSelected = { i ->
+                    selectedDate = if (i == 0) today else null
+                    if (i == 0) focus = today
+                    filter = if (i == 0) null else filters[i]
+                }, modifier = Modifier.padding(vertical = 12.dp),
+            )
+            if (filter == null && selectedDate != today) {
+                Text(selectedDate?.let { DateUtils.formatToDisplay(it.format(dbFmt)) } ?: "All dates",
+                    style = MaterialTheme.typography.titleMedium)
+            }
+        }
+        if (selectedEntries.isEmpty()) item {
+            Text("No dues for this selection", Modifier.padding(vertical = 16.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        listOf(DueKind.LENDING, DueKind.DEBT).forEach { kind ->
+            val group = selectedEntries.filter { it.kind == kind }
+            if (group.isNotEmpty()) {
+                item(key = "header-$kind") {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (kind == DueKind.LENDING) "To collect" else "To pay",
+                            Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(CurrencyFormatter.exact(group.sumOf { it.outstanding }, currencyCode, locale),
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                items(group, key = { it.kind.name + ":" + it.id }) { entry ->
+                    DueEntryCard(entry, currencyCode, today, locale) {
+                        if (kind == DueKind.LENDING) onNavigateToBorrower(entry.id) else onNavigateToDebt(entry.id)
+                    }
+                }
+            }
+        }
+        item {
+            TextButton(onClick = onNavigateBack, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                Text("Back", Modifier.padding(start = 8.dp))
             }
         }
     }
 }
-
-// ── Calendar grid ─────────────────────────────────────────────────────────────
 
 @Composable
 private fun CalendarGrid(
@@ -342,7 +289,7 @@ private fun CalendarDay(
             .padding(2.dp)
             .clip(CircleShape)
             .then(
-                if (isSelected) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
+                if (isSelected) Modifier.background(MaterialTheme.colorScheme.primary)
                 else if (isToday) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
                 else Modifier
             )
@@ -356,12 +303,12 @@ private fun CalendarDay(
                     fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 13.sp
                 ),
-                color = if (isSelected) MaterialTheme.colorScheme.primary
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                         else if (isToday) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurface
             )
             if (dotColor != null && entryCount > 0) {
-                val dc = dotColor()
+                val dc = if (isSelected) MaterialTheme.colorScheme.onPrimary else dotColor()
                 Row(
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier.height(6.dp)
@@ -411,7 +358,7 @@ private fun DueEntryCard(
         DueStatus.SETTLED       -> "Settled"
     }
 
-    Column {
+    Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = RoundedCornerShape(20.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -462,35 +409,6 @@ private fun DueEntryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-        )
-    }
-}
-
-// ── Small components ──────────────────────────────────────────────────────────
-
-@Composable
-private fun SummaryChip(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier  = modifier.clickable(onClick = onClick),
-        shape     = RoundedCornerShape(12.dp),
-        color     = color.copy(alpha = 0.08f),
-        border    = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.3f)),
-        tonalElevation = 0.dp
-    ) {
-        Box(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                textAlign = TextAlign.Center,
-                style     = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    color      = color
-                )
-            )
         }
     }
 }

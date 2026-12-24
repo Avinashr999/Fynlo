@@ -86,14 +86,14 @@ fun AccountStatementScreen(
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(8.dp))
-            // Balance — flat hero
+            // Balance and reconciliation stay together.
             if (account != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Column(Modifier.padding(14.dp)) {
+                    Column(Modifier.padding(16.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

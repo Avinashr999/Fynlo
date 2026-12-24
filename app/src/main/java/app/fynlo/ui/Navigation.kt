@@ -645,7 +645,16 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     Column {
                     if (homeFamily) LightTabs(baseRoute, selectRoot)
                     LedgerAppTopBar(
-                        title = if (baseRoute == Screen.Home.route) navProject?.name ?: "Personal" else ledgerNavigationTitle(baseRoute),
+                        title = when (baseRoute) {
+                            Screen.Home.route -> navProject?.name ?: "Personal"
+                            Screen.Loans.route -> "Loans"
+                            Screen.Invest.route -> "Portfolio"
+                            Screen.Spend.route -> "Expenses"
+                            Screen.Calendar.route -> "Collections"
+                            Screen.Accounts.route -> "Accounts"
+                            Screen.Reports.route -> "Reports"
+                            else -> ledgerNavigationTitle(baseRoute)
+                        },
                         hasTabs = homeFamily,
                         projects = projects,
                         switchProject = viewModel::switchProject,
@@ -688,9 +697,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 if (!primary && !privacy.value) key(visibleLedger) {
                     AnimatedVisibility(visible = receipt != null, enter = fadeIn() + slideInVertically { it / 3 },
                         exit = fadeOut(tween(170))) {
-                        val shown = remember { receipt }
-                        if (shown != null) EntryConfirmation(shown, navCurrencyCode,
-                            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp))
+                        var shown by remember { mutableStateOf(receipt) }
+                        receipt?.let { shown = it }
+                        shown?.let { EntryConfirmation(it, navCurrencyCode,
+                            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) }
                     }
                 }
                 SnackbarHost(hostState = snackbarHostState) { data ->
@@ -733,7 +743,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             },
             floatingActionButtonPosition = FabPosition.Center
         ) { innerPadding ->
-            Column(modifier = Modifier.padding(innerPadding)) {
+            Column(modifier = Modifier.padding(innerPadding).then(if (!primary && !isFullScreenRoute) Modifier.navigationBarsPadding() else Modifier)) {
                 // Offline banner
                 AnimatedVisibility(
                     visible = isOffline,
@@ -843,6 +853,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         // the Owed-tab DebtScreen actually navigates instead of
                         // hitting the default no-op lambda.
                         onNavigateToPayoffPlan = { navController.navigate(Screen.DebtPayoff.route) },
+                        onCalculator = { navController.navigate(Screen.LoanCalc.route) },
                         initialTab = backStackEntry.arguments?.getInt("tab") ?: 0,
                     )
                 }
@@ -863,7 +874,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     )
                 }
                 ledgerPage(Screen.Invest.route) { InvestmentScreen(viewModel, onOpenDebt = { id -> navController.navigate("debt/$id") }) }
-                ledgerPage(Screen.Spend.route) { SpendScreen(viewModel) }
+                ledgerPage(Screen.Spend.route) { SpendScreen(viewModel) { navController.navigate(it.route) } }
                 ledgerPage(Screen.Settings.route) {
                     SettingsScreen(
                         viewModel = viewModel,
