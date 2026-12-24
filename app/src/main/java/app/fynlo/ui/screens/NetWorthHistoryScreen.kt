@@ -58,6 +58,10 @@ private class HistoryFormat(val currency: String, val locale: Locale, val hidden
 
 @Composable
 fun NetWorthHistoryScreen(viewModel: FinanceViewModel, navigate: (String) -> Unit) {
+    val application = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    androidx.compose.runtime.LaunchedEffect(application) {
+        (application as? app.fynlo.FynloApplication)?.syncManager?.requestHistory()
+    }
     val summary by viewModel.financialSummary.collectAsState()
     val project by viewModel.currentProject.collectAsState()
     val hidden by viewModel.isPrivacyMode.collectAsState()

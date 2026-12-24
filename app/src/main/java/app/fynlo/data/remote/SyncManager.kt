@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.*
@@ -42,7 +43,7 @@ class SyncManager(
     private val db     = Firebase.firestore
     internal val remote = FirestoreRepository(userId)
     @Volatile private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val listeners = mutableListOf<ListenerRegistration>()
+    private val listeners = ListenerRegistry()
 
     private val lastKey = "last_confirmed_$userId"
     private val confirmed = MutableStateFlow(preferences?.getLong(lastKey, 0L) ?: 0L)
@@ -82,7 +83,6 @@ class SyncManager(
             quota.block()
             scheduleRecovery()
             // Avoid separate reconnects. Recovery reattaches all listeners together.
-            listeners.forEach { it.remove() }
             listeners.clear()
             serverHistory.value = null
         }
@@ -303,12 +303,171 @@ class SyncManager(
         }
     }
 
+    private val historyLock = kotlinx.coroutines.sync.Mutex()
+    private var lastHistoryRead = 0L
+
+    fun requestHistory() {
+        if (!listening || quota.paused) return
+        scope.launch {
+            historyLock.withLock {
+                if (serverHistory.value == null || quota.paused ||
+                    System.currentTimeMillis() - lastHistoryRead in 0..300_000L) return@withLock
+                try {
+                    progress.listener("history-review", SyncStatus.Syncing)
+                    val snapshot = col(HISTORY).get(Source.SERVER).await()
+                    ensureActive()
+                    if (!quota.paused && !snapshot.metadata.hasPendingWrites()) {
+                        acceptHistory(snapshot.documents)
+                        lastHistoryRead = System.currentTimeMillis()
+                    }
+                    progress.listener("history-review", null)
+                } catch (e: Exception) {
+                    ensureActive()
+                    handleQuota(e)
+                    progress.listener("history-review", SyncStatus.Error("Unable to refresh history."))
+                }
+            }
+        }
+    }
+
+    private fun acceptHistory(docs: Collection<DocumentSnapshot>) {
+        val rows = docs.associate { it.id to historyDocument(it.id, requireNotNull(it.data)) }
+        if (serverHistory.value != rows) {
+            progress.listener("history-upload", SyncStatus.Syncing)
+            serverHistory.value = rows
+        }
+    }
+
+    private fun indexed(name: String, apply: suspend (DocumentSnapshot) -> Unit) {
+        progress.listener(name, SyncStatus.Initialising)
+        val session = scope
+        val lock = if (name == HISTORY) historyLock else kotlinx.coroutines.sync.Mutex()
+        var initial = true
+        val query = col("backup_meta").whereEqualTo("kind", indexKind(name))
+        listeners.register(name, query.addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+            if (quota.paused || session !== scope || !session.isActive) return@addSnapshotListener
+            if (error != null || snap == null) {
+                if (error == null || !handleQuota(error))
+                    progress.listener(name, SyncStatus.Error("Unable to read cloud changes."))
+                return@addSnapshotListener
+            }
+            session.launch(start = CoroutineStart.UNDISPATCHED) {
+                lock.withLock {
+                    if (quota.paused) return@withLock
+                    if (snap.metadata.hasPendingWrites() || snap.metadata.isFromCache) {
+                        progress.listener(name, if (snap.metadata.isFromCache) SyncStatus.Offline else SyncStatus.Syncing)
+                        return@withLock
+                    }
+                    progress.listener(name, SyncStatus.Syncing)
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val tokens = mutableMapOf<String, String>()
+                            for (shard in snap.documents) {
+                                for ((key, value) in shard.get("keys") as Map<*, *>) {
+                                    val token = value as String
+                                    val id = token.substringAfter(':')
+                                    check(digest(id) == key && token.first() in "+-" && '/' !in id && id.isNotBlank())
+                                    check(tokens.put(id, token) == null)
+                                }
+                            }
+                            pullChanges(name, tokens, initial, apply)
+                            initial = false
+                        }
+                        progress.listener(name, null)
+                    } catch (e: Exception) {
+                        ensureActive()
+                        handleQuota(e)
+                        progress.listener(name, SyncStatus.Error("Cloud changes need review."))
+                    }
+                }
+            }
+        })
+    }
+
+    private suspend fun pullChanges(
+        name: String, tokens: Map<String, String>, initial: Boolean, apply: suspend (DocumentSnapshot) -> Unit,
+    ) {
+        val file = backupDirectory?.let { android.util.AtomicFile(java.io.File(it, "sync-v1-" + digest(userId) + name)) }
+        val old = file?.let { runCatching { Json.decodeFromString<ChangeCheckpoint>(it.readFully().decodeToString()) }.getOrNull() }
+        val now = System.currentTimeMillis()
+        val warm = old != null && old.reusable(now, tokens) && (!initial || comparing)
+        fun fingerprint(doc: DocumentSnapshot) = doc.lng("updatedAt").toString() + ":" +
+            digest(requireNotNull(doc.data).toSortedMap().toString())
+        val docs = mutableMapOf<String, DocumentSnapshot>()
+        val fetched = mutableSetOf<String>()
+        if (warm) {
+            val cached = col(name).get(Source.CACHE).await()
+            check(!cached.metadata.hasPendingWrites())
+            cached.documents.associateByTo(docs) { it.id }
+            val ids = requireNotNull(old).changed(tokens, docs.mapValues { fingerprint(it.value) })
+            for (id in ids) {
+                currentCoroutineContext().ensureActive()
+                check(!quota.paused)
+                val doc = col(name).document(id).get(Source.SERVER).await()
+                check(!doc.metadata.hasPendingWrites())
+                if (doc.exists()) docs[id] = doc else docs.remove(id)
+                fetched.add(id)
+            }
+        } else {
+            val full = col(name).get(Source.SERVER).await()
+            check(!full.metadata.hasPendingWrites())
+            full.documents.associateByTo(docs) { it.id }
+            fetched.addAll(docs.keys)
+            if (name == HISTORY) lastHistoryRead = now
+        }
+        currentCoroutineContext().ensureActive()
+        check(!quota.paused)
+        // Missing documents alone never authorize a deletion. Require a changed tombstone,
+        // server confirmation and an unchanged local revision in one conditional SQL write.
+        if (name == "transactions" && old != null) {
+            for ((id, token) in tokens) {
+                if (old.confirmsDelete(id, token, id in docs)) {
+                    val version = old.fingerprints[id]?.substringBefore(':')?.toLongOrNull() ?: continue
+                    dao.removeSyncedTransaction(id, version)
+                    check(dao.getTransactionById(id) == null)
+                }
+            }
+        }
+        // A restored Room database may be older than the Firestore disk cache.
+        val localVersions = if (!initial || !warm) emptyMap() else when (name) {
+            "transactions" -> dao.getAllTransactionsList().associate { it.id to it.updatedAt }
+            "audit_events" -> dao.getAllAuditEventsOnce().associate { it.id to it.timestamp }
+            else -> emptyMap()
+        }
+        if (name == HISTORY) {
+            acceptHistory(docs.values)
+            progress.listener("history-review", null)
+        } else {
+            for ((id, doc) in docs) {
+                currentCoroutineContext().ensureActive()
+                val field = if (name == "audit_events") "timestamp" else "updatedAt"
+                if (id in fetched || (initial && (localVersions[id] ?: -1L) < doc.lng(field))) apply(doc)
+            }
+            if (comparing) revisions.replace(name, docs.mapValues { requireNotNull(it.value.data).revision(name) })
+        }
+        for (ticket in remote.checks.snapshot().filter { it.collection == name && it.id in fetched }) {
+            remote.checks.confirm(ticket, docs[ticket.id]?.data)
+        }
+        val checkpoint = ChangeCheckpoint(if (warm) requireNotNull(old).confirmedAt else now,
+            tokens, docs.mapValues { fingerprint(it.value) })
+        if (file != null && checkpoint != old) {
+            val stream = file.startWrite()
+            try {
+                stream.write(Json.encodeToString(checkpoint).toByteArray())
+                file.finishWrite(stream)
+            } catch (e: Exception) {
+                file.failWrite(stream)
+                throw e
+            }
+        }
+    }
+
     private fun listen(name: String, apply: suspend (DocumentChange) -> Unit) {
         progress.listener(name, SyncStatus.Initialising)
         val activeScope = scope
         val queue = kotlinx.coroutines.sync.Mutex()
         val failedRecords = mutableSetOf<String>()
-        listeners += col(name).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
+        listeners.register(name, col(name).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { snap, error ->
             if (quota.paused || !activeScope.isActive || activeScope !== scope) return@addSnapshotListener
             if (error != null && handleQuota(error)) return@addSnapshotListener
             if (error != null || snap == null) {
@@ -334,21 +493,6 @@ class SyncManager(
                                     doc.getString("projectId"),
                                 )
                             })
-                        }
-                        if (name == HISTORY) {
-                            if (snap.metadata.isFromCache || snap.metadata.hasPendingWrites()) {
-                                serverHistory.value = null
-                                progress.listener("history-upload", null)
-                            } else {
-                                val confirmedRows = snap.documents.associate {
-                                    it.id to historyDocument(it.id, requireNotNull(it.data))
-                                }
-                                // Keep initial sync pending until Room has received all dates.
-                                if (serverHistory.value != confirmedRows) {
-                                    progress.listener("history-upload", SyncStatus.Syncing)
-                                    serverHistory.value = confirmedRows
-                                }
-                            }
                         }
                         for (change in snap.documentChanges) {
                             ensureActive()
@@ -376,7 +520,7 @@ class SyncManager(
                     queue.unlock()
                 }
             }
-        }
+        })
     }
 
     private fun col(name: String) =
@@ -449,7 +593,7 @@ class SyncManager(
                     }
                 }
         }
-        listen(HISTORY) { /* The complete server snapshot is reconciled below. */ }
+        indexed(HISTORY) { /* History is merged as one confirmed set below. */ }
         // Re-read confirmed data after a cache-only snapshot even when Firestore
         // reports no document changes. Never feed financial entries from history.
         scope.launch {
@@ -547,13 +691,8 @@ class SyncManager(
             }
         }
 
-        listen("transactions") { change ->
-            val doc = change.document
-            if (change.type == DocumentChange.Type.REMOVED) {
-                dao.deleteTransactionById(doc.id)
-                return@listen
-            }
-            if (dao.isRemoteDocDeleted("transactions", doc.id)) return@listen
+        indexed("transactions") { doc ->
+            if (dao.isRemoteDocDeleted("transactions", doc.id)) return@indexed
             val remote = Transaction(
                 id        = doc.id,
                 date      = doc.str("date"),
@@ -943,9 +1082,7 @@ class SyncManager(
         // Audit trail is append-only diagnostic data. It must sync so a reinstall
         // or second device can explain money-action changes instead of showing an
         // empty trail after Firestore restore.
-        listen("audit_events") { change ->
-            val doc = change.document
-            if (change.type == DocumentChange.Type.REMOVED) return@listen
+        indexed("audit_events") { doc ->
             dao.insertAuditEvent(AuditEvent(
                 id          = doc.id,
                 timestamp   = doc.lng("timestamp"),
@@ -1017,9 +1154,9 @@ class SyncManager(
         progress.listener("refresh", null)
         progress.listener("startup", null)
         progress.listener("corrections", null)
+        progress.listener("history-review", null)
         finishStartup()
         slow.value = false
-        listeners.forEach { it.remove() }
         listeners.clear()
         scope.cancel()
         serverHistory.value = null

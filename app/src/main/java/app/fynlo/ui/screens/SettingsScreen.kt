@@ -49,6 +49,7 @@ import app.fynlo.ui.theme.ThemeController
 import app.fynlo.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import app.fynlo.data.remote.cloudArchive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -397,6 +398,42 @@ fun SettingsScreen(
         )
     }
 
+    var archiveMode by remember { mutableStateOf<BackupPasswordMode?>(null) }
+    var archiveBusy by remember { mutableStateOf(false) }
+    var archiveMessage by remember { mutableStateOf("") }
+    archiveMode?.let { mode ->
+        BackupPasswordDialog(
+            mode = mode,
+            onDismiss = { archiveMode = null },
+            onConfirm = { password ->
+                archiveMode = null
+                archiveBusy = true
+                archiveMessage = ""
+                scope.launch {
+                    try {
+                        val application = context.applicationContext as app.fynlo.FynloApplication
+                        val session = application.syncManager
+                        val json = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            application.repository.cloudArchive(password, mode == BackupPasswordMode.SET)
+                        }
+                        check(session === application.syncManager)
+                        if (json == null) archiveMessage = "Encrypted cloud backup saved."
+                        else {
+                            pendingRestorePreview = app.fynlo.data.BackupRestorePreviewer.preview(json)
+                            pendingRestoreJson = json
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        archiveMessage = "Cloud backup unavailable. Check sign-in, password, backup size and cloud quota."
+                    } finally {
+                        archiveBusy = false
+                    }
+                }
+            },
+        )
+    }
+
     pendingImportBytes?.let { bytes ->
         BackupPasswordDialog(
             mode = BackupPasswordMode.ENTER,
@@ -635,6 +672,17 @@ fun SettingsScreen(
             onToggle = { showBackupExport = !showBackupExport },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Encrypted cloud backup", style = MaterialTheme.typography.titleMedium)
+                Text("Use the same password each time. Saving replaces the previous backup and uploads only changed collections and backup details.",
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !archiveBusy, onClick = { archiveMode = BackupPasswordMode.SET }) {
+                    Text("Save encrypted backup")
+                }
+                TextButton(enabled = !archiveBusy, onClick = { archiveMode = BackupPasswordMode.ENTER }) {
+                    Text("Preview cloud backup")
+                }
+                if (archiveBusy) LinearProgressIndicator()
+                if (archiveMessage.isNotEmpty()) Text(archiveMessage)
                 if (showInternalTools) {
                 // Compact auto-backup status
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),

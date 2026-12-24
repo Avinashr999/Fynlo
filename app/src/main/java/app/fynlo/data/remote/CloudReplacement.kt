@@ -52,6 +52,7 @@ internal suspend fun replaceLiveCloudRecords(
         db.runTransaction { txn ->
             check(sameSession())
             for (old in group) check(txn.get(old.reference).data == old.data)
+            txn.mark(group.map { it.reference to true })
             group.forEach { txn.delete(it.reference) }
             Unit
         }.await()

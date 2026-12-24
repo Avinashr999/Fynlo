@@ -35,7 +35,12 @@ class FirestoreRepository(private val userId: String) {
                 currentCoroutineContext().ensureActive()
                 check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
                 if (current()) {
-                    if (fields == null) ref.delete().await() else ref.set(fields).await()
+                    val batch = db.batch()
+                    if (fields == null) batch.delete(ref) else batch.set(ref, fields)
+                    markers(listOf(ref to (fields == null))).forEach { (key, data) ->
+                        batch.set(key, data, com.google.firebase.firestore.SetOptions.merge())
+                    }
+                    batch.commit().await()
                 }
             }
         }
@@ -102,6 +107,7 @@ class FirestoreRepository(private val userId: String) {
                     else read(tx.get(col(it.collection).document(it.id)))
                 }
                 verifySession()
+                tx.mark(pending.map { col(it.collection).document(it.id) to (it.after == null) })
                 for (row in pending) {
                     val ref = col(row.collection).document(row.id)
                     if (row.after == null) tx.delete(ref)
@@ -199,9 +205,11 @@ class FirestoreRepository(private val userId: String) {
                     job.ensureActive()
                     check(sameSession())
                     val docs = group.map { row -> row to tx.get(col(row.collection).document(row.id)) }
+                    val changed = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Boolean>>()
                     for ((row, doc) in docs) {
                         val current = doc.data?.revision(row.collection)
                         if (current == row.expected) {
+                            changed.add(doc.reference to false)
                             if (current != null && current.modified == row.fields.revision(row.collection).modified) {
                                 tx.update(doc.reference, "projectId", checkNotNull(row.fields["projectId"]))
                             } else {
@@ -211,6 +219,7 @@ class FirestoreRepository(private val userId: String) {
                             error("Cloud record changed during sync")
                         }
                     }
+                    tx.mark(changed)
                     Unit
                 }.await()
             }
@@ -258,11 +267,16 @@ class FirestoreRepository(private val userId: String) {
                     job.ensureActive()
                     check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
                     val docs = batch.map { row -> row to tx.get(col(HISTORY).document(row.historyKey())) }
+                    val changed = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Boolean>>()
                     for ((row, doc) in docs) {
                         val stored = doc.data?.let { historyDocument(doc.id, it) }
                         val winner = preferredHistory(stored, row)
-                        if (winner != stored) tx.set(doc.reference, winner.toFirestoreMap())
+                        if (winner != stored) {
+                            changed.add(doc.reference to false)
+                            tx.set(doc.reference, winner.toFirestoreMap())
+                        }
                     }
+                    tx.mark(changed)
                     Unit
                 }.await()
             }

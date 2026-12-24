@@ -246,6 +246,9 @@ interface FynloDao {
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransactionById(id: String)
 
+    @Query("DELETE FROM transactions WHERE id = :id AND updatedAt = :version")
+    suspend fun removeSyncedTransaction(id: String, version: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertDeletedRemoteDoc(doc: DeletedRemoteDoc)
 
