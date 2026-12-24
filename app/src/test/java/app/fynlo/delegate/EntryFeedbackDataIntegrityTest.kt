@@ -38,4 +38,52 @@ class EntryFeedbackDataIntegrityTest {
         assertEquals(entryLabel("Transfer"), entryLabel("Moved"))
         assertEquals("Entry saved", entryLabel(""))
     }
+
+    @Test fun closeTheFormBeforeShowingTheReceipt() = runBlocking {
+        val log = mutableListOf<String>()
+        afterEntryWrite(EntrySaved("Payment recorded"), { log.add(it.label) }, { error ->
+            assertNull(error)
+            log.add("dismiss")
+        }) { log.add("committed") }
+        assertEquals(listOf("committed", "dismiss", "Payment recorded"), log)
+    }
+
+    @Test fun rejectedDraftGetsOneErrorAndNoSuccess() = runBlocking {
+        val results = mutableListOf<String?>()
+        afterEntryWrite(EntrySaved("Loan updated"), { fail("False receipt") }, { results.add(it) }) {
+            throw IllegalStateException("Month closed")
+        }
+        assertEquals(listOf("Month closed"), results)
+    }
+
+    @Test fun receiptNeverCrossesLedgersOrPrivacyMode() {
+        val entry = EntrySaved("Expense saved", 850.0, "personal")
+        assertTrue(entry.visibleIn("", false))
+        assertFalse(entry.visibleIn("personal", true))
+        assertFalse(entry.visibleIn("business", false))
+        assertFalse(EntrySaved("Project saved").visibleIn("personal", true))
+    }
+
+    @Test fun repeatedTapStartsOneWriteAndFailurePermitsRetry() {
+        val form = app.fynlo.ui.components.EntrySubmission()
+        var saved = false
+        var writes = 0
+        lateinit var finish: EntryResult
+        fun tap() = form.submit({ saved = true }) { done ->
+            writes++
+            finish = done
+        }
+        tap()
+        tap()
+        assertEquals(1, writes)
+        assertTrue(form.saving)
+        finish("Closed period")
+        assertFalse(form.saving)
+        assertFalse(saved)
+        assertEquals("Closed period", form.error)
+        tap()
+        assertEquals(2, writes)
+        finish(null)
+        assertTrue(saved)
+    }
 }

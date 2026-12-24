@@ -116,12 +116,7 @@ val debts by viewModel.debts.collectAsState()
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showAddDialog = false },
-            onConfirm = { debt, dest ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addDebtWithDestination(debt, dest)
-
-                showAddDialog = false
-            },
+            onConfirm = viewModel::addDebtWithDestination,
             initialDebt = null
         )
     }

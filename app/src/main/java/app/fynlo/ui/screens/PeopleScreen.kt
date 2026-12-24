@@ -1,4 +1,5 @@
 ﻿package app.fynlo.ui.screens
+import androidx.compose.foundation.background
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -173,16 +174,10 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
         AddPersonDialog(
             initial   = editingPerson,
             onDismiss = { showAddDialog = false; editingPerson = null },
-            onConfirm = { person ->
-                if (editingPerson != null) {
-                    viewModel.updatePerson(person)
-
-                } else {
-                    viewModel.addPerson(person)
-
-                }
-                showAddDialog = false; editingPerson = null
-            }
+            onConfirm = { person, completed ->
+                if (editingPerson != null) viewModel.updatePerson(person, completed)
+                else viewModel.addPerson(person, completed)
+            },
         )
     }
 
@@ -337,9 +332,11 @@ fun PersonCard(person: Person, onOpenHistory: () -> Unit, onEdit: () -> Unit, on
         Row(
             modifier              = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
                 .clickable(onClick = onOpenHistory)
-                .padding(vertical = 14.dp),
+                .padding(16.dp),
             verticalAlignment     = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -615,7 +612,8 @@ private fun PersonHistoryRow(entry: PersonMoneyEntry) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (Person) -> Unit) {
+fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (Person, app.fynlo.delegate.EntryResult) -> Unit) {
+    val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     val isEdit = initial != null
     var name  by remember { mutableStateOf(initial?.name ?: "") }
     val id = remember(initial?.id) { initial?.id ?: app.fynlo.logic.Ids.newId() }
@@ -632,7 +630,8 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
 
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     app.fynlo.ui.components.FormDialog(
-        title = if (isEdit) "Edit Contact" else "Add New Contact",
+        title = if (isEdit) "Edit contact" else "Add contact",
+        saving = submission.saving,
         onDismiss = onDismiss,
     ) {
         app.fynlo.ui.components.FormSectionLabel("Full name")
@@ -740,26 +739,17 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
         )
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                if (name.isNotBlank()) onConfirm(
-                    Person(
-                        id    = id,
-                        name  = name.trim(),
-                        phone = fullPhone.trim()
-                    )
-                )
-            },
+        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        app.fynlo.ui.components.FormPrimaryButton(
+            text = if (submission.saving) "Saving…" else if (isEdit) "Update contact" else "Save contact",
             enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text(
-                if (isEdit) "Update Contact" else "Save Contact",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
-        }
+            saving = submission.saving,
+            onClick = {
+                submission.submit(onDismiss) { done ->
+                    onConfirm(Person(id = id, name = name.trim(), phone = fullPhone.trim()), done)
+                }
+            },
+        )
         app.fynlo.ui.components.DisabledButtonHint(
             if (name.isBlank()) "Enter a name to continue" else null
         )

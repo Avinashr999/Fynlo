@@ -47,7 +47,7 @@ import app.fynlo.ui.components.AddInvestmentDialog
 import app.fynlo.ui.components.FormDialog
 import app.fynlo.ui.components.ProofAttachmentSection
 
-import app.fynlo.ui.components.InvestmentSaveRequest
+import app.fynlo.ui.components.saveHolding
 import java.util.Locale
 import java.util.*
 import app.fynlo.ui.theme.*
@@ -151,32 +151,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             debts    = debts,
             currencyCode = currencyCode,
             onDismiss = { editingInvest = null },
-            onConfirm = { req: InvestmentSaveRequest ->
-                if (editingInvest?.id?.isNotBlank() == true) {
-                    when (req.sourceType) {
-                        "account" -> {
-                            viewModel.updateInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId)
-                        }
-                        "existing_debt" -> {
-                            req.sourceDebt?.let {
-                                viewModel.updateInvestmentFundedByExistingDebt(req.investment, it)
-                            } ?: viewModel.updateInvestment(req.investment)
-                        }
-                        else -> {
-                            viewModel.updateInvestment(req.investment)
-                        }
-                    }
-
-                } else {
-                    when (req.sourceType) {
-                        "account"       -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId) }
-                        "existing_debt" -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); req.sourceDebt?.let { viewModel.addInvestmentFundedByExistingDebt(req.investment, it) } }
-                        "new_loan"      -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); req.newLoan?.let { viewModel.addInvestmentFundedByNewLoan(req.investment, it) } }
-                        else            -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentWithSource(req.investment, req.sourceAccountName) }
-                    }
-
-                }
-                editingInvest = null
+            onConfirm = { request, completed ->
+                viewModel.saveHolding(request, !editingInvest?.id.isNullOrBlank(), completed)
             },
             initialInvestment = editingInvest
         )
@@ -189,7 +165,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             currencySymbol = currencySymbol,
             currencyCode = currencyCode,
             onDismiss  = { updatingInvest = null },
-            onConfirm  = { newVal, date, notes ->
+            onConfirm  = { newVal, date, notes, completed ->
                 viewModel.addValuation(
                     app.fynlo.data.model.InvestmentValuation(
                         id = app.fynlo.logic.Ids.newId(),
@@ -197,9 +173,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                         date = DateUtils.parseInput(date),
                         value = newVal,
                         notes = notes
-                    )
+                    ), completed
                 )
-                updatingInvest = null
             }
         )
     }
@@ -921,8 +896,9 @@ fun UpdateInvestmentValueDialog(
     currencySymbol: String = "₹",
     currencyCode: String = "INR",
     onDismiss: () -> Unit,
-    onConfirm: (Double, String, String) -> Unit
+    onConfirm: (Double, String, String, app.fynlo.delegate.EntryResult) -> Unit
 ) {
+    val submission = remember(investment.id) { app.fynlo.ui.components.EntrySubmission() }
     var newValue by remember { mutableStateOf(investment.currentVal.toBigDecimal().stripTrailingZeros().toPlainString()) }
     var date by remember { mutableStateOf(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var notes by remember { mutableStateOf("") }
@@ -934,6 +910,7 @@ fun UpdateInvestmentValueDialog(
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     app.fynlo.ui.components.FormDialog(
         title = "Update value",
+        saving = submission.saving,
         onDismiss = onDismiss,
     ) {
         Text(investment.name, style = MaterialTheme.typography.titleSmall,
@@ -1016,15 +993,15 @@ fun UpdateInvestmentValueDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = { parsed?.let { onConfirm(it, date, notes) } },
+        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        app.fynlo.ui.components.FormPrimaryButton(
+            text = if (submission.saving) "Saving…" else "Save valuation",
+            saving = submission.saving,
             enabled = parsed != null,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Log Valuation", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
+            onClick = { parsed?.let { value ->
+                submission.submit(onDismiss) { done -> onConfirm(value, date, notes, done) }
+            } },
+        )
         app.fynlo.ui.components.DisabledButtonHint(
             if (parsed == null) "Enter a valid market value to continue" else null
         )

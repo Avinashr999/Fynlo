@@ -22,9 +22,11 @@ import app.fynlo.ui.components.FormDialog
 @Composable internal fun PlainEntry(vm: FinanceViewModel, accounts: List<Account>, currency: String,
     back: () -> Unit, close: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
     val draft = remember(text,today) { PlainMoney.draft(text,today) }
-    FormDialog("Type an entry", back, "Income or spending · తెలుగు / English") {
+    FormDialog("Type an entry", back, "Income or spending · తెలుగు / English", saving = saving) {
         Text("Use one amount, for today or yesterday. For loans, transfers or investments, go back and choose the matching action.")
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("What happened?") },
             placeholder = { Text("Spent 500 on food  /  భోజనానికి ౫౦౦ ఖర్చు") })
@@ -62,19 +64,22 @@ import app.fynlo.ui.components.FormDialog
                     Figure("Before · " + account.pickerName(eligible),CurrencyFormatter.exact(account.balance,currency))
                     Figure("After",CurrencyFormatter.exact(account.balance + delta,currency))
                     Figure("Change in net worth",CurrencyFormatter.exact(delta,currency))
-                    var saving by remember { mutableStateOf(false) }
-                    Button(enabled = !saving, onClick = {
+                    saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    app.fynlo.ui.components.FormPrimaryButton(
+                        text = if (saving) "Saving…" else "Save " + type.lowercase(), saving = saving, onClick = {
+                        if (saving) return@FormPrimaryButton
+                        saveError = null
                         saving = true
                         vm.addReviewedTransaction(row, emptySet(), false) { error ->
                             if (error == null) close() else {
                                 saving = false
-                                vm.showFeedback(error)
+                                saveError = error
                             }
                         }
-                    }) { Text("Save " + type.lowercase()) }
+                    })
                 }
             }
         }
-        TextButton(back) { Text("Back to actions") }
+        TextButton(back, enabled = !saving) { Text("Back to actions") }
     }
 }

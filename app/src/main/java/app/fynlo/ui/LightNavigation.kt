@@ -62,7 +62,7 @@ internal fun LightDock(
             AnimatedVisibility(collapsed, enter = expandHorizontally(tween(200)) + fadeIn(),
                 exit = shrinkHorizontally(tween(200)) + fadeOut()) {
                 Surface(onClick = onExpand, shape = CircleShape, color = color.surface, shadowElevation = 1.dp,
-                    modifier = Modifier.size(56.dp).semantics { contentDescription = "Expand navigation" }) {
+                    modifier = Modifier.size(56.dp).semantics { contentDescription = "Home and expand navigation" }) {
                     Box(contentAlignment = Alignment.Center) { FynloBrandMark(size = 30.dp) }
                 }
             }

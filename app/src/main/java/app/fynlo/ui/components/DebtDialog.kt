@@ -34,7 +34,7 @@ import java.util.*
 fun AddDebtDialog(
     viewModel: FinanceViewModel,
     onDismiss: () -> Unit,
-    onConfirm: (Debt, String) -> Unit,
+    onConfirm: (Debt, String, app.fynlo.delegate.EntryResult) -> Unit,
     initialDebt: Debt?= null,
     initialDestinationAccountName: String = "",
     currencyCode: String = "INR",
@@ -80,12 +80,13 @@ fun AddDebtDialog(
         mutableStateOf(app.fynlo.logic.InterestEngine.normalizeCompoundFrequency(initialDebt?.compoundFrequency))
     }
     var stopInterestAfterDue by remember { mutableStateOf(initialDebt?.stopInterestAfterDue ?: false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var submitting       by remember(initialDebt?.id) { mutableStateOf(false) }
 
     val lenderName = if (useCustomName) customLenderName else selectedPerson?.name ?: ""
     val isValid    = lenderName.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0.0
 
-    FormDialog(title = if (initialDebt == null) "New debt" else "Edit debt", onDismiss = onDismiss) {
+    FormDialog(title = if (initialDebt == null) "New debt" else "Edit debt", onDismiss = onDismiss, saving = submitting) {
                 // -- Amount hero (same as the loan form) --------------------
                 AmountHero(amount, currencyCode, amountAllowsPaise) { amount = it }
                 Spacer(Modifier.height(24.dp))
@@ -231,8 +232,10 @@ fun AddDebtDialog(
 
                 Spacer(Modifier.height(24.dp))
 
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 FormPrimaryButton(
-                    text = if (initialDebt == null) "Add debt" else "Save changes",
+                    saving = submitting,
+                    text = if (submitting) "Saving…" else if (initialDebt == null) "Add debt" else "Save changes",
                     onClick = {
                         if (submitting) return@FormPrimaryButton
                         submitting = true
@@ -262,7 +265,13 @@ fun AddDebtDialog(
                             updatedAt = now,
                             createdAt = initialDebt?.createdAt ?: now,
                         )
-                        onConfirm(debt, selectedAccount.name)
+                        saveError = null
+                        onConfirm(debt, selectedAccount.name) { error ->
+                            if (error == null) onDismiss() else {
+                                saveError = error
+                                submitting = false
+                            }
+                        }
                     },
                     enabled = isValid && !submitting,
                 )

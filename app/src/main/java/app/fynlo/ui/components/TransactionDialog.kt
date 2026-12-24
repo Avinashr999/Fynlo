@@ -146,7 +146,7 @@ fun AddTransactionDialog(
         else -> "Add Expense"
     }
 
-    FormDialog(title = dialogTitle, onDismiss = { if (!submitting) onDismiss() }) {
+    FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting) {
                 // -- Expense / Income toggle -----------------------------------
                 if (allowTypeSwitch) {
                     TemplateSegmentedSelector(
@@ -362,10 +362,12 @@ fun AddTransactionDialog(
                     onClick = {
                         if (submitting) return@FormPrimaryButton
                         submitting = true
-                        onRecordCategory(isIncome, previewCategory)
                         saveError = null
                         onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly) { error ->
-                            if (error == null) onDismiss() else {
+                            if (error == null) {
+                                onRecordCategory(isIncome, previewCategory)
+                                onDismiss()
+                            } else {
                                 saveError = error
                                 submitting = false
                             }

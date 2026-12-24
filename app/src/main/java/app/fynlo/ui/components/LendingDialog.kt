@@ -34,7 +34,7 @@ import java.util.*
 fun AddLendingDialog(
     viewModel: FinanceViewModel,
     onDismiss: () -> Unit,
-    onConfirm: (Borrower, String) -> Unit,
+    onConfirm: (Borrower, String, app.fynlo.delegate.EntryResult) -> Unit,
     initialBorrower: Borrower?= null,
     currencyCode: String = "INR",
 ) {
@@ -71,9 +71,10 @@ fun AddLendingDialog(
     val advancedInterestTypes = listOf("Reducing Balance", "Compound Interest") // lean v1: no new "Both"
     val isEdit = initialBorrower != null
     var correctDate by remember(initialBorrower?.id) { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     var submitting by remember(initialBorrower?.id) { mutableStateOf(false) }
 
-    FormDialog(title = if (isEdit) "Edit loan" else "New loan", onDismiss = onDismiss) {
+    FormDialog(title = if (isEdit) "Edit loan" else "New loan", onDismiss = onDismiss, saving = submitting) {
                 // -- Amount hero -----------------------------------------------
                 AmountHero(amount, currencyCode, amountAllowsPaise) { amount = it }
                 Spacer(Modifier.height(24.dp))
@@ -274,8 +275,10 @@ fun AddLendingDialog(
 
                 Spacer(Modifier.height(24.dp))
 
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 FormPrimaryButton(
-                    text = if (isEdit) "Save changes" else "Add loan",
+                    saving = submitting,
+                    text = if (submitting) "Saving…" else if (isEdit) "Save changes" else "Add loan",
                     onClick = {
                         if (submitting) return@FormPrimaryButton
                         submitting = true
@@ -308,7 +311,13 @@ fun AddLendingDialog(
                             updatedAt = now,
                             createdAt = initialBorrower?.createdAt ?: now,
                         )
-                        onConfirm(borrower, finalSource)
+                        saveError = null
+                        onConfirm(borrower, finalSource) { error ->
+                            if (error == null) onDismiss() else {
+                                saveError = error
+                                submitting = false
+                            }
+                        }
                     },
                     enabled = (selectedPerson != null || isEdit) && (amount.toDoubleOrNull() ?: 0.0) > 0.0 && !submitting,
                 )

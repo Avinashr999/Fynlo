@@ -311,7 +311,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     if (!privacy.value && isPinUnlocked) {
         LaunchedEffect(viewModel, visibleLedger) {
             viewModel.entries.collect { event ->
-                if (event.ledger == null || event.ledger == visibleLedger) {
+                if (event.visibleIn(visibleLedger, privacy.value)) {
                     receipt = event
                     kotlinx.coroutines.delay(2350)
                     receipt = null
@@ -350,11 +350,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showLendingDialog = false },
-            onConfirm = { borrower, source ->
-                viewModel.addBorrowerWithSource(borrower, source)
-
-                showLendingDialog = false
-            }
+            onConfirm = viewModel::addBorrowerWithSource
         )
     }
     
@@ -362,11 +358,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showDebtDialog = false },
-            onConfirm = { debt, destination ->
-                viewModel.addDebtWithDestination(debt, destination)
-
-                showDebtDialog = false
-            }
+            onConfirm = viewModel::addDebtWithDestination
         )
     }
 
@@ -414,16 +406,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             debts     = navDebts,
             currencyCode = navCurrencyCode,
             onDismiss = { showInvestmentDialog = false },
-            onConfirm = { req: InvestmentSaveRequest ->
-                when (req.sourceType) {
-                    "account"       -> viewModel.addInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId)
-                    "existing_debt" -> req.sourceDebt?.let { viewModel.addInvestmentFundedByExistingDebt(req.investment, it) }
-                    "new_loan"      -> req.newLoan?.let { viewModel.addInvestmentFundedByNewLoan(req.investment, it) }
-                    else            -> viewModel.addInvestmentWithSource(req.investment, req.sourceAccountName)
-                }
-
-                showInvestmentDialog = false
-            }
+            onConfirm = { request, completed -> viewModel.saveHolding(request, false, completed) },
         )
     }
 
@@ -432,14 +415,17 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     val projects by viewModel.projects.collectAsState()
     val report by viewModel.ledgerAccountabilityReport.collectAsState()
     var condensed by remember(baseRoute) { mutableStateOf(false) }
-    val followScroll = remember(baseRoute) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val followScroll = remember(baseRoute, density) {
+        val collapseAt = with(density) { 40.dp.toPx() }
+        val expandAt = with(density) { 8.dp.toPx() }
         object : NestedScrollConnection {
             var travel = 0f
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (consumed.y * travel < 0) travel = 0f
                 travel += consumed.y
-                if (travel < -72f) condensed = true
-                if (travel > 16f || available.y > 0f) condensed = false
+                if (travel < -collapseAt) condensed = true
+                if (travel > expandAt || available.y > 0f) condensed = false
                 return Offset.Zero
             }
         }
@@ -695,12 +681,11 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             snackbarHost = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!primary && !privacy.value) key(visibleLedger) {
-                    AnimatedVisibility(visible = receipt != null, enter = fadeIn() + slideInVertically { it / 3 },
-                        exit = fadeOut(tween(170))) {
-                        var shown by remember { mutableStateOf(receipt) }
-                        receipt?.let { shown = it }
-                        shown?.let { EntryConfirmation(it, navCurrencyCode,
-                            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) }
+                    AnimatedContent(targetState = receipt, label = "Entry receipt",
+                        transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut(tween(170)) },
+                    ) { saved ->
+                        if (saved != null) EntryConfirmation(saved, navCurrencyCode,
+                            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp))
                     }
                 }
                 SnackbarHost(hostState = snackbarHostState) { data ->
@@ -719,7 +704,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     showDock = primary,
                     selectedRoute = baseRoute,
                     collapsed = condensed,
-                    onExpand = { condensed = false },
+                    onExpand = { selectRoot(Screen.Home) },
                     count = if (privacy.value) null else report.issueCount,
                     onReview = { navController.navigate(Screen.BookCheck.route) { launchSingleTop = true } },
                     onSelect = selectRoot,
@@ -954,7 +939,8 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     GlobalSearchScreen(
                         viewModel                = viewModel,
                         onNavigateBack           = { navController.popBackStack() },
-                        onNavigateToCustomerDetail = { id -> navController.navigate("customer/$id") }
+                        onNavigateToDebt = { id -> navController.navigate("debt/" + android.net.Uri.encode(id)) },
+                        onNavigateToCustomerDetail = { id -> navController.navigate("customer/" + android.net.Uri.encode(id)) }
                     )
                 }
                 ledgerPage(Screen.Reports.route) {

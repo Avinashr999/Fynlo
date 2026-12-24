@@ -54,7 +54,7 @@ data class SearchResult(
 fun GlobalSearchScreen(
     viewModel: FinanceViewModel,
     onNavigateBack: () -> Unit = {},
-    onNavigateToBorrower: (String) -> Unit = {},
+    onNavigateToDebt: (String) -> Unit = {},
     onNavigateToCustomerDetail: (String) -> Unit = {}
 ) {
     val context      = LocalContext.current
@@ -69,6 +69,29 @@ fun GlobalSearchScreen(
     val syncStatus by viewModel.syncStatus.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
     val focusManager = LocalFocusManager.current
+    var selected by remember(currentProject?.id) { mutableStateOf<SearchResult?>(null) }
+    selected?.let { result ->
+        if (result.type == "Investment") {
+            investments.find { it.id == result.id }?.let { holding ->
+                val values by remember(holding.id) { viewModel.getValuationsForInvestment(holding.id) }
+                    .collectAsState(initial = emptyList())
+                ValuationHistoryDialog(holding, currencyCode, values) { selected = null }
+            }
+        } else {
+            transactions.find { it.id == result.id }?.let { entry ->
+                app.fynlo.ui.components.FormDialog("Entry details", { selected = null }, entry.date) {
+                    Text(entry.desc.ifBlank { entry.category }, style = MaterialTheme.typography.titleMedium)
+                    Text(CurrencyFormatter.exact(entry.amount, currencyCode, LocalLocale.current.platformLocale),
+                        style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(vertical = 12.dp))
+                    StatementLine("Type", entry.type)
+                    StatementLine("Category", entry.category)
+                    if (entry.fromAcct.isNotBlank()) StatementLine("From", entry.fromAcct)
+                    if (entry.toAcct.isNotBlank()) StatementLine("To", entry.toAcct)
+                    if (entry.notes.isNotBlank()) StatementLine("Notes", entry.notes)
+                }
+            }
+        }
+    }
 
     val recentSearches by UserPreferences.recentSearches(context).collectAsState(initial = emptyList())
 
@@ -343,14 +366,17 @@ fun GlobalSearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surface)
                                 .clickable {
+                                    focusManager.clearFocus()
                                     when (result.type) {
                                         "Loan" -> onNavigateToCustomerDetail(result.id)
-                                        else   -> { /* Debt/Transaction/Investment — back for now */ }
+                                        "Debt" -> onNavigateToDebt(result.id)
+                                        else -> selected = result
                                     }
                                 }
-                                .padding(vertical = 14.dp, horizontal = 4.dp),
+                                .padding(16.dp),
                             verticalAlignment     = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {

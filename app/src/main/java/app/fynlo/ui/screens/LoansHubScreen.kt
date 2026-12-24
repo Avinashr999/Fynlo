@@ -128,12 +128,7 @@ fun LoansHubScreen(
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showAddLoanDialog = false },
-            onConfirm = { borrower, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addBorrowerWithSource(borrower, source)
-
-                showAddLoanDialog = false
-            },
+            onConfirm = viewModel::addBorrowerWithSource,
             initialBorrower = null,
         )
     }
@@ -142,12 +137,7 @@ fun LoansHubScreen(
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showAddDebtDialog = false },
-            onConfirm = { debt, destination ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addDebtWithDestination(debt, destination)
-
-                showAddDebtDialog = false
-            },
+            onConfirm = viewModel::addDebtWithDestination,
             initialDebt = null,
         )
     }

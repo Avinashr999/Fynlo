@@ -58,9 +58,12 @@ class AccountDelegate(private val ctx: ViewModelContext) {
         }
     }
 
-    fun transferBetweenAccounts(from: Account, to: Account, amount: Double) {
-        if (amount <= 0.0 || from.id == to.id) return
-        ctx.record("Transfer recorded", amount) {
+    fun transferBetweenAccounts(from: Account, to: Account, amount: Double, completed: EntryResult) {
+        if (!amount.isFinite() || amount <= 0.0 || from.id == to.id) {
+            completed("Choose different accounts and a positive amount.")
+            return
+        }
+        ctx.record("Transfer recorded", amount, completed = completed) {
             val now = System.currentTimeMillis()
             ctx.repository.insertTransaction(
                 Transaction(

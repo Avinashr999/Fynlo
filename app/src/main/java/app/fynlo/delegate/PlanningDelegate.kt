@@ -11,14 +11,14 @@ import java.time.LocalDate
 
 class PlanningDelegate(private val ctx: ViewModelContext) {
 
-    fun addPerson(person: Person) {
-        ctx.record("Contact saved") {
+    fun addPerson(person: Person, completed: EntryResult? = null) {
+        ctx.record("Contact saved", completed = completed) {
             ctx.repository.insertPerson(person.copy(projectId = ctx.currentProjectId()))
         }
     }
 
-    fun updatePerson(person: Person) {
-        ctx.record("Contact updated") {
+    fun updatePerson(person: Person, completed: EntryResult? = null) {
+        ctx.record("Contact updated", completed = completed) {
             ctx.repository.insertPerson(person.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()))
         }
     }
@@ -27,8 +27,8 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
         ctx.record("Contact deleted") { ctx.repository.deletePerson(person) }
     }
 
-    fun addBudget(budget: Budget) {
-        ctx.record("Budget saved", budget.limitAmount) {
+    fun addBudget(budget: Budget, completed: EntryResult? = null) {
+        ctx.record("Budget saved", budget.limitAmount, completed = completed) {
             ctx.repository.insertBudget(budget.copy(projectId = ctx.currentProjectId()))
         }
     }
@@ -37,8 +37,8 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
         ctx.record("Budget deleted") { ctx.repository.deleteBudget(budget) }
     }
     
-    fun addGoal(goal: Goal) {
-        ctx.record("Goal saved", goal.targetAmount) {
+    fun addGoal(goal: Goal, completed: EntryResult? = null) {
+        ctx.record("Goal saved", goal.targetAmount, completed = completed) {
             ctx.repository.insertGoal(goal.copy(projectId = ctx.currentProjectId()))
         }
     }
@@ -47,9 +47,9 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
         ctx.record("Goal deleted") { ctx.repository.deleteGoal(goal) }
     }
     
-    fun addRecurringTransaction(r: RecurringTransaction) {
+    fun addRecurringTransaction(r: RecurringTransaction, completed: EntryResult? = null) {
         val entry = r.copy(projectId = ctx.currentProjectId())
-        ctx.record("Recurring entry saved") {
+        ctx.record("Recurring entry saved", completed = completed) {
             ctx.repository.insertRecurringTransaction(entry)
 
         }

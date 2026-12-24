@@ -18,6 +18,7 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
     val delegate = viewModel.bookRepairDelegate
     val state by delegate.correction.collectAsState()
     val privacy by viewModel.isPrivacyMode.collectAsState()
+    val ledger by viewModel.currentProjectId.collectAsState()
     when (val current = state) {
         CorrectionState.Idle -> return
         CorrectionState.Busy -> AlertDialog(
@@ -26,7 +27,15 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
             title = { Text("Checking records…") },
         )
         is CorrectionState.Message -> AlertDialog(
-            onDismissRequest = delegate::dismiss, text = { Text(current.text) },
+            onDismissRequest = delegate::dismiss,
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    current.receipt?.takeIf { it.visibleIn(ledger, privacy) }?.let { receipt ->
+                        app.fynlo.ui.EntryConfirmation(receipt, viewModel.currentProject.value?.currency ?: "INR")
+                    }
+                    Text(current.text)
+                }
+            },
             confirmButton = { TextButton(onClick = delegate::dismiss) { Text("OK") } },
         )
         is CorrectionState.Review -> {

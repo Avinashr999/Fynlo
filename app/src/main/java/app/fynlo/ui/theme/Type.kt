@@ -15,6 +15,12 @@ internal val FigureFont = FontFamily(
 )
 
 val Typography = Typography(
+    displayLarge = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 56.sp),
+    displayMedium = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 48.sp),
+    headlineLarge = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp),
     displaySmall = TextStyle(
         fontFamily = FigureFont,
         fontFeatureSettings = "tnum",

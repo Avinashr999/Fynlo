@@ -9,20 +9,20 @@ class DebtDelegate(private val ctx: ViewModelContext) {
         ctx.record("Debt updated") { ctx.repository.updateDebt(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis())) }
     }
 
-    fun updateDebtWithDestination(debt: Debt, destination: String) {
-        ctx.record("Debt updated") { ctx.repository.updateDebtWithDestination(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()), destination) }
+    fun updateDebtWithDestination(debt: Debt, destination: String, completed: EntryResult) {
+        ctx.record("Debt updated", completed = completed) { ctx.repository.updateDebtWithDestination(debt.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()), destination) }
     }
     
-    fun addDebtWithDestination(debt: Debt, destination: String) {
-        ctx.record("Debt added", debt.amount) { ctx.repository.insertDebtWithDestination(debt.copy(projectId = ctx.currentProjectId()), destination, ctx.currentProjectId()) }
+    fun addDebtWithDestination(debt: Debt, destination: String, completed: EntryResult) {
+        ctx.record("Debt added", debt.amount, completed = completed) { ctx.repository.insertDebtWithDestination(debt.copy(projectId = ctx.currentProjectId()), destination, ctx.currentProjectId()) }
     }
 
     fun deleteDebt(debt: Debt) {
         ctx.record("Debt deleted") { ctx.repository.deleteDebt(debt) }
     }
     
-    fun payDebt(payment: DebtPayment, source: String) {
-        ctx.record("Repayment recorded", payment.amount) { ctx.repository.insertDebtPaymentWithSource(payment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
+    fun payDebt(payment: DebtPayment, source: String, completed: EntryResult) {
+        ctx.record("Repayment recorded", payment.amount, completed = completed) { ctx.repository.insertDebtPaymentWithSource(payment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
     }
 
     fun waiveDebtInterest(debt: Debt, amount: Double, reason: String) {

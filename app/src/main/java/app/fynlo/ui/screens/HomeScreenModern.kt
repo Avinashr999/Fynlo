@@ -224,14 +224,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             accounts = activeAccounts,
             currencyCode = currencyCode,
             onDismiss = { showTransferDialog = false },
-            onConfirm = { from, to, amount ->
-                if (from.id != to.id) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.transferBetweenAccounts(from, to, amount)
-
-                    showTransferDialog = false
-                }
-            },
+            onConfirm = viewModel::transferBetweenAccounts,
         )
     }
 
@@ -341,76 +334,75 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
         }
 
         if (!accountsOnly) {
-        val day by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
-        val history = remember(currentProjectId) { viewModel.getAllNetWorthHistory() }
-        val records by history.collectAsState(initial = emptyList())
-        val trend = remember(records, currentProjectId, day, isPrivacy) {
-            if (isPrivacy) emptyList() else app.fynlo.logic.NetWorthTimeline.from(records, day).days
-                .filter { it.projectId == currentProjectId && it.date >= day.minusMonths(6).toString() && it.netWorth.isFinite() }
-                .asReversed()
-        }
-        val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
-        var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
-        var explain by remember(currentProjectId) { mutableStateOf(false) }
-        if (explain && !isPrivacy) WorthDetails(viewModel, onNavigateToScreen, { explain = false })
-        LedgerDashboardSummary(
-            netWorth = fmt(summary.netWorth),
-            assets = fmt(summary.totalAssets),
-            debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
-            freshness = lastUpdatedLabel,
-            trend = trend,
-            onNetWorth = { onNavigateToScreen("net_worth_hist") },
-            onExplain = { if (!isPrivacy) explain = true },
-            onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
-            onDebts = { onNavigateToScreen("loans_hub?tab=1") },
-        )
-        if (!isPrivacy && showBalanceBreakdown) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                val profits = activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }
-                if (profits.isNotEmpty()) NeoInsightRow("Business profit accounts", fmt(profits.sumOf { it.balance }),
-                    MaterialTheme.colorScheme.onSurface) { explain = true }
-                NeoInsightRow("Bank and other accounts", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
-                NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
-                NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
-                NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
-                TextButton({ explain = true }) { Text("Explain net worth and recent changes") }
-                NeoInsightRow("Interest-free loans", fmt(summary.totalHandLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.HAND_LOANS }
+            val day by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
+            val history = remember(currentProjectId) { viewModel.getAllNetWorthHistory() }
+            val records by history.collectAsState(initial = emptyList())
+            val trend = remember(records, currentProjectId, day, isPrivacy) {
+                if (isPrivacy) emptyList() else app.fynlo.logic.NetWorthTimeline.from(records, day).days
+                    .filter { it.projectId == currentProjectId && it.date >= day.minusMonths(6).toString() && it.netWorth.isFinite() }
+                    .asReversed()
             }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // -- Net-worth trend chart card (tap -> full history) -------------------
-        val bookNeedsAttention = ledgerReport.criticalCount > 0
-        if (!isPrivacy && bookNeedsAttention) {
-            DashboardConfidenceCard(
-                report = ledgerReport,
-                syncStatus = syncStatus,
-                updatedAt = latestMoneyActivityAt,
-                isFreshBook = isFreshBook,
-                onOpenBookCheck = { onNavigateToScreen("book_check") },
+            val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
+            var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
+            var explain by remember(currentProjectId) { mutableStateOf(false) }
+            if (explain && !isPrivacy) WorthDetails(viewModel, onNavigateToScreen, { explain = false })
+            LedgerDashboardSummary(
+                netWorth = fmt(summary.netWorth),
+                assets = fmt(summary.totalAssets),
+                debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
+                freshness = lastUpdatedLabel,
+                trend = trend,
+                onNetWorth = { onNavigateToScreen("net_worth_hist") },
+                onExplain = { if (!isPrivacy) explain = true },
+                onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
+                onDebts = { onNavigateToScreen("loans_hub?tab=1") },
             )
-            Spacer(Modifier.height(12.dp))
-        }
+            if (!isPrivacy && showBalanceBreakdown) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    val profits = activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }
+                    if (profits.isNotEmpty()) NeoInsightRow("Business profit accounts", fmt(profits.sumOf { it.balance }),
+                        MaterialTheme.colorScheme.onSurface) { explain = true }
+                    NeoInsightRow("Bank and other accounts", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
+                    NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
+                    NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
+                    NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
+                    TextButton({ explain = true }) { Text("Explain net worth and recent changes") }
+                    NeoInsightRow("Interest-free loans", fmt(summary.totalHandLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.HAND_LOANS }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val bookNeedsAttention = ledgerReport.criticalCount > 0
+            if (!isPrivacy && bookNeedsAttention) {
+                DashboardConfidenceCard(
+                    report = ledgerReport,
+                    syncStatus = syncStatus,
+                    updatedAt = latestMoneyActivityAt,
+                    isFreshBook = isFreshBook,
+                    onOpenBookCheck = { onNavigateToScreen("book_check") },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (isPrivacy) {
                 TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
             } else {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                NeoAction("Add", Icons.Default.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onAdd() }
-                NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
-                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
-                    transferFromAccount = null
-                    showTransferDialog = true
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    NeoAction("Add", Icons.Default.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onAdd() }
+                    NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
+                    NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                        transferFromAccount = null
+                        showTransferDialog = true
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
-        if (!isPrivacy && !isFreshBook) {
-            DueToday(viewModel, day, ::fmt, onNavigateToScreen)
-            Spacer(Modifier.height(12.dp))
-        }
+            Spacer(Modifier.height(10.dp))
+            if (!isPrivacy && !isFreshBook) {
+                DueToday(viewModel, day, ::fmt, onNavigateToScreen)
+                Spacer(Modifier.height(12.dp))
+            }
         } else if (!isPrivacy) {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1628,7 +1620,7 @@ internal fun AccountTransferDialog(
     accounts: List<Account>,
     currencyCode: String,
     onDismiss: () -> Unit,
-    onConfirm: (Account, Account, Double) -> Unit,
+    onConfirm: (Account, Account, Double, app.fynlo.delegate.EntryResult) -> Unit,
 ) {
     var source by remember(from, accounts) { mutableStateOf(from ?: accounts.firstOrNull()) }
     var target by remember(from, accounts) { mutableStateOf(accounts.firstOrNull { it.id != source?.id }) }
@@ -1637,10 +1629,11 @@ internal fun AccountTransferDialog(
     }
     var sourceExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
-    var submitting by remember(source?.id) { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val amount = amountText.toDoubleOrNull()
     val transferTargets = remember(accounts, source) { accounts.filter { it.id != source?.id } }
-    val isValid = source != null && target != null && source?.id != target?.id && amount != null && amount > 0.0
+    val isValid = source != null && target != null && source?.id != target?.id && amount != null && amount.isFinite() && amount > 0.0
 
     LaunchedEffect(source?.id, accounts) {
         if (target == null || target?.id == source?.id) {
@@ -1650,7 +1643,7 @@ internal fun AccountTransferDialog(
 
     app.fynlo.ui.components.FormDialog(
         title = if (from == null) "Transfer between accounts" else "Transfer balance",
-        onDismiss = onDismiss,
+        onDismiss = onDismiss, saving = submitting,
     ) {
         app.fynlo.ui.components.FormSectionLabel("From account")
         Spacer(Modifier.height(8.dp))
@@ -1734,8 +1727,10 @@ internal fun AccountTransferDialog(
             shape = RoundedCornerShape(14.dp),
         )
         Spacer(Modifier.height(18.dp))
-        TemplatePrimaryButton(
-            text = "Transfer Balance",
+        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        app.fynlo.ui.components.FormPrimaryButton(
+            saving = submitting,
+            text = if (submitting) "Saving…" else "Transfer balance",
             enabled = isValid && !submitting,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
@@ -1744,7 +1739,13 @@ internal fun AccountTransferDialog(
                     val selectedSource = source
                     val selectedTarget = target
                     if (selectedSource != null && selectedTarget != null) {
-                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0)
+                        saveError = null
+                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0) { error ->
+                            if (error == null) onDismiss() else {
+                                submitting = false
+                                saveError = error
+                            }
+                        }
                     }
                 }
             },

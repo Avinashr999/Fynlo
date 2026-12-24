@@ -149,12 +149,12 @@ private fun ProjectCard(
 ) {
         val haptic = LocalHapticFeedback.current
         val cardColor by animateColorAsState(
-            targetValue = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+            targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             label = "projectCardColor",
         )
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cardColor,
             tonalElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(

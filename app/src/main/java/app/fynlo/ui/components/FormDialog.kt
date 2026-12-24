@@ -7,6 +7,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,11 +36,14 @@ fun FormDialog(
     onDismiss: () -> Unit,
     subtitle: String = "",
     footer: (@Composable () -> Unit)? = null,
+    saving: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val pending by androidx.compose.runtime.rememberUpdatedState(saving)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (!pending) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+            confirmValueChange = { value -> !pending || value != androidx.compose.material3.SheetValue.Hidden }),
         sheetMaxWidth = 640.dp,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -71,7 +76,7 @@ fun FormDialog(
                     )
                 }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -156,7 +161,7 @@ fun FormPrimaryButton(
 ) {
     Button(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !saving,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
@@ -184,3 +189,23 @@ private fun formButtonColors(destructive: Boolean) = ButtonDefaults.buttonColors
     disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
 )
+
+/** Form state is transient. On failure the entered fields and the action stay available. */
+internal class EntrySubmission {
+    var saving by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun submit(dismiss: () -> Unit, launch: (app.fynlo.delegate.EntryResult) -> Unit) {
+        if (saving) return
+        saving = true
+        error = null
+        launch { failure ->
+            if (failure == null) dismiss() else {
+                saving = false
+                error = failure
+            }
+        }
+    }
+}
