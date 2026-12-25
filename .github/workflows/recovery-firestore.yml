@@ -1,0 +1,29 @@
+name: Check recovery against local Firestore rules
+on:
+  push:
+    branches: [codex/fynlo-recovery-3.3.45]
+    paths: [ 'firestore-tests/recovery.rules.test.mjs', '.github/workflows/recovery-firestore.yml' ]
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test offline writes and history against the checked-in Firestore rules
+        run: |
+          set -eu
+          npm ci --prefix firestore-tests --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/tools" firebase-tools@14.22.0 --no-fund --no-audit
+          printf '{"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"ui":{"enabled":false}}}' > .demo-qa.json
+          "$RUNNER_TEMP/tools/node_modules/.bin/firebase" emulators:exec --config .demo-qa.json --only firestore --project demo-fynlo "node firestore-tests/recovery.rules.test.mjs && node firestore-tests/incremental.rules.test.mjs && node firestore-tests/backups.rules.test.mjs"
