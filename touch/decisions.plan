@@ -1,0 +1,5 @@
+duplicate1;Transfer recorded;start>Transfer>$#2=444>@preview>!Transfer balance
+duplicate2;Transfer recorded;Transfer>$#2=444>@preview>!Transfer balance
+confirm-review;Review saved;Book check>Review this warning>$=Statement verified>!Confirmed
+verified;;start>Book check>Verified>:800>@confirmed>+~Statement verified
+checkExtra;;start>Menu>Settings>Review & safety>down

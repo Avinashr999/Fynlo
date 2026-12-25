@@ -1,0 +1,7 @@
+#slow
+account2x1;Account added;start>Add Account>$=Pocket1>$#-1=0>!Save Account
+account-deletex1;Account deleted;start>hold Pocket1>Delete account>!Delete
+account2x2;Account added;start>Add Account>$=Pocket2>$#-1=0>!Save Account
+account-deletex2;Account deleted;start>hold Pocket2>Delete account>!Delete
+account2x3;Account added;start>Add Account>$=Pocket3>$#-1=0>!Save Account
+account-deletex3;Account deleted;start>hold Pocket3>Delete account>!Delete
