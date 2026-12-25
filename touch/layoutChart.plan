@@ -1,0 +1,7 @@
+dayone;Valuation saved;Invest>Actions for Sample index fund>Update value>$=15200>Pick date>~December 23, 2026>Use date>!Save valuation
+daytwo;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>Pick date>~December 24, 2026>Use date>!Save valuation
+daythree;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15900>@ready>!Save valuation
+plot;;start>Invest>Actions for Sample index fund>Valuation history>:650
+holding;;start>Invest>Details for Sample index fund
+drop;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=14300>!Save valuation
+loss;;start>Invest>Details for Sample index fund

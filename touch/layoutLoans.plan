@@ -1,0 +1,5 @@
+rate;Loan updated;Sample borrower>Edit>$#3=12>!Save changes
+loan;;start>Sample borrower>@first>down>@next>down
+pay;;start>Sample borrower>Collect payment>Select>Interest only>$#1=5>@first>Current interest>@choice>Current interest>@period>down
+debtRate;Debt updated;start>Loans>Owed>Sample lender>Edit>$#4=12>!Save changes
+debt;;start>Loans>Owed>Sample lender>@first>down

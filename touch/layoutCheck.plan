@@ -1,0 +1,7 @@
+transfer1;Transfer recorded;start>Transfer>$#2=444>!Transfer balance
+transfer2;Transfer recorded;Transfer>$#2=444>!Transfer balance
+check;;Book Check>@first>down>@next>down
+month;;start>Reports>Monthly Summary
+interest;;start>Reports>:700>down>Interest Income
+flow;;start>Reports>Money Flow
+profit;;start>Reports>Profit & Loss

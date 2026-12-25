@@ -1,0 +1,8 @@
+transfer;;Transfer>$#2=2500>:450
+cash;;start>Demo Cash>@first>~All dates>2026-12
+review;;start>Financial review>@first>down
+clear;;start>Book Check>@first>down
+project;Project saved;start>Menu>Manage Projects>New Project>$=Business>!Create Project
+ledger;;start>Switch ledger
+private;;start>Hide balances
+expense;;fresh>Expense>$=850>Select expense type>Food>@top>down>@more>down

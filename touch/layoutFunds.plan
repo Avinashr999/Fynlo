@@ -1,0 +1,6 @@
+portfolio;;Invest>@first>Actions for Sample index fund
+empty;;start>Invest>~Archived (
+add;;start>Invest>~Add investment>$=Index fund>Asset Type|Stocks>~Mutual>$#2=2500>@first>down
+newfund;Investment added;start>Invest>~Add investment>$=Bond fund>Asset Type|Stocks>~Mutual>$#2=1000>!Save investment
+group;;start>Invest>@first>down
+fold;;start>Invest>Hide holdings>@closed>Show holdings

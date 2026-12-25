@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [earlyDebt]
+        plan: [layoutNav, layoutMoney, layoutFunds, layoutChart, layoutLoans, layoutCheck, layoutForms]
     steps:
       - uses: actions/checkout@v4
         with:

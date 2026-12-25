@@ -1,0 +1,6 @@
+expense;;Expense>$=850>Select expense type>Food>@first>down>@second>down
+fund;;start>Invest>~Add investment>$=Index fund>$#2=2500>@first>down
+pay;;start>Sample borrower>Collect payment>Select>Principal only>$#1=1600>@first>down
+add;;start>Add>@initial>down
+holding;;start>Invest>Actions for Sample index fund>Details & proof
+all;;start>Menu>Settings>Review & safety
