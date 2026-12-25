@@ -42,10 +42,11 @@ class HistoryIntegrationTest {
 
     @Test fun ledgerRoundTrip() = runBlocking {
         check(Build.HARDWARE in listOf("ranchu","goldfish") && app.authManager.userId.isEmpty())
+        val name = "history-qa-" + java.util.UUID.randomUUID()
         val fb = FirebaseApp.initializeApp(app, FirebaseOptions.Builder()
             .setProjectId("demo-fynlo").setApplicationId("1:123456789000:android:abcdefabcdef1234567890")
-            .setApiKey("demo-fynlo-local-emulator-only").build(),"history-qa")
-        check(fb.name == "history-qa" && fb.options.projectId=="demo-fynlo")
+            .setApiKey("demo-fynlo-local-emulator-only").build(),name)
+        check(fb.name == name && fb.options.projectId=="demo-fynlo")
         val auth = FirebaseAuth.getInstance(fb)
         auth.useEmulator("localhost",9099)
         val fs = FirebaseFirestore.getInstance(fb)
@@ -77,7 +78,8 @@ class HistoryIntegrationTest {
         for ((id,row) in expected) col.document(id).set(values(row)).await()
         val one = Room.inMemoryDatabaseBuilder(app,FynloDatabase::class.java).build()
         val two = Room.inMemoryDatabaseBuilder(app,FynloDatabase::class.java).build()
-        val first=SyncManager(uid,one.dao(),firebaseApp=fb)
+        val directory=java.io.File(app.cacheDir,name).apply { check(mkdir()) }
+        val first=SyncManager(uid,one.dao(),backupDirectory=directory,firebaseApp=fb)
         val second=SyncManager(uid,two.dao(),firebaseApp=fb)
         suspend fun matches(db:FynloDatabase):Boolean {
             val rows=db.dao().getAllNetWorthSnapshotsList()
@@ -97,7 +99,9 @@ class HistoryIntegrationTest {
             listOf(w,p,p2,w2,p3,w4,p4).forEach { one.dao().insertNetWorthSnapshot(it) }
             expected.putAll(mapOf(work(w) to w,p2.date to p2,p3.date+"_cGVyc29uYWw" to p3,
                 p4.date to p4,work(w4) to w4))
-            first.startListening()
+            first.startListening(compareLocal=true)
+            withTimeout(45000) { first.reconcileStartup { auth.currentUser?.uid==uid } }
+            note("PASS initial confirmed read and startup comparison")
             until("same date 2026-12-23 personal 100.01 and work 500.02, both upload orders, legacy occupied date and aliases") {
                 synced(first) && matches(one) && sameCloud()
             }
@@ -128,7 +132,9 @@ class HistoryIntegrationTest {
             val stable=markers()
             FirestoreRepository(uid,fb).publishHistory(listOf(w,p,w2,p2,w3,p3))
             first.stopListening()
-            first.startListening()
+            first.startListening(compareLocal=true)
+            withTimeout(45000) { first.reconcileStartup { auth.currentUser?.uid==uid } }
+            note("PASS warm restart with the saved incremental index")
             until("restart and stale publication do not alter histories") { synced(first) && matches(one) && sameCloud() }
             delay(1300)
             check(markers()==stable && sameCloud() && matches(one) && matches(two))
