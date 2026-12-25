@@ -19,8 +19,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
-import com.google.firebase.Firebase
-import com.google.firebase.firestore.firestore
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.*
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
@@ -38,10 +38,11 @@ class SyncManager(
     private val dao: FynloDao,
     private val preferences: android.content.SharedPreferences? = null,
     private val backupDirectory: java.io.File? = null,
+    private val firebaseApp: FirebaseApp = FirebaseApp.getInstance(),
     private val onRecovered: ((SyncManager) -> Unit)? = null,
 ) {
-    private val db     = Firebase.firestore
-    internal val remote = FirestoreRepository(userId)
+    private val db = FirebaseFirestore.getInstance(firebaseApp)
+    internal val remote = FirestoreRepository(userId, firebaseApp)
     @Volatile private var scope  = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val listeners = ListenerRegistry()
     internal var reminders: ReminderSync? = null
@@ -183,7 +184,7 @@ class SyncManager(
             if (plan.before.userId == userId) {
                 try {
                     withContext(Dispatchers.IO) {
-                        FirestoreRepository(userId).commitCorrection(plan) { job.isActive && scope.isActive }
+                        FirestoreRepository(userId, firebaseApp).commitCorrection(plan) { job.isActive && scope.isActive }
                     }
                 } catch (e: IllegalStateException) {
                     job.ensureActive()
@@ -613,20 +614,11 @@ class SyncManager(
             }.filterNotNull().collect { (server, local) ->
                 try {
                     if (quota.paused || serverHistory.value != server) return@collect
-                    val byDate = local.associateBy { it.date }
-                    val incoming = mutableListOf<NetWorthSnapshot>()
-                    val pending = mutableListOf<NetWorthSnapshot>()
-                    for ((date, row) in server) {
-                        val current = byDate[date]
-                        val winner = preferredHistory(current, row)
-                        if (winner != current) incoming.add(row)
-                        if (winner != row) pending.add(winner)
-                    }
-                    if (incoming.isNotEmpty()) dao.mergeHistory(incoming)
-                    pending.addAll(local.filter { it.date !in server })
-                    if (pending.isNotEmpty()) {
+                    val changes = historyChanges(server, local)
+                    if (changes.incoming.isNotEmpty()) dao.mergeHistory(changes.incoming)
+                    if (changes.pending.isNotEmpty()) {
                         progress.listener("history-upload", SyncStatus.Syncing)
-                        remote.publishHistory(pending)
+                        remote.publishHistory(changes.pending)
                     }
                     if (!quota.paused && serverHistory.value == server) progress.listener("history-upload", null)
                 } catch (e: Exception) {

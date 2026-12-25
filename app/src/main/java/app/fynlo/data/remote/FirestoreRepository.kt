@@ -8,8 +8,8 @@ import app.fynlo.data.local.FynloDao
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import com.google.firebase.Firebase
-import com.google.firebase.firestore.firestore
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
@@ -21,9 +21,12 @@ import kotlinx.serialization.json.*
  * All models are @Serializable, so we convert them via kotlinx.serialization
  * to Map<String, Any> which Firestore accepts natively.
  */
-class FirestoreRepository(private val userId: String) {
+class FirestoreRepository(
+    private val userId: String,
+    private val firebaseApp: FirebaseApp = FirebaseApp.getInstance(),
+) {
 
-    private val db = Firebase.firestore
+    private val db = FirebaseFirestore.getInstance(firebaseApp)
     internal val checks = ChangedRecords()
     private val inFlight = InFlightWrites(checks)
 
@@ -33,7 +36,7 @@ class FirestoreRepository(private val userId: String) {
         inFlight.submit(ref.parent.id, ref.id, fields) { current ->
             retryCloudWrite {
                 currentCoroutineContext().ensureActive()
-                check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
+                check(com.google.firebase.auth.FirebaseAuth.getInstance(firebaseApp).currentUser?.uid == userId)
                 if (current()) {
                     val batch = db.batch()
                     if (fields == null) batch.delete(ref) else batch.set(ref, fields)
@@ -85,7 +88,7 @@ class FirestoreRepository(private val userId: String) {
         check(plan.before.userId == userId && userId.isNotBlank())
         val rows = plan.cloudRows()
         check(rows.any { it.collection == "audit_events" && it.id == plan.id })
-        fun verifySession() = check(active() && com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
+        fun verifySession() = check(active() && com.google.firebase.auth.FirebaseAuth.getInstance(firebaseApp).currentUser?.uid == userId)
         val marker = col("audit_events").document(plan.id)
         retryCloudWrite {
             verifySession()
@@ -265,16 +268,19 @@ class FirestoreRepository(private val userId: String) {
                 val job = currentCoroutineContext()
                 db.runTransaction { tx ->
                     job.ensureActive()
-                    check(com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid == userId)
-                    val docs = batch.map { row -> row to tx.get(col(HISTORY).document(row.historyKey())) }
+                    check(com.google.firebase.auth.FirebaseAuth.getInstance(firebaseApp).currentUser?.uid == userId)
+                    // Read both possible IDs inside the transaction, before any writes.
+                    // A second device may have claimed the date since our last listener event.
+                    val collection = col(HISTORY)
+                    val stored = mutableMapOf<String, NetWorthSnapshot>()
+                    for (id in batch.flatMap { listOf(it.date, it.scopedHistoryKey()) }.distinct()) {
+                        tx.get(collection.document(id)).data?.let { stored[id] = historyDocument(id, it) }
+                    }
                     val changed = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Boolean>>()
-                    for ((row, doc) in docs) {
-                        val stored = doc.data?.let { historyDocument(doc.id, it) }
-                        val winner = preferredHistory(stored, row)
-                        if (winner != stored) {
-                            changed.add(doc.reference to false)
-                            tx.set(doc.reference, winner.toFirestoreMap())
-                        }
+                    for ((id, winner) in historyWrites(stored, batch)) {
+                        val ref = collection.document(id)
+                        changed.add(ref to false)
+                        tx.set(ref, winner.toFirestoreMap())
                     }
                     tx.mark(changed)
                     Unit
