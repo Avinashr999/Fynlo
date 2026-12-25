@@ -58,10 +58,10 @@ public class FynloUpdate {
     }
     private static String certificate(Path apk) throws Exception {
         String out = run("APK signature verification failed.",JAVA.toString(),"-jar",signer.toString(),"verify","--print-certs",apk.toString());
-        Matcher m = Pattern.compile("(?im)^Signer #\\d+ certificate SHA-256 digest: ([a-f0-9]{64})[ \\t]*$").matcher(out);
+        Matcher m = Pattern.compile("(?im)^(?:V[1-4](?:[.]1)? )?Signer(?: #\\d+)?:? certificate SHA-256 digest: ([a-f0-9]{64})[ \\t]*$").matcher(out);
         require(m.find(),"No verified Android signing certificate.");
         String cert = m.group(1).toLowerCase(Locale.ROOT);
-        require(!m.find(),"Multiple APK signers. Review the original signing configuration.");
+        while (m.find()) require(cert.equalsIgnoreCase(m.group(1)),"Multiple APK signers. Review the original signing configuration.");
         return cert;
     }
     private static int inspect(Path apk, boolean update) throws Exception {
