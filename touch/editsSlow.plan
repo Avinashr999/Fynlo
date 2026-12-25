@@ -1,0 +1,5 @@
+#slow
+project;Project saved;start>Menu>Manage Projects>New Project>$=Second>!Create Project
+project-check;;start>Menu>Manage Projects
+project-delete;Project deleted;Delete project>!Delete
+goal;Goal saved;fresh>Menu>Savings goals>Add First Goal>$=Holiday>$#1=9000>!Save goal

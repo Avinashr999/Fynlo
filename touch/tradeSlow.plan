@@ -1,0 +1,4 @@
+#slow
+business-capital;Investment added;Invest>~Add investment>$=Shop>Asset Type|Stocks>Business>$#2=700>@chosen>!Save investment
+value;Valuation saved;start>Invest>Actions for Shop>Update value>$=900>!Save valuation
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation

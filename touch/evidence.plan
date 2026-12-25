@@ -1,0 +1,9 @@
+duplicate1;Transfer recorded;start>Transfer>$#2=444>@preview>!Transfer balance
+duplicate2;Transfer recorded;Transfer>$#2=444>@preview>!Transfer balance
+book-review;Review saved;Book check>@review>Review this warning>!Review later
+duplicate-decision;Both entries kept;start>Book Check>!Separate purchase
+history;;Verified>@decision
+dated;Transfer recorded;fresh>Transfer>$#2=51>Pick date>~December 24, 2026>Use date>+~24-12-2026>@result>!Transfer balance
+dated-read;;start>Demo Cash>+~24-12-2026>@saved
+privacy;;fresh>Hide balances>+~Hidden
+privacy-reopen;;start>+~Hidden

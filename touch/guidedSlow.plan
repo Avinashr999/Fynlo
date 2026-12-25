@@ -1,0 +1,4 @@
+#slow
+guided-Received;Income recorded;Add>:750>I earned>$=1540>Select income type>Salary>down>!Save income
+guided-Spent;Expense saved;start>Add>:750>I spent>$=82>Select expense type>Food>down>!Save expense
+guided-Borrowed;Debt added;start>Add>:750>I borrowed>Type lender name manually instead>$#1=Renu>$=2560>!Add debt

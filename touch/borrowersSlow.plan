@@ -1,0 +1,3 @@
+#slow
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>!Save changes
+loan-waiver;Interest waived;start>Sample borrower>More actions>Waive interest>$=20>!Waive Interest#-1

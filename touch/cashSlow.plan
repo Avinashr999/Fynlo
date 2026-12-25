@@ -1,0 +1,6 @@
+#slow
+expense;Expense saved;Expense>$=850>Select expense type>Food>!Save expense
+income;Income recorded;Add>I earned>$=1370>Select income type>Salary>!Save income
+delete-many;Entries deleted;fresh>Menu>Transaction history>hold Sample lunch>@list>Sample salary>~Delete (2>!Delete all
+correct;Changes saved and checked;fresh>Demo Cash>Sample lunch>@entry>Edit>@fields>$=290>Preview changes>@impact>:400>!Back up and apply
+delete;Entry deleted;start>Demo Cash>Sample lunch>Delete>!Delete

@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [edits3, files3, cash3, office3, borrowers3, payments3, debt3, holdings3, trade3, archive3, pair3, guided3, checks3, design3, screen3, boundary3, flows3]
+        plan: [cashSlow, filesSlow, editsSlow, officeSlow, peopleSlow, archiveSlow, borrowersSlow, paymentsSlow, guidedSlow, holdingsSlow, tradeSlow, pairSlow, debtSlow, views, evidence]
     steps:
       - uses: actions/checkout@v4
         with:

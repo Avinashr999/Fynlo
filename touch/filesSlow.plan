@@ -1,0 +1,4 @@
+#slow
+proof;Proof attached;start>Sample borrower>Attach>:1000>Show roots>Downloads>:800>?List view>:800>@picker>!PreviewProof.txt
+proof-delete;Proof removed;start>Sample borrower>+~text/plain>@proof>!rightof
+month-close;Month closed;fresh>Menu>Settings>Review & safety>:700>down>:800>Monthly close>@dialog>Earlier month>!Close Month

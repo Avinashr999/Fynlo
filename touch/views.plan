@@ -1,0 +1,9 @@
+accountfilter;;start>Demo Cash>~All dates>@months>2026-12>+~2026-12 · 2
+accountreset;;~2026-12 ·>All dates>+~All dates ·
+details;;start>Invest>Actions for Sample index fund>Details & proof
+loss;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=14300>!Save valuation
+lower;;start>Invest>Details for Sample index fund
+collapse;;start>Invest>Hide holdings>@folded>Show holdings>+~Sample index fund
+privacy;;start>Hide balances>+~Hidden
+private-reopen;;start>+~Hidden
+unhide;;Show balances>+~74,060

@@ -1,0 +1,3 @@
+#slow
+writeoff;Loan written off;start>Sample borrower>More actions>Write off>!Write off
+debt-delete;Debt deleted;start>Loans>Owed>Sample lender>More actions>Delete>!Delete
