@@ -7,11 +7,10 @@ on:
       - 'preview/**'
 permissions:
   contents: read
-  actions: read
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,17 +19,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/download-artifact@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Build a test-signed APK
+        run: bash gradlew :app:assembleProdDebug --no-daemon
+      - name: Verify signature and offline sandbox
+        run: |
+          set -eu
+          mkdir -p delivery checks
+          apk=delivery/Fynlo-Preview.apk
+          cp app/build/outputs/apk/prod/debug/*.apk "$apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$sdk/apksigner" verify --verbose --print-certs "$apk" | tee checks/signature.txt
+          "$sdk/aapt" dump badging "$apk" > checks/badging.txt
+          "$sdk/aapt" dump permissions "$apk" > checks/permissions.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > checks/manifest.xml
+          python3 preview/verify.py
+          (cd delivery && sha256sum Fynlo-Preview.apk) | tee checks/SHA256SUMS
+      - uses: actions/upload-artifact@v4
         with:
           name: Fynlo-Preview
-          run-id: 51711059629
-          github-token: ${{ github.token }}
-      - name: Confirm identical APK
-        run: |
-          echo '01266dc43b353613662910f18c6390924ded897fe08a1491c48d4add12264aab  delivery/Fynlo-Preview.apk' | sha256sum -c -
-          python3 preview/verify.py
+          path: |
+            delivery/Fynlo-Preview.apk
+            checks/
+          retention-days: 3
+          if-no-files-found: error
       - name: Check launch and entry on a disposable Android emulator
-        timeout-minutes: 9
+        timeout-minutes: 13
         run: bash preview/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
@@ -39,4 +55,3 @@ jobs:
           path: phone-check/
           retention-days: 2
           if-no-files-found: warn
-
