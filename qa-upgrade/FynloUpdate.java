@@ -9,8 +9,8 @@ import java.util.regex.*;
 import java.util.stream.Stream;
 
 public class FynloUpdate {
-    private static final String EXPECTED = "c6f3ca47497603121bbf1dcd49f0fe95e97345dc18dbebec8142d7a0afb6c495";
-    private static final String NAME = "Fynlo-3.3.44";
+    private static final String EXPECTED = "5e6b558090afdf55d7095bec59f80753d61bfc09bfcd30b224039aa478648f71";
+    private static final String NAME = "Fynlo-3.3.46";
     private static final String PROJECT = "com-example-cashmemo-37d57";
     private static final String FIREBASE_APP = "1:1016532477819:android:cf5158f47e54b208a43fde";
     private static final String EXE = System.getProperty("os.name").startsWith("Windows") ? ".exe" : "";
@@ -74,8 +74,8 @@ public class FynloUpdate {
         System.out.println((update ? "Update" : "Installed app")+"   "+m.group(2)+"   build "+code);
         require(info.contains("application-debuggable"),"The installed build needs its original release signing workflow. This kit is for prodDebug only.");
         require(info.contains("android.permission.INTERNET"),"Missing internet permission.");
-        if (update) require(code==287 && m.group(2).equals("3.3.44"),"Unexpected update version.");
-        else require(code < 287,"The installed app is the same build or newer. No downgrade will be prepared.");
+        if (update) require(code==289 && m.group(2).equals("3.3.46"),"Unexpected update version.");
+        else require(code==279 && m.group(2).equals("3.3.39"),"Only the original Fynlo 3.3.39 (279) is supported. Leave the installed app in place.");
         try (var z = new java.util.zip.ZipFile(apk.toFile())) {
             var e = z.getEntry("resources.arsc");
             require(e != null && e.getSize() > 0 && e.getSize() < 67108864, "Cannot check app resources.");
