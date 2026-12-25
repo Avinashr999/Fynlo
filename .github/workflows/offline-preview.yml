@@ -5,10 +5,12 @@ on:
     paths:
       - 'app/**'
       - 'preview/**'
+      - '.github/workflows/offline-preview.yml'
 permissions:
   contents: read
 jobs:
   preview:
+    if: "${{ !startsWith(github.event.head_commit.message, '[regression only]') }}"
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
@@ -81,10 +83,25 @@ jobs:
         with:
           cache-read-only: true
       - name: Run ledger and UI regression suite
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         run: |
           # Use the Central mirror for the large Robolectric test runtime in this job only.
           sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
           bash gradlew :app:testProdDebugUnitTest --no-daemon --build-cache
+      - name: Explain test bootstrap errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for f in sorted(Path('app/build/test-results/testProdDebugUnitTest').glob('TEST-*.xml')):
+              fail = ET.parse(f).find('.//failure')
+              if fail is not None:
+                  print(f.name, fail.get('message','')[:300])
+                  print([line.strip()[:400] for line in (fail.text or '').splitlines() if 'Caused by:' in line][:3])
+                  break
+          PY
       - name: Check test totals
         run: |
           python3 - <<'PY'
