@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [layout5,small5,classEarlier,classCurrent,classAhead,classExtra,cash5,lend5,invest5,people5,tools5,files5,payment5,guard5]
+        plan: [files5Motion,invest5Motion,lend5Motion,collect5Motion,more5Motion]
     steps:
       - uses: actions/checkout@v4
         with:

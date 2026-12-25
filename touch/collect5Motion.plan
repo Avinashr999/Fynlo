@@ -1,0 +1,4 @@
+#slow
+loan-edit;Loan updated;Sample borrower>Edit>:1150>$#3=48>@rate>!Save changes
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>:950>Select>Interest only>:650>@amount>$=1>@options>Review collection>!Confirm collection
+account;Account added;fresh>Add Account>$=0>$#1=Reserve>@form>!Save Account
