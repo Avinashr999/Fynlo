@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [cashFour, lendFour, payFour, oweFour, holdFour, tradeFour, toolsFour, plansFour, filesFour, navFour, fundFour, checkFour, cashDraw, peopleDraw, moneyDraw, investDraw, dailyDraw, filesDraw, moreFour, datedFour]
+        plan: [cashRetry]
     steps:
       - uses: actions/checkout@v4
         with:

@@ -1,0 +1,5 @@
+expense;Expense saved;:1300>Expense>:1450>$=850>Select expense type>Food>!Save expense
+income;Income recorded;start>Add>:650>I earned>:1350>$=1370>Select income type>Salary>!Save income
+transfer;Transfer recorded;start>Transfer>:1250>$=90>@preview>@details>Review transfer>!Confirm transfer
+statement-check;Statement check saved;start>Demo Cash>Reconcile account>:1150>$#1=4555>:950>!Save check on this device
+reopen;;start>Demo Cash>@first>down
