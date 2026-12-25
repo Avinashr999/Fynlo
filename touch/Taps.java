@@ -12,7 +12,7 @@ import java.util.regex.*;
 import static android.os.SystemClock.*;
 
 public class Taps extends Instrumentation {
-  static final String APP="app.fynlo.preview.light6", ACT=APP+"/app.fynlo.MainActivity";
+  String APP="app.fynlo.preview.light6", ACT=APP+"/app.fynlo.MainActivity";
   UiAutomation ui;
   File dir;
   PrintWriter log;
@@ -33,7 +33,15 @@ public class Taps extends Instrumentation {
     static String string(CharSequence s){return s==null?"":s.toString().trim().replaceAll("\\s+"," ");}
     public String toString(){return (enabled?"":"X")+(edit?"$":"")+(click?"*":"")+(scroll?"^":"")+text+(desc.isEmpty()?"":"["+desc+"]")+"@"+box.centerX()+","+box.centerY();}
   }
-  public void onCreate(Bundle data){super.onCreate(data);start();}
+  void usePreview(boolean prior){
+    APP = prior ? "app.fynlo.preview.light5" : "app.fynlo.preview.light6";
+    ACT = APP + "/app.fynlo.MainActivity";
+  }
+  public void onCreate(Bundle data){
+    super.onCreate(data);
+    usePreview(data != null && "yes".equals(data.getString("previous")));
+    start();
+  }
   void say(String s){log.println(s);log.flush();}
   void visit(AccessibilityNodeInfo obj,int depth){
     if(obj==null||depth>55)return;
@@ -216,6 +224,9 @@ public class Taps extends Instrumentation {
         }
         for(Sample f:batch){image(f.b,"launch"+f.at,false);f.b.recycle();}
         sleep(1200);continue;
+      }
+      if(token.equals("priorPreview")||token.equals("currentPreview")){
+        usePreview(token.equals("priorPreview"));launch(false);continue;
       }
       if(token.equals("start")||token.equals("fresh")){launch(token.equals("fresh"));continue;}
       if(token.equals("back")){back();continue;}

@@ -1,3 +1,6 @@
 later;;:1350>Switch ledger>:1050>Interest review>:1200>Book Check>:1150>~Mira>:1300>~Review interest>:1000>Current period>Decide later>:1000>@nochange
 again;;start>Switch ledger>:1250>Interest review>:1300>Book Check>:1150>@pending>~Mira>:1200>~Review interest>:1300>Extra interest>Review change>:1600>@decline>Close>:1050>@unchanged
 after;;start>Switch ledger>:1100>Interest review>:1100>@after>Book Check>:1400>@unresolved
+#slow
+deadline;Changes saved and checked;fresh>:1650>Switch ledger>:1100>Interest review>:1450>Book Check>:1150>~Mira>:1300>~Review interest>:1200>Earlier period>:800>Period ends>:1200>@month>Change to next month>:1200>@current>~December 22>Use date>:1050>@end>Review change>:1350>@preview>!Back up and apply
+sameDayPost;;OK>:1200>@result

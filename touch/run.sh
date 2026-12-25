@@ -64,8 +64,26 @@ adb shell getprop ro.build.version.release > "$out/os.txt"
 adb shell settings get system font_scale >> "$out/os.txt"
 adb shell wm size
 adb shell wm density
-adb install delivery/Fynlo-Preview-6.apk
 adb install probe.apk
+if [[ "$1" == separate* ]]; then
+  prior=prior/delivery/Fynlo-Preview-5.apk
+  echo "fa60978ef761878d2b578828901e1785befd2a5340d72f1d7db34068a07d4a61  $prior" | sha256sum -c -
+  adb install "$prior"
+  adb shell am start -W -n app.fynlo.preview.light5/app.fynlo.MainActivity
+  sleep 6
+  dir=/sdcard/Android/data/qa.fynlo.probe/files
+  adb shell mkdir -p "$dir"
+  adb push touch/prior.plan "$dir/plan.txt"
+  timeout 90 adb shell am instrument -w -r -e previous yes qa.fynlo.probe/.Taps
+  adb pull "$dir/checks/trace.txt" "$out/previous.log"
+  grep -q 'RESULT oldExpense LABEL' "$out/previous.log"
+  adb shell am force-stop app.fynlo.preview.light5
+fi
+adb install delivery/Fynlo-Preview-6.apk
+if [[ "$1" == separate* ]]; then
+  adb shell pm list packages -U | grep 'app.fynlo.preview.light' | tee "$out/packages.txt"
+  [[ "$(awk '{print $2}' "$out/packages.txt" | sort -u | wc -l)" == 2 ]]
+fi
 if [[ "$1" == files* ]]; then
   printf 'Demo proof for UI testing' > PreviewProof.txt
   printf 'Date,Description,Amount,Category\n2026-12-22,Taxi,-85,Transport\n2026-12-23,Fee,1700,Salary\n' > Demo.csv
