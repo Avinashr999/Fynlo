@@ -1,0 +1,12 @@
+#slow
+budget;Budget saved;Menu>Budgeting>Add First Budget>Choose category>Food>$#1=2500>@typed>!Save budget
+budget-edit;Budget saved;Add Budget>Choose category|Food>Food>$#1=2900>!Save budget
+budget-delete;Budget deleted;start>Menu>Budgeting>Delete budget>!Delete
+goal;Goal saved;start>Menu>Savings goals>Add First Goal>$=Holiday>$#1=9000>!Save goal
+goal-delete;Goal deleted;start>Menu>Savings Goals>Delete goal>!Delete
+recurring;Recurring entry saved;start>Menu>Recurring Transactions>Add First Recurring>$#1=132>$=Subscription>Select expense type>Food>Select account>Demo Cash>Daily>@typed>!Save recurring entry
+recurring-post;1 recurring entry posted;!Run Now
+recurring-delete;Recurring entry deleted;start>Menu>Recurring Transactions>Delete recurring entry>!Delete
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Ravi>!Save contact
+person-edit;Contact updated;More>Edit>$=Ravi Kumar>!Update contact
+person-delete;Contact deleted;start>Menu>Contact Book>More>Delete>!Delete

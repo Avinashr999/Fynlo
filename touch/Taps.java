@@ -18,6 +18,7 @@ public class Taps extends Instrumentation {
   PrintWriter log;
   int w,h,round;
   String test;
+  boolean slow;
   ArrayList<Node> nodes=new ArrayList<>();
   static class Node{
     String text,desc,clazz;
@@ -147,6 +148,7 @@ public class Taps extends Instrumentation {
     dump("FORM");shot("form");
     if(!action.enabled)throw new Exception("disabled "+action);
     if(match("~"+expected)!=null)say("Before label present "+expected);
+    if(slow){shell("settings put global animator_duration_scale 2.5");sleep(340);say("Extra slow-motion inspection");}
     tap(action);
     long started=uptimeMillis();
     List<Sample> frames=new ArrayList<>();
@@ -156,15 +158,16 @@ public class Taps extends Instrumentation {
       Bitmap bmp=ui.takeScreenshot();
       if(bmp!=null&&frames.size()<50)frames.add(new Sample(bmp,(int)dt));
       else if(bmp!=null)bmp.recycle();
-      if(label==null && dt>1140){
+      if(label==null && dt>(slow?1450:1140)){
         read();Node n=match("~"+expected);
         if(n!=null && pkg.equals(APP)){
           label=n.box;observed=n.text; first=uptimeMillis()-started;dump("MESSAGE");}
       }
       if(frames.size()>=49 && first>=0 && dt>first+420)break;
-      sleep(6);
+      sleep(slow?18:6);
     }
     read();
+    if(slow){shell("settings put global animator_duration_scale 1");}
     Node finalText=match("~"+expected);
     if(finalText!=null&&pkg.equals(APP)){label=finalText.box;observed=finalText.text;}
     dump("VISIBLE");
@@ -223,6 +226,7 @@ public class Taps extends Instrumentation {
       say("Display "+w+"x"+h);
       BufferedReader input=new BufferedReader(new FileReader(new File(getContext().getExternalFilesDir(null),"plan.txt")));
       String line;while((line=input.readLine())!=null){
+        if(line.equals("#slow")){slow=true;continue;}
         if(line.trim().isEmpty()||line.startsWith("#"))continue;
         try{run(line);}catch(Throwable e){say("BLOCKED "+test+" "+e);e.printStackTrace(log);read();dump("LAST");shot("blocked");}
       }

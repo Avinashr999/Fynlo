@@ -1,0 +1,12 @@
+#slow
+expense;Expense saved;Expense>$=125>Select expense type>Food>!Save expense
+transfer;Transfer recorded;Transfer>$#-1=80>!Transfer balance
+account-old;Account added;start>Add Account>$#2=0>$=Old>!Save Account
+account;Account added;start>Add Account>$#2=0>$=Spare>!Save Account
+statement-check;Statement check saved;start>Demo Cash>Reconcile account>$#1=4555>:950>!Save check on this device
+period;Collection period saved;start>Sample borrower>Change collection period>Today>!Apply period
+default;Loan status updated;start>Sample borrower>More actions>Mark NPA>!Mark NPA
+restore;Loan restored;start>Loans>Sample borrower>More actions>Restore active>!Restore
+writeoff;Loan written off;start>Sample borrower>More actions>Write off>!Write off
+loan-delete;Loan deleted;fresh>Sample borrower>More actions>Delete>!Delete
+debt-delete;Debt deleted;start>Loans>Owed>Sample lender>More actions>Delete>!Delete

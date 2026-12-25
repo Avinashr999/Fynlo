@@ -1,0 +1,12 @@
+#slow
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>@rate>!Save changes
+collect-principal;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Principal only>$#1=50>!~Record ₹
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>!~Record ₹
+collect-both;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest and principal>$#1=50>!~Record ₹
+debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+debt-principal;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Principal only>$#1=70>!~Pay ₹
+debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>!~Pay ₹
+debt-both;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest and principal>$#1=70>!~Pay ₹
+asset-source;Investment added;start>Add>I invested>$=GoldLot>$#2=1300>!Save investment
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=600>~Credit to>Demo Bank>Preview impact>!Back up and apply

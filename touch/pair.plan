@@ -1,0 +1,10 @@
+person;Contact saved;Menu>Contact Book>Add Contact>$=Rani>!Save contact
+loan-for-settlement;Loan added;start>Loans>~Add loan>$=125>Borrower#-1>Rani>!Add loan
+collect-settlement;Payment recorded;start>Loans>Rani>:980>Collect payment>Full settlement>!~Record ₹
+debt-for-settlement;Debt added;start>Loans>Owed>~Add debt>Type lender name manually instead>$#1=Ajay>$=93>!Add debt
+debt-settlement;Repayment recorded;start>Loans>Owed>Ajay>:850>Make payment>Full settlement>!~Pay ₹
+person2;Contact saved;fresh>Menu>Contact Book>Add Contact>$=Nandu>!Save contact
+lend;Loan added;start>Loans>~Add loan>$=1500>Borrower#-1>Nandu>!Add loan
+lend2;Loan added;start>Loans>~Add loan>$=2500>Borrower#-1>Nandu>!Add loan
+split-receipt;Changes saved and checked;start>Loans>Nandu>:900>Collect payment>~Split one receipt>$=100>~Principal ₹1,500>Select>Principal only>$#1=60>~Next with ₹>~Principal ₹2,500>Select>Principal only>$#1=40>~Preview split ₹>:900>down>!Back up and apply
+asset-source;Investment added;start>Add>I invested>$=GoldLot>$#2=1300>!Save investment
