@@ -39,3 +39,12 @@ timeout 40 adb install delivery/Fynlo-Preview-2.apk
 adb shell am start -W -n app.fynlo.preview.light2/app.fynlo.MainActivity
 sleep 9
 python3 preview/tap.py
+pkg=app.fynlo.preview.light2
+adb shell am force-stop "$pkg"
+adb install app/build/outputs/apk/androidTest/prod/debug/*.apk
+adb logcat -c
+timeout 570 adb shell am instrument -w -r -e class app.fynlo.PreviewReceiptTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee phone-check/test.txt || true
+adb logcat -d -s FynloCheck:I >phone-check/receipts.log
+adb pull "/sdcard/Android/data/$pkg/files/." phone-check/evidence/ || :
+cat phone-check/receipts.log
+grep -F 'OK (' phone-check/test.txt

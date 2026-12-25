@@ -77,7 +77,7 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
                     skipped++
                 }
             }
-            if (posted > 0) ctx.onEntry(EntrySaved("$posted recurring entries posted", ledger = project))
+            if (posted > 0) ctx.onEntry(EntrySaved(if (posted == 1) "1 recurring entry posted" else "$posted recurring entries posted", ledger = project))
             if (posted == 0 || skipped > 0) recurringFeedback(posted, skipped, automatic)?.let(ctx.showFeedback)
         }
     }

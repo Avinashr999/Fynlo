@@ -10,7 +10,7 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 24
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,7 +23,7 @@ jobs:
         with:
           cache-read-only: false
       - name: Build a test-signed APK
-        run: bash gradlew :app:assembleProdDebug --build-cache --no-daemon
+        run: bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache --no-daemon
       - name: Verify signature and offline sandbox
         run: |
           set -eu
@@ -46,7 +46,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
       - name: Check launch and entry on a disposable Android emulator
-        timeout-minutes: 13
+        timeout-minutes: 16
         run: bash preview/smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
