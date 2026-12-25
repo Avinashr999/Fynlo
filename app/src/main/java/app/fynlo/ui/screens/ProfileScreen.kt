@@ -260,7 +260,7 @@ fun ProfileScreen(
                     Text(
                         if (isGoogle) presentation.message
                         else if (signingIn) "Opening Google sign-in..."
-                        else "Device-only. Sign in to start cloud backup.",
+                        else "Sample data stays on this device. Cloud sync is off.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -274,7 +274,7 @@ fun ProfileScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     startGoogleSignIn()
                 },
-                enabled = !signingIn,
+                enabled = false,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
@@ -286,7 +286,7 @@ fun ProfileScreen(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("Sign in with Google", fontWeight = FontWeight.SemiBold)
+                    Text("Offline preview", fontWeight = FontWeight.SemiBold)
                 }
             }
             if (signInError.isNotBlank()) {

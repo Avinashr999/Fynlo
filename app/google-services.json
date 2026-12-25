@@ -1,60 +1,26 @@
 {
   "project_info": {
-    "project_number": "1016532477819",
-    "project_id": "com-example-cashmemo-37d57",
-    "storage_bucket": "com-example-cashmemo-37d57.firebasestorage.app"
+    "project_number": "123456789012",
+    "project_id": "demo-fynlo-preview",
+    "storage_bucket": "demo-fynlo-preview.appspot.com"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:1016532477819:android:cf5158f47e54b208a43fde",
+        "mobilesdk_app_id": "1:123456789012:android:1234567890abcdef1234567890abcdef",
         "android_client_info": {
-          "package_name": "app.fynlo"
+          "package_name": "app.fynlo.preview.light"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "1016532477819-foiep9sckngkn6k3qc17gg4tacjek5mq.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "app.fynlo",
-            "certificate_hash": "aa122e8b0ef4e6823217f105d26d755798b394af"
-          }
-        },
-        {
-          "client_id": "1016532477819-j7in8trmuft1c4e5enekm899ukfb44hp.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "app.fynlo",
-            "certificate_hash": "223d391c0c9aa8710a55a2b41cbf745ccd4b550c"
-          }
-        },
-        {
-          "client_id": "1016532477819-vem3qlbkgar576oq8fapo6o67sa70gcm.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "app.fynlo",
-            "certificate_hash": "9c1df32256f9873898de2f62d7c94b33a7cc20f2"
-          }
-        },
-        {
-          "client_id": "1016532477819-i121rp15tdpsq64ifd705b7mr0ifpqr0.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyBoyGWyGtqo72pZGH6BRi4ZDoN3GmSo34c"
+          "current_key": "A00000000000000000000000000000000000000"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "1016532477819-i121rp15tdpsq64ifd705b7mr0ifpqr0.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }

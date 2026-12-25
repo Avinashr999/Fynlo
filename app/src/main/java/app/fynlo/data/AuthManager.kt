@@ -43,28 +43,8 @@ class AuthManager {
      *    fall back to signInWithCredential with that existing account
      * 3. Already a Google user    -> direct signInWithCredential (re-auth)
      */
-    suspend fun signInWithGoogle(idToken: String): Result<FirebaseUser> {
-        return runCatching {
-            val credential = GoogleAuthProvider.getCredential(idToken, null)
-            val current    = auth.currentUser
-
-            val result = if (current != null && current.isAnonymous) {
-                try {
-                    // Best case: link anonymous data to Google account
-                    current.linkWithCredential(credential).await()
-                } catch (e: FirebaseAuthUserCollisionException) {
-                    // Google account already exists in Firebase —
-                    // sign in directly to that existing account instead
-                    auth.signInWithCredential(credential).await()
-                }
-            } else {
-                auth.signInWithCredential(credential).await()
-            }
-
-            _user.value = result.user
-            result.user!!
-        }
-    }
+    suspend fun signInWithGoogle(idToken: String): Result<FirebaseUser> =
+        Result.failure(IllegalStateException("Sign-in is disabled for the offline preview."))
 
     fun signOut() {
         auth.signOut()

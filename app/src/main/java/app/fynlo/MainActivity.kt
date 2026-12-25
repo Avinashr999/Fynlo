@@ -40,7 +40,15 @@ class MainActivity : FragmentActivity() {
                     val ready by viewModel.isSyncReady.collectAsState()
                     ReportDrawnWhen { ready }
 
-                    MainNavigation(viewModel)
+                    val demoReady by androidx.compose.runtime.produceState(false) {
+                        (application as FynloApplication).preparePreview()
+                        app.fynlo.ui.theme.ThemeController.load(this@MainActivity)
+                        value = true
+                    }
+                    if (demoReady) MainNavigation(viewModel)
+                    else androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) { app.fynlo.ui.components.FynloBrandMark() }
                 }
             }
         }

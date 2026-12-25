@@ -58,7 +58,7 @@ class FynloApplication : Application() {
 
         com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance().apply {
             // Verification: enabled in DEBUG too so test crashes/non-fatals reach Firebase
-            setCrashlyticsCollectionEnabled(true)
+            setCrashlyticsCollectionEnabled(false)
         }
 
         syncManager = SyncManager("", dao)
@@ -70,12 +70,6 @@ class FynloApplication : Application() {
         }
 
         appScope.launch {
-            // Scheduling periodic work initializes the WorkManager subsystem
-            // (its own DB + executors). Kept OFF the main thread so it never
-            // delays the first frame.
-            try { ReminderScheduler.schedule(this@FynloApplication) } catch (e: Exception) {
-                Log.e("FynloApp", "ReminderScheduler.schedule failed: ${e.message}")
-            }
             try {
                 authManager.ensureSignedIn()
                 val uid = authManager.userId

@@ -81,11 +81,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.fynlo"
+        applicationId = "app.fynlo.preview.light"
         minSdk = 26
         targetSdk = 36
         versionCode = 279
-        versionName = "3.3.39"
+        versionName = "3.3.39-preview"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -135,7 +135,8 @@ android {
             )
         }
         debug {
-            isDebuggable = true
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         // Release-shaped build used by :macrobenchmark. Not debuggable
         // (Macrobenchmark refuses to run against a debuggable APK) but the
