@@ -1,0 +1,33 @@
+name: Preview 2 form walk
+on:
+  push:
+    branches: [codex/fynlo-preview-2-form-qa]
+    paths: ['touch/**', '.github/workflows/touch.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  touch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 21
+    strategy:
+      fail-fast: false
+      matrix:
+        plan: [first]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fynlo-Preview-2
+          github-token: ${{ github.token }}
+          run-id: 51718804950
+      - name: Drive the installed app by touch
+        run: bash touch/run.sh "${{ matrix.plan }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-${{ matrix.plan }}
+          path: touch-results/
+          retention-days: 2

@@ -1,0 +1,211 @@
+package qa.fynlo.probe;
+import android.app.*;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.graphics.*;
+import android.view.*;
+import android.view.accessibility.*;
+import android.os.*;
+import android.content.*;
+import java.io.*;
+import java.util.*;
+import java.util.regex.*;
+import static android.os.SystemClock.*;
+
+public class Taps extends Instrumentation {
+  static final String APP="app.fynlo.preview.light2", ACT=APP+"/app.fynlo.MainActivity";
+  UiAutomation ui;
+  File dir;
+  PrintWriter log;
+  int w,h,round;
+  String test;
+  ArrayList<Node> nodes=new ArrayList<>();
+  static class Node{
+    String text,desc,clazz;
+    Rect box=new Rect();
+    AccessibilityNodeInfo obj;
+    boolean edit,scroll,enabled,click;
+    Node(AccessibilityNodeInfo n){
+      obj=n;text=string(n.getText());desc=string(n.getContentDescription()); clazz=string(n.getClassName());
+      edit=n.isEditable()||clazz.endsWith(".EditText"); scroll=n.isScrollable();enabled=n.isEnabled();click=n.isClickable();
+      n.getBoundsInScreen(box);
+    }
+    static String string(CharSequence s){return s==null?"":s.toString().trim().replaceAll("\\s+"," ");}
+    public String toString(){return (enabled?"":"X")+(edit?"$":"")+(click?"*":"")+(scroll?"^":"")+text+(desc.isEmpty()?"":"["+desc+"]")+"@"+box.centerX()+","+box.centerY();}
+  }
+  public void onCreate(Bundle data){super.onCreate(data);start();}
+  void say(String s){log.println(s);log.flush();}
+  void visit(AccessibilityNodeInfo obj,int depth){
+    if(obj==null||depth>55)return;
+    Node n=new Node(obj);
+    if(obj.isVisibleToUser()&&!n.box.isEmpty()&&n.box.centerY()>0&&n.box.centerY()<h &&(n.click||n.edit||n.scroll||!n.text.isEmpty()||!n.desc.isEmpty()))nodes.add(n);
+    for(int i=0;i<obj.getChildCount();i++)visit(obj.getChild(i),depth+1);
+  }
+  String pkg;
+  void read(){
+    nodes.clear();
+    AccessibilityNodeInfo root=ui.getRootInActiveWindow();
+    pkg=root==null?"":String.valueOf(root.getPackageName());
+    visit(root,0);
+  }
+  void dump(String id){say(id+" "+pkg+" "+nodes);}
+  void shell(String cmd)throws Exception{
+    try(FileInputStream in=new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd))){byte[] data=new byte[512];while(in.read(data)>0){}}
+  }
+  void emit(long base,int action,float x,float y){
+    MotionEvent e=MotionEvent.obtain(base,uptimeMillis(),action,x,y,0);
+    e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+    ui.injectInputEvent(e,true);
+    e.recycle();
+  }
+  void tap(Node n){
+    int x=n.box.centerX(),y=n.box.centerY(); long t=uptimeMillis();
+    say("tap "+n);emit(t,0,x,y);sleep(45);emit(t,1,x,y);
+  }
+  void swipe(boolean reverse){
+    Rect bounds=new Rect(0,h/6,w,h*5/6);
+    int big=0;
+    for(Node n:nodes)if(n.scroll&&n.box.height()>h/7&&n.box.height()*n.box.width()>big){bounds=n.box;big=bounds.width()*bounds.height();}
+    float x=bounds.centerX()+bounds.width()*.135f, span=bounds.height()*.245f*(reverse?-1f:1f);
+    float a=bounds.centerY()+span;
+    say("swipe "+bounds+" "+reverse);
+    long t=uptimeMillis();emit(t,0,x,a);
+    for(int i=1;i<=11;i++){sleep(17);emit(t,2,x,a-2*span*i/11);}
+    sleep(95);emit(t,1,x,a-2*span);sleep(430);
+  }
+  Node match(String target){
+    int index=0;
+    if(target.matches(".*#-?[0-9]+$")){int p=target.lastIndexOf('#');index=Integer.parseInt(target.substring(p+1));target=target.substring(0,p);}
+    ArrayList<Node> hits=new ArrayList<>();
+    for(String key:target.split("\\|")){
+      for(Node n:nodes){
+        String t=n.text,d=n.desc;
+        if(key.equals("$")?n.edit:key.equals("*")?n.click:key.startsWith("~")?(t+" "+d).toLowerCase(Locale.ROOT).contains(key.substring(1).toLowerCase(Locale.ROOT)):key.equalsIgnoreCase(t)||key.equalsIgnoreCase(d))hits.add(n);
+      }
+      int i=index<0?hits.size()+index:index;
+      if(i>=0&&i<hits.size())return hits.get(i);hits.clear();
+    }
+    return null;
+  }
+  Node find(String q,int tries)throws Exception{
+    String prev="";
+    for(int k=0;k<=tries;k++){
+      for(int j=0;j<(k==0?4:2);j++){
+        read();
+        Node n=match(q);
+        if(n!=null&&n.box.height()>=12)return n;
+        if(k==0 && j==1 && match("Wait")!=null&&pkg.equals("android")){tap(match("Wait"));sleep(800);}
+        sleep(130);
+      }
+      if(k==tries||prev.equals(nodes.toString()))break;
+      prev=nodes.toString();dump("seek "+q);swipe(false);
+    }
+    if(tries==0)return null;
+    throw new Exception("control missing "+q);
+  }
+  void image(Bitmap b,String key,boolean jpg)throws Exception{
+    if(b==null)return;
+    try(FileOutputStream file=new FileOutputStream(new File(dir,test+"_"+key+(jpg?".jpg":".png")))){
+      b.compress(jpg?Bitmap.CompressFormat.JPEG:Bitmap.CompressFormat.PNG,90,file);
+    }
+  }
+  void shot(String key)throws Exception{
+    Bitmap b=ui.takeScreenshot();image(b,key,false);if(b!=null)b.recycle();
+  }
+  void enter(String target,String value)throws Exception{
+    Node f=find(target,5);tap(f);sleep(320);
+    read();Node focused=null;for(Node n:nodes)if(n.edit&&n.obj.isFocused())focused=n;
+    if(focused==null)focused=f;
+    Bundle a=new Bundle();a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+    if(!focused.obj.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,a))throw new Exception("text refused "+target);
+    say("input "+value);sleep(260);
+    for(AccessibilityWindowInfo window:ui.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){back();break;}
+  }
+  void back(){sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);sleep(460);}
+  void launch(boolean reset)throws Exception{
+    if(reset)shell("pm clear "+APP);
+    shell("am start -S -W -n "+ACT);
+    sleep(750);
+    for(int i=0;i<38;i++){read();if(match("Expense")!=null&&pkg.equals(APP)){sleep(350);return;}
+      if(match("Wait")!=null&&"android".equals(pkg))tap(match("Wait"));sleep(300);}
+    throw new Exception("launch failed");
+  }
+  static class Sample{
+    Bitmap b;int at;
+    Sample(Bitmap x,int t){b=x;at=t;}
+  }
+  void confirm(Node action,String expected)throws Exception{
+    dump("FORM");shot("form");
+    if(!action.enabled)throw new Exception("disabled "+action);
+    if(match("~"+expected)!=null)say("Before label present "+expected);
+    tap(action);
+    long started=uptimeMillis();
+    List<Sample> frames=new ArrayList<>();
+    Rect label=null;String observed="";long first=-1;
+    while(uptimeMillis()-started< (first<0?3300L:Math.max(1200,first+770))){
+      long dt=uptimeMillis()-started;
+      Bitmap bmp=ui.takeScreenshot();
+      if(bmp!=null&&frames.size()<36)frames.add(new Sample(bmp,(int)dt));
+      else if(bmp!=null)bmp.recycle();
+      if(label==null && dt>140){
+        read();Node n=match("~"+expected);
+        if(n!=null && pkg.equals(APP)){
+          label=n.box;observed=n.text; first=uptimeMillis()-started;dump("MESSAGE");}
+      }
+      if(frames.size()>=35 && first>=0 && dt>first+420)break;
+      sleep(14);
+    }
+    read();
+    Node finalText=match("~"+expected);
+    if(finalText!=null&&pkg.equals(APP)){label=finalText.box;observed=finalText.text;}
+    dump("VISIBLE");
+    say("RESULT "+test+" "+(label==null?"UNCONFIRMED":("LABEL "+label.flattenToString()+" "+observed))+" time="+first+" samples="+frames.size());
+    if(!frames.isEmpty())image(frames.get(frames.size()-1).b,"during",false);
+    int y=label==null?0:Math.max(0,label.centerY()-130),dy=label==null?0:Math.min(h-y,260);
+    for(Sample f:frames){
+      if(label!=null&&dy>0 && f.at<=first+575){
+        int x=Math.max(0,label.left-200);
+        Bitmap crop=Bitmap.createBitmap(f.b,x,y,Math.min(280,w-x),dy);
+        image(crop,"t"+f.at,false);crop.recycle();
+      }
+      f.b.recycle();
+    }
+    sleep(Math.max(0,3050-(uptimeMillis()-started)));read();dump("AFTER");shot("after");
+    if(label!=null&&match("~"+expected)!=null)say("LINGERS "+test);
+  }
+  void run(String line)throws Exception{
+    String[] a=line.split(";",3);
+    test=a[0];say("CASE "+line);int pic=0;
+    for(String raw:a[2].split(">")){
+      String token=raw.trim();
+      if(token.isEmpty())continue;
+      if(token.equals("start")||token.equals("fresh")){launch(token.equals("fresh"));continue;}
+      if(token.equals("back")){back();continue;}
+      if(token.equals("down")||token.equals("up")){read();swipe(token.equals("up"));continue;}
+      if(token.startsWith(":")){sleep(Integer.parseInt(token.substring(1)));continue;}
+      if(token.startsWith("@")){sleep(180);read();dump("VIEW "+token);shot("view"+(++pic)+token.substring(1));continue;}
+      if(token.startsWith("$")&&token.contains("=")){int p=token.indexOf('=');enter(token.substring(0,p),token.substring(p+1));continue;}
+      boolean save=token.startsWith("!"),opt=token.startsWith("?"),assertion=token.startsWith("+");
+      String target=(save||opt||assertion)?token.substring(1):token;
+      Node n=find(target,opt?0:7); if(n==null)continue;
+      if(!APP.equals(pkg) && !pkg.equals("com.google.android.documentsui") && !pkg.equals("com.android.documentsui"))throw new Exception("unexpected window "+pkg);
+      if(save)confirm(n,a[1]);else if(!assertion){tap(n);sleep(525);}
+    }
+    read();dump("END "+test);if(a[1].isEmpty())shot("end");
+  }
+  @Override public void onStart(){
+    try{
+      ui=getUiAutomation();
+      AccessibilityServiceInfo info=ui.getServiceInfo();info.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS|AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;info.notificationTimeout=15;ui.setServiceInfo(info);
+      dir=new File(getContext().getExternalFilesDir(null),"checks");dir.mkdirs();
+      log=new PrintWriter(new File(dir,"trace.txt"),"UTF-8");
+      Bitmap init=ui.takeScreenshot();w=init.getWidth();h=init.getHeight();init.recycle();
+      say("Display "+w+"x"+h);
+      BufferedReader input=new BufferedReader(new FileReader(new File(getContext().getExternalFilesDir(null),"plan.txt")));
+      String line;while((line=input.readLine())!=null){
+        if(line.trim().isEmpty()||line.startsWith("#"))continue;
+        try{run(line);}catch(Throwable e){say("BLOCKED "+test+" "+e);e.printStackTrace(log);read();dump("LAST");shot("blocked");}
+      }
+      say("FINISHED");log.close();finish(Activity.RESULT_OK,new Bundle());
+    }catch(Throwable e){e.printStackTrace();if(log!=null){e.printStackTrace(log);log.flush();}finish(Activity.RESULT_CANCELED,new Bundle());}
+  }
+}

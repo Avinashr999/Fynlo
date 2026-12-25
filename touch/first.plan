@@ -1,0 +1,13 @@
+home;;@home
+expense;Expense saved;Expense>@expense>$=850>Select expense type>Food>!Save expense
+add;;start>Add
+cash;;start>Demo Cash
+loans;;start>Loans
+debt;;start>Loans>~debt
+borrower;;start>Sample borrower>down
+invest;;start>Invest>Sample index fund
+income;;start>Expense>Income
+transfer;;start>Transfer
+accounts;;start>Add Account
+review;;start>Book Check
+drawer;;start>Menu
