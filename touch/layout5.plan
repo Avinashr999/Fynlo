@@ -1,0 +1,6 @@
+loans;;:1250>Loans>:1400>@first>Sample borrower>@detail
+debts;;start>Loans>Owed>:850>@first>Sample lender>@detail
+find;;start>Loans>Search borrowers>:700>$=Sample>@search>Clear and close search>@back
+debtFind;;start>Loans>Owed>Search debts>:700>$=Sam>@results>back
+date;;start>Expense>:1300>@empty>Pick date>:1200>@date>Use date
+review;;start>Transfer>:1200>$=500>Review transfer>@review>Make changes>@amount

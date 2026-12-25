@@ -1,0 +1,3 @@
+asset;Investment added;Invest>~Add investment>:900>$=TestFund>$#2=1000>@ready>Review investment>!Confirm investment
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=600>~Credit to>Demo Bank>Preview impact>:400>!Back up and apply

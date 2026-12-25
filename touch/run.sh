@@ -49,6 +49,7 @@ sleep 5
 adb shell input keyevent 82
 adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure show_ime_with_hard_keyboard 0
+if [[ "$1" == small* ]]; then adb shell wm size 576x1248; fi
 adb shell wm size
 adb shell wm density
 adb install delivery/Fynlo-Preview-5.apk
