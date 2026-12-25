@@ -58,7 +58,9 @@ public class FynloUpdate {
     }
     private static String certificate(Path apk) throws Exception {
         String out = run("APK signature verification failed.",JAVA.toString(),"-jar",signer.toString(),"verify","--print-certs",apk.toString());
-        Matcher m = Pattern.compile("(?im)^(?:V[1-4](?:[.]1)? )?Signer(?: #\\d+)?:? certificate SHA-256 digest: ([a-f0-9]{64})[ \\t]*$").matcher(out);
+        // The SDK changes the signer prefix between signature schemes and releases.
+        // Accept only a verified signer certificate fingerprint, never a public-key digest.
+        Matcher m = Pattern.compile("(?im)^[^\\r\\n]*?signer[^\\r\\n]*?certificate SHA-256 digest:[ \\t]*([a-f0-9]{64})[ \\t]*$").matcher(out);
         require(m.find(),"No verified Android signing certificate.");
         String cert = m.group(1).toLowerCase(Locale.ROOT);
         while (m.find()) require(cert.equalsIgnoreCase(m.group(1)),"Multiple APK signers. Review the original signing configuration.");
@@ -107,6 +109,11 @@ public class FynloUpdate {
         if (sdkHome!=null && !sdkHome.isBlank()) keys.add(Path.of(sdkHome,".android","debug.keystore"));
         keys.add(HOME.resolve(".config/.android/debug.keystore"));
         keys.add(HOME.resolve(".config/android/debug.keystore"));
+        keys.add(HOME.resolve("Library/Application Support/.android/debug.keystore"));
+        for (String name : List.of("XDG_CONFIG_HOME","APPDATA","LOCALAPPDATA")) {
+            String dir = System.getenv(name);
+            if (dir!=null && !dir.isBlank()) keys.add(Path.of(dir,".android","debug.keystore"));
+        }
         for (Path file : keys) {
             if (!Files.isRegularFile(file)) continue;
             try {
