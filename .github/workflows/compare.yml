@@ -48,6 +48,7 @@ jobs:
           call=$(grep -oE 'CurrencyFormatter\.(paymentInput|wholeRupeesInput)\(interestOutstanding\)' "$screen" | cut -d. -f2 | cut -d'(' -f1 | sort -u)
           case "$call" in paymentInput|wholeRupeesInput) echo "$call" | tee ../results/input-call.txt ;; *) exit 1 ;; esac
           sed "s/AMOUNT_CALL/$call/g" ../harness/comparison/SideBySideTest.kt >app/src/test/java/app/fynlo/data/SideBySideTest.kt
+          python3 ../harness/comparison/inline.py
           sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
           bash gradlew :app:testProdDebugUnitTest --tests 'app.fynlo.data.SideBySideTest' --no-daemon --build-cache
           test -s "$COMPARISON_OUT"

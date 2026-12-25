@@ -119,6 +119,57 @@ class SideBySideTest {
             put("Automatic split",label,"Closed",a.closesLoan,"text")
         }
     }
+    private fun additional() {
+        for (actualSpent in listOf(7999.0,8000.0,10001.0)) {
+            val daysPassed=25
+            val daysRemaining=6
+            val budget=Budget("Food",10000.0,alertThresholdPct=80)
+            // BUDGET_VALUES
+            val label="Spent "+actualSpent.toInt()
+            put("Budget",label,"Progress",pct,"pct")
+            put("Budget",label,"Remaining",remaining)
+            put("Budget",label,"Limit warning",isNearLimit,"text")
+            put("Budget",label,"Exceeded",isExceeded,"text")
+            put("Budget",label,"Daily budget",dailyBudget)
+            put("Budget",label,"Daily spend",dailySpent)
+            put("Budget",label,"Month projection",projectedEnd)
+        }
+        for (saved in listOf(0.0,6250.0,10000.0,10500.0)) {
+            val goal=Goal("one","Holiday",10000.0,saved)
+            // GOAL_VALUES
+            val label="Saved "+saved.toInt()
+            put("Goals",label,"Progress",pct,"pct")
+            put("Goals",label,"Complete",isComplete,"text")
+        }
+        val lot=Investment("one","Sample","Business",invested=10000.0,currentVal=13000.0,date=start,linkedDebtId="debt",sourceType="existing_debt")
+        val cost=Transaction("test",paid,"Expense",200.0,fromAcct="Cash",category="Fuel",ref="one")
+        val business=businessTotals(listOf(lot),listOf(d),listOf(repayment(240.0,P.ADVANCE_INTEREST)),listOf(cost),day)
+        put("Business","Debt funding","Gross gain",business.gain)
+        put("Business","Debt funding","Interest allocated",business.paidInterest)
+        put("Business","Debt funding","Costs",business.expenses)
+        put("Business","Debt funding","Net gain",business.net)
+        for (end in listOf("2026-11-30","2026-12-15","2026-12-22")){
+            val old=receipt(0.01,P.OLD_PERIOD_INTEREST).copy(interestPeriodEndDate=end)
+            val re=repayment(0.01,P.OLD_PERIOD_INTEREST).copy(interestPeriodEndDate=end)
+            put("One-paise cutoff",end,"Loan start",P.borrowerCurrentInterestStartDate(b,listOf(old)),"text")
+            put("One-paise cutoff",end,"Debt start",P.debtCurrentInterestStartDate(d,listOf(re)),"text")
+            put("One-paise cutoff",end,"Loan due",P.borrowerSnapshot(b,listOf(old),day).interestDue)
+            put("One-paise cutoff",end,"Debt due",P.debtSnapshot(d,listOf(re),day).interestDue)
+        }
+        for (p in listOf(50000L,1205900L,1205917L,1206200L)){
+            val a=P.previewDebtPaymentPaise(d,p,day,emptyList())
+            val label="Pay "+(p/100.0)
+            put("Debt split",label,"Principal",a.towardPrincipal/100.0)
+            put("Debt split",label,"Interest",a.towardInterest/100.0)
+            put("Debt split",label,"Rounding",a.roundingPaise/100.0)
+            put("Debt split",label,"Penalty",a.penaltyPaise/100.0)
+            put("Debt split",label,"Closed",a.closesLoan,"text")
+        }
+        for (freq in listOf("Daily","Weekly","Monthly","Yearly")){
+            val r=RecurringTransaction(id="active",frequency=freq,dayOfMonth=25,lastRun="2026-11-25",amount=150.0)
+            put("Recurring 150",freq,"Due",RecurringSchedule.due(r,LocalDate.parse(day)),"text")
+        }
+    }
     private fun tools(){
         for(emi in listOf(29999.0,30000.0,39999.0,40000.0,54999.0,55000.0,70000.0)){
             val a=EmiAffordability.assess(emi,100000.0)
@@ -241,6 +292,7 @@ class SideBySideTest {
         file.writeText("area\tcase\tmetric\tunit\tvalue\n")
         calculations()
         tools()
+        additional()
         val ctx=ApplicationProvider.getApplicationContext<Context>()
         runCatching { FirebaseApp.getInstance() }.getOrElse { FirebaseApp.initializeApp(ctx) }
         val db=Room.inMemoryDatabaseBuilder(ctx,FynloDatabase::class.java).allowMainThreadQueries().build()
