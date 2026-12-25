@@ -57,7 +57,7 @@ private fun PaymentSummary(
             if (waived > 0.0) StatementLine("Interest waived", money(waived))
             if (interest.paidAhead > 0.0) StatementLine("Paid ahead", money(interest.paidAhead))
             StatementLine(if (payable) "Interest payable" else "Interest due", money(due))
-            if (interest.paidAhead > 0.01 && due == 0.0) {
+            if (interest.paidAhead >= 0.005 && due == 0.0) {
                 Text("Interest paid ahead covers the interest due so far.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -148,10 +148,10 @@ fun CollectPaymentDialog(
         if (!usePaise || leanAmountPreset == null) return@LaunchedEffect
         when (leanAmountPreset) {
             "full" -> if (totalOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
+                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
             }
-            "interest" -> if (interestOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+            "interest" -> {
+                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.paymentInput(interestOutstanding) else ""
             }
         }
     }
@@ -171,7 +171,7 @@ fun CollectPaymentDialog(
             val paidAheadAfter = (interestBreakdown.paid + interestVal - accruedInterest).coerceAtLeast(0.0)
             interestVal > 0.0 && (
                 interestVal + 0.01 >= interestOutstanding ||
-                    paidAheadAfter > 0.01
+                    paidAheadAfter >= 0.005
             )
         }
     }
@@ -239,7 +239,8 @@ fun CollectPaymentDialog(
     // advance, previous-period and extra interest as well as engine rounding.
     val projected = remember(borrower, payments, paymentAsOf, isValid, dateError, totalAmount, paymentPurpose,
         interestAllocationType, interestVal, principalVal, notes) {
-        if (!isValid || dateError != null) null else InterestPolicy.borrowerSnapshot(
+        if (!totalAmount.isFinite() || totalAmount <= 0.0 || dateError != null ||
+            (usePaise && paymentPurpose == null) || (!usePaise && (principalVal < 0 || interestVal < 0))) null else InterestPolicy.borrowerSnapshot(
             borrower, payments + paymentDraft("preview-only"), paymentAsOf)
     }
     val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
@@ -250,12 +251,13 @@ fun CollectPaymentDialog(
     val reviewRows = listOf(
         "Borrower" to borrower.name, "Date" to date, "Received into" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
-        "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
+        "Interest period" to if (reviewInterest > 0) app.fynlo.data.InterestChoice.values().firstOrNull { it.code == reviewAllocation }?.label.orEmpty() else "",
+        "Advance credit" to (projected?.interestBreakdown?.paidAhead?.takeIf { it >= 0.005 }?.let { moneyForReview(it) } ?: ""),
         "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
         "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
         "Total remaining" to moneyForReview(projected?.totalReceivable ?: totalOutstanding)
     )
-    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss, saving = submitting,
+    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} · ${DateUtils.formatToDisplay(borrower.date)}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -303,9 +305,9 @@ fun CollectPaymentDialog(
                             if (usePaise) {
                                 leanAmountPreset = "interest"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.INTEREST_ONLY
-                                amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+                                amountStr = CurrencyFormatter.paymentInput(interestOutstanding)
                             } else {
-                                interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+                                interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
                                 principalStr = ""
                             }
                         },
@@ -325,10 +327,10 @@ fun CollectPaymentDialog(
                             if (usePaise) {
                                 leanAmountPreset = "full"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.AUTOMATIC
-                                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
+                                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
                             } else {
-                                interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
-                                principalStr = CurrencyFormatter.wholeRupeesInput(principalOutstanding)
+                                interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
+                                principalStr = CurrencyFormatter.paymentInput(principalOutstanding)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -362,7 +364,7 @@ fun CollectPaymentDialog(
                     Spacer(Modifier.height(10.dp))
                     LightAmount(amountStr, currencyCode, "Amount") {
                         leanAmountPreset = null
-                        amountStr = it.filter { ch -> ch.isDigit() }
+                        if (CurrencyFormatter.validPaymentText(it)) amountStr = it
                     }
                     Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -370,11 +372,11 @@ fun CollectPaymentDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = principalStr,
-                            onValueChange = { principalStr = it },
+                            onValueChange = { if (CurrencyFormatter.validPaymentText(it)) principalStr = it },
                             label = { Text("Principal") },
                             placeholder = { Text("0") },
                             prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -384,11 +386,11 @@ fun CollectPaymentDialog(
                         )
                         OutlinedTextField(
                             value = interestStr,
-                            onValueChange = { interestStr = it },
+                            onValueChange = { if (CurrencyFormatter.validPaymentText(it)) interestStr = it },
                             label = { Text("Interest") },
                             placeholder = { Text("0") },
                             prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
@@ -450,26 +452,15 @@ fun CollectPaymentDialog(
                                     )
                                 }
                             }
-                            val remainingAfter = if (split.closesLoan) 0L else
-                                (
-                                    InterestEngine.rupeesToPaise(totalOutstanding) -
-                                        split.towardInterest -
-                                        split.towardPrincipal
-                                    ).coerceAtLeast(0L)
-                            if (split.closesLoan) {
-                                Text(
-                                    "Paid in full",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = LedgerIncome,
-                                )
-                            }
-                            if (paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY ||
-                                interestAllocationType in setOf(InterestPolicy.CURRENT_PERIOD_INTEREST, InterestPolicy.ADVANCE_INTEREST)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Remaining outstanding after", style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                )
+                            projected?.let { after ->
+                                StatementLine("Principal remaining", moneyForReview(after.principalOutstanding))
+                                StatementLine("Interest remaining", moneyForReview(after.interestDue))
+                                if (after.interestBreakdown.paidAhead >= 0.005) {
+                                    StatementLine("Advance credit", moneyForReview(after.interestBreakdown.paidAhead),
+                                        MaterialTheme.colorScheme.primary)
+                                }
+                                StatementLine("Remaining outstanding after", moneyForReview(after.totalReceivable))
+                                if (after.totalReceivable == 0.0) Text("Paid in full", color = LedgerIncome)
                             }
                         }
                     }
@@ -656,10 +647,10 @@ fun PayDebtDialog(
         if (!usePaise || leanAmountPreset == null) return@LaunchedEffect
         when (leanAmountPreset) {
             "full" -> if (totalOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
+                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
             }
-            "interest" -> if (interestOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+            "interest" -> {
+                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.paymentInput(interestOutstanding) else ""
             }
         }
     }
@@ -679,7 +670,7 @@ fun PayDebtDialog(
             val paidAheadAfter = (interestBreakdown.paid + interestVal - accruedInterest).coerceAtLeast(0.0)
             interestVal > 0.0 && (
                 interestVal + 0.01 >= interestOutstanding ||
-                    paidAheadAfter > 0.01
+                    paidAheadAfter >= 0.005
             )
         }
     }
@@ -747,7 +738,8 @@ fun PayDebtDialog(
     // advance, previous-period and extra interest as well as engine rounding.
     val projected = remember(debt, payments, paymentAsOf, isValid, dateError, totalAmount, paymentPurpose,
         interestAllocationType, interestVal, principalVal, notes) {
-        if (!isValid || dateError != null) null else InterestPolicy.debtSnapshot(
+        if (!totalAmount.isFinite() || totalAmount <= 0.0 || dateError != null ||
+            (usePaise && paymentPurpose == null) || (!usePaise && (principalVal < 0 || interestVal < 0))) null else InterestPolicy.debtSnapshot(
             debt, payments + paymentDraft("preview-only"), paymentAsOf)
     }
     val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
@@ -758,12 +750,13 @@ fun PayDebtDialog(
     val reviewRows = listOf(
         "Lender" to debt.name, "Date" to date, "Paid from" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
-        "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
+        "Interest period" to if (reviewInterest > 0) app.fynlo.data.InterestChoice.values().firstOrNull { it.code == reviewAllocation }?.label.orEmpty() else "",
+        "Advance credit" to (projected?.interestBreakdown?.paidAhead?.takeIf { it >= 0.005 }?.let { moneyForReview(it) } ?: ""),
         "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
         "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
         "Total remaining" to moneyForReview(projected?.totalPayable ?: totalOutstanding)
     )
-    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss, saving = submitting,
+    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} · ${DateUtils.formatToDisplay(debt.date)}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -809,9 +802,9 @@ fun PayDebtDialog(
                         if (usePaise) {
                                 leanAmountPreset = "interest"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.INTEREST_ONLY
-                            amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+                            amountStr = CurrencyFormatter.paymentInput(interestOutstanding)
                         } else {
-                            interestStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding); principalStr = ""
+                            interestStr = CurrencyFormatter.paymentInput(interestOutstanding); principalStr = ""
                         }
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
                         Icon(Icons.Default.Payments, null, Modifier.size(16.dp))
@@ -826,10 +819,10 @@ fun PayDebtDialog(
                         if (usePaise) {
                                 leanAmountPreset = "full"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.AUTOMATIC
-                            amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
+                            amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
                         } else {
-                            interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
-                            principalStr = CurrencyFormatter.wholeRupeesInput(principalOutstanding)
+                            interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
+                            principalStr = CurrencyFormatter.paymentInput(principalOutstanding)
                         }
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.filledTonalButtonColors()) {
@@ -861,21 +854,21 @@ fun PayDebtDialog(
                     Spacer(Modifier.height(10.dp))
                     LightAmount(amountStr, currencyCode, "Amount") {
                         leanAmountPreset = null
-                        amountStr = it.filter { ch -> ch.isDigit() }
+                        if (CurrencyFormatter.validPaymentText(it)) amountStr = it
                     }
                     Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = principalStr, onValueChange = { principalStr = it },
+                        OutlinedTextField(value = principalStr, onValueChange = { if (CurrencyFormatter.validPaymentText(it)) principalStr = it },
                             label = { Text("Principal") }, placeholder = { Text("0") }, prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                             colors = app.fynlo.ui.components.lightFieldColors(),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        OutlinedTextField(value = interestStr, onValueChange = { interestStr = it },
+                        OutlinedTextField(value = interestStr, onValueChange = { if (CurrencyFormatter.validPaymentText(it)) interestStr = it },
                             label = { Text("Interest") }, placeholder = { Text("0") }, prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.error,
@@ -930,26 +923,15 @@ fun PayDebtDialog(
                                     )
                                 }
                             }
-                            val remainingAfter = if (split.closesLoan) 0L else
-                                (
-                                    InterestEngine.rupeesToPaise(totalOutstanding) -
-                                        split.towardInterest -
-                                        split.towardPrincipal
-                                    ).coerceAtLeast(0L)
-                            if (split.closesLoan) {
-                                Text(
-                                    "Paid in full",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                    color = LedgerIncome,
-                                )
-                            }
-                            if (paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY ||
-                                interestAllocationType in setOf(InterestPolicy.CURRENT_PERIOD_INTEREST, InterestPolicy.ADVANCE_INTEREST)) Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Text("Remaining outstanding after", style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    CurrencyFormatter.exact(InterestEngine.paiseToRupees(remainingAfter), currencyCode, locale),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                )
+                            projected?.let { after ->
+                                StatementLine("Principal remaining", moneyForReview(after.principalOutstanding))
+                                StatementLine("Interest remaining", moneyForReview(after.interestDue))
+                                if (after.interestBreakdown.paidAhead >= 0.005) {
+                                    StatementLine("Advance credit", moneyForReview(after.interestBreakdown.paidAhead),
+                                        MaterialTheme.colorScheme.primary)
+                                }
+                                StatementLine("Remaining outstanding after", moneyForReview(after.totalPayable))
+                                if (after.totalPayable == 0.0) Text("Paid in full", color = LedgerIncome)
                             }
                         }
                     }
@@ -1090,11 +1072,10 @@ private fun InterestPeriodSelector(
         FynloChoiceDropdown(label = "Interest for", options = options.map { it.second },
             selected = options.firstOrNull { it.first == selected }?.second.orEmpty(),
             onPick = { label -> onSelected(options.first { it.second == label }.first) })
-        val subject = if (isDebt) "debt" else "loan"
         val help = when (selected) {
             InterestPolicy.OLD_PERIOD_INTEREST -> "Marks $previousMonth interest as settled. Interest continues from the first of this month. Principal stays unchanged."
-            InterestPolicy.ADVANCE_INTEREST -> "Saves this as interest paid in advance for this $subject. Interest due stays zero until time catches up."
-            InterestPolicy.EXTRA_INTEREST -> "Saves this as an extra interest note. It will not reduce interest due now."
+            InterestPolicy.ADVANCE_INTEREST -> "Covers interest due first. Only the surplus becomes credit for future interest."
+            InterestPolicy.EXTRA_INTEREST -> "Shows separately. Current interest due stays unchanged."
             else -> "Uses this against interest due from ${DateUtils.formatToDisplay(currentStartDate)}."
         }
         Text(help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1129,7 +1110,7 @@ private fun InterestImpactPreview(
                     Text("Interest due after save", style = MaterialTheme.typography.labelSmall)
                     Text(CurrencyFormatter.exact(dueAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold))
                 }
-                if (paidAheadAfter > 0.01) {
+                if (paidAheadAfter >= 0.005) {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                         Text("Paid ahead after save", style = MaterialTheme.typography.labelSmall)
                         Text(CurrencyFormatter.exact(paidAheadAfter, currencyCode, locale), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = LedgerIncome)
@@ -1179,12 +1160,11 @@ fun WaiveInterestDialog(
     currencyCode: String = "INR",
 ) {
     val locale = LocalLocale.current.platformLocale
-    var amountText by remember(maxWaivable) { mutableStateOf(CurrencyFormatter.wholeRupeesInput(maxWaivable)) }
+    var amountText by remember(maxWaivable) { mutableStateOf(CurrencyFormatter.paymentInput(maxWaivable)) }
     var reason by remember { mutableStateOf("Grace period waived") }
     var submitting by remember { mutableStateOf(false) }
     val amount = amountText.toDoubleOrNull() ?: 0.0
-    // Whole-rupee entry: allow up to the rounded-up rupee; confirm clamps to the exact max.
-    val isValid = amount > 0.0 && amount <= kotlin.math.ceil(maxWaivable)
+    val isValid = amount > 0.0 && amount <= maxWaivable
 
     FormDialog(title = title, subtitle = subtitle, onDismiss = onDismiss,
         footer = {
@@ -1231,7 +1211,7 @@ fun WaiveInterestDialog(
                 Spacer(Modifier.height(14.dp))
 
                 LightAmount(amountText, currencyCode, "Waiver amount") {
-                    amountText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                    if (CurrencyFormatter.validPaymentText(it)) amountText = it
                 }
                 if (amount > maxWaivable) {
                     Text(

@@ -34,7 +34,12 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
     }
     if (!open) return
     var choice by remember { mutableStateOf<InterestChoice?>(null) }
-    val suggested = remember(paid) { P.periodRangeFor(P.OLD_PERIOD_INTEREST, start, paid) }
+    val suggested = remember(paid, loan, debt) {
+        val defaults = P.periodRangeFor(P.OLD_PERIOD_INTEREST, start, paid)
+        val first = loan?.interestPeriodStartDate ?: debt?.interestPeriodStartDate.orEmpty()
+        val last = loan?.interestPeriodEndDate ?: debt?.interestPeriodEndDate.orEmpty()
+        if (first.isNotBlank() && last.isNotBlank() && first <= last && last <= paid) first to last else defaults
+    }
     var from by remember { mutableStateOf(DateUtils.formatToDisplay(suggested.first)) }
     var to by remember { mutableStateOf(DateUtils.formatToDisplay(suggested.second)) }
     val selected = choice
@@ -90,6 +95,15 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
             LightGroup { LightPair("Current period starts", DateUtils.formatToDisplay(start)) }
         }
         if (dates.isFailure) Text(dates.exceptionOrNull()?.message ?: "Check the dates", color = colors.error)
+        else if (selected == InterestChoice.EARLIER) {
+            val end = dates.getOrNull()?.second
+            if (end != null && end >= start) {
+                val next = java.time.LocalDate.parse(end).plusDays(1).toString()
+                Text("This settles the period in full. Interest will run from " +
+                    DateUtils.formatToDisplay(next) + ". For a partial payment, check Current period instead.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(12.dp))
+            }
+        }
         Text("Only the interest classification changes. The payment amount, account and principal stay the same.",
             Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }

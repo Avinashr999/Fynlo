@@ -442,7 +442,7 @@ class FinanceViewModel @Inject constructor(
     fun undoLastMoneyAction() = bookRepairDelegate.undoLastMoneyAction()
     /** A local review exercise. Never write a user account or create a remote operation. */
     internal fun showSampleConflict() {
-        if (context.packageName != "app.fynlo.preview.light5" || isPrivacyMode.value) return
+        if (context.packageName != "app.fynlo.preview.light6" || isPrivacyMode.value) return
         val ledger = pid
         runMoneyAction {
             repository.dao.insertSyncConflict(SyncConflict("preview-review-$ledger", "accounts",

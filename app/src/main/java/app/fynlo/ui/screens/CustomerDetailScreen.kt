@@ -872,9 +872,9 @@ fun paymentHistoryTitle(
     allocationType: String,
     isDebt: Boolean,
 ): String {
-    if (principal > 0.01 && interest > 0.01) return "Mixed payment"
-    if (principal > 0.01) return if (isDebt) "Principal paid" else "Principal collected"
-    if (interest <= 0.01) return ""
+    if (principal >= 0.01 && interest >= 0.01) return "Mixed payment"
+    if (principal >= 0.01) return if (isDebt) "Principal paid" else "Principal collected"
+    if (interest < 0.01) return ""
     return when (allocationType) {
         app.fynlo.logic.InterestPolicy.OLD_PERIOD_INTEREST -> "Older interest"
         app.fynlo.logic.InterestPolicy.ADVANCE_INTEREST -> "Interest paid ahead"
@@ -896,15 +896,15 @@ fun paymentHistoryDetails(
     isDebt: Boolean,
 ): List<String> = buildList {
     val parts = mutableListOf<String>()
-    if (principal > 0.01) {
+    if (principal >= 0.01) {
         parts += "${if (isDebt) "Principal paid" else "Principal collected"} ${CurrencyFormatter.exact(principal, currencyCode, locale)}"
     }
-    if (interest > 0.01) {
+    if (interest >= 0.01) {
         parts += "${if (isDebt) "Interest paid" else "Interest collected"} ${CurrencyFormatter.exact(interest, currencyCode, locale)}"
     }
     if (parts.isNotEmpty()) add(parts.joinToString(" * "))
 
-    if (interest > 0.01 && periodStart.isNotBlank()) {
+    if (interest >= 0.01 && periodStart.isNotBlank()) {
         val end = periodEnd.takeIf { it.isNotBlank() } ?: "ongoing"
         add("Interest covers ${DateUtils.formatToDisplay(periodStart)} to ${if (end == "ongoing") end else DateUtils.formatToDisplay(end)}")
     }
@@ -915,7 +915,7 @@ fun paymentHistoryDetails(
         app.fynlo.logic.InterestPolicy.EXTRA_INTEREST ->
             add("Saved as extra interest. It is not reducing interest due now.")
         app.fynlo.logic.InterestPolicy.UNKNOWN_REVIEW, "" ->
-            if (interest > 0.01) add("Choose where this interest belongs before closing the month.")
+            if (interest >= 0.01) add("Choose where this interest belongs before closing the month.")
     }
 
     if (notes.isNotBlank()) add(notes)

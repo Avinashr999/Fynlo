@@ -2,6 +2,7 @@ package app.fynlo.data
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import app.fynlo.data.local.FynloDatabase
 import app.fynlo.data.model.*
@@ -137,9 +138,114 @@ class InterestReviewTest {
         suspend fun attempt(payment:Payment, project:String, end:String) = engine.preview("Check") {
             reviewInterest(project,loan.id,start,payment,null,InterestChoice.EARLIER,first.toString(),end)
         }
-        assertTrue(runCatching { attempt(row, "personal",date) }.isFailure)
+        assertTrue(runCatching { attempt(row, "personal",LocalDate.parse(date).plusDays(1).toString()) }.isFailure)
         assertTrue(runCatching { attempt(row.copy(interest=88.0),"personal",last.toString()) }.isFailure)
         assertTrue(runCatching { attempt(row,"other",last.toString()) }.isFailure)
         assertEquals(row,repo.dao.getPaymentById(row.id))
+    }
+
+    @Test fun sameDayEndCanBeSavedAndRecoveredForBothBooks() = runBlocking {
+        seed()
+        for (debit in listOf(false,true)) {
+            val p = repo.dao.getPaymentById(received.id)!!
+            val q = repo.dao.getDebtPaymentById(repaid.id)!!
+            val plan = engine.preview("Earlier period") {
+                reviewInterest("personal", if (debit) debt.id else loan.id, start, p.takeUnless { debit },
+                    q.takeIf { debit }, InterestChoice.EARLIER, start, date)
+            }
+            engine.apply(plan, "personal")
+            val end = if (debit) repo.dao.getDebtPaymentById(q.id)!!.interestPeriodEndDate
+                else repo.dao.getPaymentById(p.id)!!.interestPeriodEndDate
+            assertEquals(date,end)
+            assertEquals(plan.before.transactions,plan.after.transactions)
+            assertEquals(plan.before.accounts,plan.after.accounts)
+            engine.apply(engine.recovery(),"personal")
+        }
+    }
+
+    @Test fun onePaiseCanBeClassifiedAndAppliedToBothBooks() = runBlocking {
+        seed()
+        val p = repo.dao.getPaymentById(received.id)!!.copy(amount=.01,interest=.01)
+        val q = repo.dao.getDebtPaymentById(repaid.id)!!.copy(amount=.01,interest=.01)
+        assertTrue(P.isUnclearInterestPayment(P.UNKNOWN_REVIEW,.01))
+        assertTrue(P.isStaleCurrentPeriodInterest(P.CURRENT_PERIOD_INTEREST,.01,first.toString(),start))
+        assertFalse(P.isUnclearInterestPayment(P.UNKNOWN_REVIEW,0.0))
+        assertEquals(.01,P.borrowerSnapshot(loan,listOf(p)).interestBreakdown.unclearInterest,.0001)
+        assertEquals(.01,P.debtSnapshot(debt,listOf(q)).interestBreakdown.unclearInterest,.0001)
+        val pc=p.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST,interestPeriodStartDate=start)
+        val qc=q.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST,interestPeriodStartDate=start)
+        assertEquals(P.borrowerSnapshot(loan,emptyList()).interestDue-.01,P.borrowerSnapshot(loan,listOf(pc)).interestDue,.0001)
+        assertEquals(P.debtSnapshot(debt,emptyList()).interestDue-.01,P.debtSnapshot(debt,listOf(qc)).interestDue,.0001)
+    }
+
+    @Test fun historicalPeriodDatesAndLimits() {
+        val choice = InterestChoice.EARLIER
+        val same = "2026-04-22"
+        assertEquals("2025-04-22" to same,choice.dates(same,same,"2025-04-22",same))
+        assertTrue(runCatching { choice.dates(same,same,same,"2026-04-21") }.isFailure)
+        assertTrue(runCatching { choice.dates(same,same,same,"2026-04-23") }.isFailure)
+        assertTrue(runCatching { InterestChoice.CURRENT.dates(same,"2026-04-21","","") }.isFailure)
+    }
+
+    @Test fun partialReceiptsAndAdvanceHaveDistinctBalances() {
+        val begin = "2026-12-11"
+        val day = "2026-12-25"
+        val a=loan.copy(date=begin)
+        val b=debt.copy(date=begin)
+        val p=received.copy(date="2026-12-22",interestAllocationType=P.CURRENT_PERIOD_INTEREST,interestPeriodStartDate=begin)
+        val q=repaid.copy(date="2026-12-22",interestAllocationType=P.ADVANCE_INTEREST,interestPeriodStartDate=begin)
+        val parts=listOf(p,p.copy(id="second",date=day,amount=30.0,interest=30.0),
+            p.copy(id="old",amount=81.0,interest=81.0,interestAllocationType=P.OLD_PERIOD_INTEREST,
+                interestPeriodStartDate="2026-11-01",interestPeriodEndDate="2026-11-30"),
+            p.copy(id="extra",amount=4.0,interest=4.0,interestAllocationType=P.EXTRA_INTEREST))
+        val paid=P.borrowerSnapshot(a,parts,day)
+        assertEquals(18.63,paid.interestDue,.0001)
+        assertEquals(20000.0,paid.principalOutstanding,.0001)
+        assertEquals(81.0,paid.interestBreakdown.oldPeriodInterest,.0001)
+        assertEquals(4.0,paid.interestBreakdown.extraInterest,.0001)
+        val credit=P.debtSnapshot(b,listOf(q),day)
+        assertEquals(12000.0,credit.totalPayable,.0001)
+        assertEquals(180.83,credit.interestBreakdown.paidAhead,.0001)
+        assertEquals(0.0,credit.interestDue,.0001)
+        val tomorrow=P.debtSnapshot(b,listOf(q),"2026-12-26")
+        assertTrue(tomorrow.interestBreakdown.paidAhead in 176.86..176.91)
+        assertEquals(12000.0,tomorrow.principalOutstanding,.0001)
+    }
+
+    @Test fun exactInterestEntryAndEditing() {
+        val fmt = app.fynlo.logic.CurrencyFormatter
+        assertEquals("98.63", fmt.paymentInput(98.63))
+        assertEquals("0.01", fmt.paymentInput(.01))
+        assertEquals("59.17", fmt.paymentInput(59.17))
+        assertEquals("0.49", fmt.paymentInput(.49))
+        for (x in listOf("","0.","98.63","0.01","1300")) assertTrue(fmt.validPaymentText(x))
+        for (x in listOf("3.123","2.0.0","-1","NaN")) assertFalse(fmt.validPaymentText(x))
+    }
+
+    @Test fun largeOfflineBookRestoresClassificationsAndBalances() = runBlocking {
+        seed()
+        engine.apply(decide(false,InterestChoice.CURRENT),"personal")
+        engine.apply(decide(true,InterestChoice.AHEAD),"personal")
+        db.withTransaction {
+            repeat(3000) { n ->
+                val inflow = n%2 == 0
+                repo.dao.insertTransaction(item.copy(id="example-$n",amount=1.0,desc="Example $n",
+                    type=if(inflow) "Income" else "Expense",
+                    toAcct=if(inflow) "Cash" else "",toAcctId=if(inflow) "cash" else "",
+                    fromAcct=if(inflow) "" else "Cash",fromAcctId=if(inflow) "" else "cash"))
+            }
+        }
+        val old = repo.dao.getAllTransactionsList().sortedBy { it.id }
+        val accounts = repo.dao.getAllAccountsList()
+        val p = repo.dao.getPaymentById(received.id)!!
+        val q = repo.dao.getDebtPaymentById(repaid.id)!!
+        val json = repo.getAllDataAsJson()
+        repo.dao.deleteTransactionById("example-999")
+        assertEquals(old.size-1,repo.dao.getAllTransactionsList().size)
+        repo.restoreDataFromJson(json)
+        assertEquals(old,repo.dao.getAllTransactionsList().sortedBy { it.id })
+        assertEquals(accounts,repo.dao.getAllAccountsList())
+        assertEquals(p,repo.dao.getPaymentById(p.id))
+        assertEquals(q,repo.dao.getDebtPaymentById(q.id))
     }
 }

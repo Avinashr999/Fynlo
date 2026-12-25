@@ -5,16 +5,16 @@ import app.fynlo.logic.InterestPolicy as P
 import java.time.LocalDate
 
 internal enum class InterestChoice(val code: String, val label: String, val explanation: String) {
-    EARLIER(P.OLD_PERIOD_INTEREST, "Earlier period", "Keep it with the settled period shown below."),
-    CURRENT(P.CURRENT_PERIOD_INTEREST, "Current period", "Apply it to interest due on this balance."),
-    AHEAD(P.ADVANCE_INTEREST, "Paid ahead", "Apply to interest and carry the unused amount forward."),
-    EXTRA(P.EXTRA_INTEREST, "Extra interest", "Track separately and leave current interest due unchanged.");
+    EARLIER(P.OLD_PERIOD_INTEREST, "Earlier period", "Mark interest settled through the end date you choose."),
+    CURRENT(P.CURRENT_PERIOD_INTEREST, "Current period", "Reduce outstanding interest. Any surplus carries forward."),
+    AHEAD(P.ADVANCE_INTEREST, "Paid ahead", "Cover interest due first. Only the surplus becomes credit."),
+    EXTRA(P.EXTRA_INTEREST, "Extra interest", "Record separately. Interest due stays the same.");
 
     fun dates(start: String, paid: String, from: String, to: String): Pair<String, String> {
         val payment = LocalDate.parse(paid)
         if (this == EARLIER) {
-            require(LocalDate.parse(from) <= LocalDate.parse(to) && LocalDate.parse(to) < payment) {
-                "Check the earlier dates. The period must end before the payment."
+            require(LocalDate.parse(from) <= LocalDate.parse(to) && LocalDate.parse(to) <= payment) {
+                "Use a start date on or before the end date. The end date cannot be after payment."
             }
             return from to to
         }

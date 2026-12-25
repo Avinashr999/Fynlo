@@ -1454,7 +1454,7 @@ class FinanceRepository(
             interest: Double,
             accruedAtPayment: Double,
         ): Triple<String, String, String>? {
-            if (interest <= 0.01) return null
+            if (interest < 0.01) return null
             val start = parseDate(startDate)
             val payment = parseDate(paymentDate)
             val periodStart = parseDate(periodStartDate)
@@ -1483,7 +1483,7 @@ class FinanceRepository(
             loanRows.forEach { payment ->
                 val borrower = borrowers[payment.loanId] ?: return@forEach
                 val interest = app.fynlo.logic.InterestPolicy.paymentInterestAmount(payment)
-                if (!isReview(payment.interestAllocationType) || interest <= 0.01) return@forEach
+                if (!isReview(payment.interestAllocationType) || interest < 0.01) return@forEach
                 val accruedAtPayment = app.fynlo.logic.InterestPolicy.accruedForBorrower(borrower, payment.date)
                 val classified = classifyInterest(
                     startDate = borrower.date,
@@ -1508,7 +1508,7 @@ class FinanceRepository(
             debtRows.forEach { payment ->
                 val debt = debts[payment.debtId] ?: return@forEach
                 val interest = app.fynlo.logic.InterestPolicy.debtPaymentInterestAmount(payment)
-                if (!isReview(payment.interestAllocationType) || interest <= 0.01) return@forEach
+                if (!isReview(payment.interestAllocationType) || interest < 0.01) return@forEach
                 val accruedAtPayment = app.fynlo.logic.InterestPolicy.accruedForDebt(debt, payment.date)
                 val classified = classifyInterest(
                     startDate = debt.date,
@@ -3147,7 +3147,7 @@ class FinanceRepository(
 
             // If there's an interest portion, also create a separate "Interest Expense" entry
             // so it shows in P&L as cost of borrowing
-            if (interestPaid > 0.01) {
+            if (interestPaid >= 0.01) {
                 val intTxn = Transaction(
                     id = "debt-interest-${p.id}",
                     date = payment.date,

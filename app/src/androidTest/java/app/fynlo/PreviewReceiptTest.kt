@@ -114,7 +114,7 @@ class PreviewReceiptTest {
         ui.waitUntil(30000) { ui.onAllNodesWithText(cash).fetchSemanticsNodes().isNotEmpty() }
         ui.runOnIdle {
             app = ui.activity.application as FynloApplication
-            check(app.packageName == "app.fynlo.preview.light5")
+            check(app.packageName == "app.fynlo.preview.light6")
             vm = ViewModelProvider(ui.activity)[FinanceViewModel::class.java]
         }
         ui.mainClock.autoAdvance = false

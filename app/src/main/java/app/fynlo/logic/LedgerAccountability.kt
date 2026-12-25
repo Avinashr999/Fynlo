@@ -583,11 +583,11 @@ object LedgerAccountability {
             val payment = payments.first()
             val amount = CurrencyFormatter.detail(borrowerInterestForPaidTotal(payment))
             val date = DateUtils.formatToDisplay(payment.date)
-            return "${borrower.name} has an interest payment of $amount on $date for loan principal $principal. Choose whether it belongs to older interest, this loan period, paid in advance, or an extra note."
+            return "${borrower.name} has an interest payment of $amount on $date for loan principal $principal. Use Review interest to choose the period."
         }
         val total = CurrencyFormatter.detail(payments.sumOf { borrowerInterestForPaidTotal(it) })
         val latestDate = payments.maxByOrNull { it.date }?.date?.let(DateUtils::formatToDisplay) ?: "an unknown date"
-        return "${borrower.name} has ${payments.size} interest payments totaling $total for loan principal $principal. Latest payment is on $latestDate. Open this borrower, edit those payments, and choose older interest, this loan period, paid in advance, or extra note."
+        return "${borrower.name} has ${payments.size} interest payments totaling $total for loan principal $principal. Latest payment is on $latestDate. Open the loan and use Review interest for each payment."
     }
 
     private fun unclearDebtInterestDetail(debt: Debt, payments: List<DebtPayment>): String {
@@ -596,11 +596,11 @@ object LedgerAccountability {
             val payment = payments.first()
             val amount = CurrencyFormatter.detail(debtInterestForPaidTotal(payment))
             val date = DateUtils.formatToDisplay(payment.date)
-            return "${debt.name} has an interest payment of $amount on $date for debt principal $principal. Choose whether it belongs to older interest, this debt period, paid in advance, or an extra note."
+            return "${debt.name} has an interest payment of $amount on $date for debt principal $principal. Use Review interest to choose the period."
         }
         val total = CurrencyFormatter.detail(payments.sumOf { debtInterestForPaidTotal(it) })
         val latestDate = payments.maxByOrNull { it.date }?.date?.let(DateUtils::formatToDisplay) ?: "an unknown date"
-        return "${debt.name} has ${payments.size} interest payments totaling $total for debt principal $principal. Latest payment is on $latestDate. Open this debt, edit those payments, and choose older interest, this debt period, paid in advance, or extra note."
+        return "${debt.name} has ${payments.size} interest payments totaling $total for debt principal $principal. Latest payment is on $latestDate. Open the debt and use Review interest for each payment."
     }
 
     private fun addCompletedBorrowerInterestPeriodIssue(
@@ -623,12 +623,12 @@ object LedgerAccountability {
             dueDate = borrower.due,
             asOf = borrower.due,
         )
-        if (accruedForPeriod <= 0.01) return
+        if (accruedForPeriod < 0.01) return
 
         val reviewPayments = payments.filter { payment ->
             val allocation = payment.interestAllocationType
             val interest = borrowerInterestForPaidTotal(payment)
-            interest > 0.01 &&
+            interest >= 0.01 &&
                 allocation != InterestPolicy.OLD_PERIOD_INTEREST &&
                 allocation != InterestPolicy.EXTRA_INTEREST &&
                 !InterestPolicy.isStaleCurrentPeriodInterest(allocation, interest, payment.interestPeriodStartDate, borrower.date)
@@ -674,12 +674,12 @@ object LedgerAccountability {
             dueDate = debt.due,
             asOf = debt.due,
         )
-        if (accruedForPeriod <= 0.01) return
+        if (accruedForPeriod < 0.01) return
 
         val reviewPayments = payments.filter { payment ->
             val allocation = payment.interestAllocationType
             val interest = debtInterestForPaidTotal(payment)
-            interest > 0.01 &&
+            interest >= 0.01 &&
                 allocation != InterestPolicy.OLD_PERIOD_INTEREST &&
                 allocation != InterestPolicy.EXTRA_INTEREST &&
                 !InterestPolicy.isStaleCurrentPeriodInterest(allocation, interest, payment.interestPeriodStartDate, debt.date)
@@ -747,7 +747,7 @@ object LedgerAccountability {
             )
             return
         }
-        if (interestWaived <= 0.01) return
+        if (interestWaived < 0.01) return
 
         val maxWaivable = (accruedInterest - paidInterest).coerceAtLeast(0.0)
         if (interestWaived - maxWaivable > 0.01) {
@@ -770,7 +770,7 @@ object LedgerAccountability {
         recordId: String,
         addIssue: (LedgerIssueSeverity, String, String, String, String) -> Unit,
     ) {
-        if (paidInterest - accruedInterest > 0.01) {
+        if (paidInterest - accruedInterest >= 0.01) {
             addIssue(
                 LedgerIssueSeverity.WARNING,
                 title,

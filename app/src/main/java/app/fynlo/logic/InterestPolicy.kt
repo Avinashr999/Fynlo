@@ -137,7 +137,7 @@ object InterestPolicy {
         paymentDate: String,
         periodEndDate: String,
     ): LocalDate? {
-        if (interestAmount <= 0.01 || allocationType != OLD_PERIOD_INTEREST) return null
+        if (InterestEngine.rupeesToPaise(interestAmount) <= 0L || allocationType != OLD_PERIOD_INTEREST) return null
         return parseLedgerDate(periodEndDate) ?: previousMonthEnd(paymentDate)
     }
 
@@ -514,7 +514,7 @@ object InterestPolicy {
         }
 
     fun isUnclearInterestPayment(allocationType: String, interestAmount: Double): Boolean =
-        interestAmount > 0.01 && (allocationType.isBlank() || allocationType == UNKNOWN_REVIEW)
+        InterestEngine.rupeesToPaise(interestAmount) > 0L && (allocationType.isBlank() || allocationType == UNKNOWN_REVIEW)
 
     fun isCurrentPeriodInterestPayment(
         allocationType: String,
@@ -522,7 +522,7 @@ object InterestPolicy {
         periodStartDate: String,
         currentStartDate: String,
     ): Boolean =
-        interestAmount > 0.01 &&
+        InterestEngine.rupeesToPaise(interestAmount) > 0L &&
             allocationType in currentPeriodAllocations &&
             periodStartDate.isNotBlank() &&
             periodStartDate == currentStartDate
@@ -533,7 +533,7 @@ object InterestPolicy {
         periodStartDate: String,
         currentStartDate: String,
     ): Boolean =
-        interestAmount > 0.01 &&
+        InterestEngine.rupeesToPaise(interestAmount) > 0L &&
             allocationType in currentPeriodAllocations &&
             periodStartDate.isNotBlank() &&
             periodStartDate != currentStartDate

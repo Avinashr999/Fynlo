@@ -171,6 +171,15 @@ object CurrencyFormatter {
         return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
     }
 
+    /** Keep whole rupee input available for settlement. An interest amount is exact to one paise. */
+    fun paymentInput(value: Double): String =
+        if (!value.isFinite()) "" else java.math.BigDecimal.valueOf(value)
+            .setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+
+    fun validPaymentText(value: String): Boolean = value.length <= 16 &&
+        value.all { it in '0'..'9' || it == '.' } &&
+        value.count { it == '.' } <= 1 && value.substringAfter('.', "").length <= 2
+
     private fun roundHalfUp(value: Double): Double =
         java.math.BigDecimal.valueOf(value).setScale(0, java.math.RoundingMode.HALF_UP).toDouble()
 
