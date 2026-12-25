@@ -99,12 +99,11 @@ val borrowers by viewModel.borrowers.collectAsState()
     val periodStart = DateUtils.formatToDisplay(collectionStart)
     val loanProofs = proofAttachments.filter { it.ownerType == "loan" && it.ownerId == borrowerId }
 
-    val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(borrower.intType)
     val loanSnapshot = app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, loanPayments)
     val interestBreakdown = loanSnapshot.interestBreakdown
     val interest = interestBreakdown.accrued
     val interestOutstanding = loanSnapshot.interestDue
-    val advanceInterest = if (usePaise) 0.0 else interestBreakdown.paidAhead
+    val advanceInterest = interestBreakdown.paidAhead
     val principalOutstanding = loanSnapshot.principalOutstanding
     val totalOutstanding = loanSnapshot.totalReceivable
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -565,11 +564,17 @@ val borrowers by viewModel.borrowers.collectAsState()
                             )
                         }
                     }
-                    if (advanceInterest > 0.01) {
+                    if (!hiddenReview && interestBreakdown.oldPeriodInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Earlier interest", CurrencyFormatter.exact(interestBreakdown.oldPeriodInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && interestBreakdown.extraInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Extra interest", CurrencyFormatter.exact(interestBreakdown.extraInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && advanceInterest > 0.0) {
                         Spacer(Modifier.height(10.dp))
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
-                            body = "Interest due is zero for now because extra interest was already collected. Interest will continue adding from the loan date.",
+                            body = "This credit covers future interest as it accrues. Principal stays unchanged.",
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
@@ -999,12 +1004,8 @@ fun InterestPaidAheadNotice(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
-        border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-        ),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1016,14 +1017,14 @@ fun InterestPaidAheadNotice(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    title,
+                    title, modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     advance,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Emerald500,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             Text(

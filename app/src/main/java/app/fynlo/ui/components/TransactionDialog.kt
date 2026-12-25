@@ -245,7 +245,7 @@ fun AddTransactionDialog(
                     SoftField(customCategory, "Custom category name") { customCategory = it }
                 }
 
-                Spacer(Modifier.height(4.dp))
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f))
                 FynloChoiceDropdown(
                     label = if (isIncome) "Deposit to" else "Pay from",
                     options = sources,
@@ -278,7 +278,7 @@ fun AddTransactionDialog(
                     else         -> emptyList()
                 }
                 if (sourceLabel.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .42f))
                     if (sourceList.isNotEmpty() && selectedSrc != "Custom") {
                         SourceDropdown(
                             label    = sourceLabel,

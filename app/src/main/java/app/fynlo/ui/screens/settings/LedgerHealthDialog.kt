@@ -434,6 +434,7 @@ internal fun userFacingLedgerIssueTitle(issue: app.fynlo.logic.LedgerIssue): Str
     return when {
         "investment value" in title || ("investment" in title && "value" in title && "missing" in title) -> "Investment value looks missing"
         title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> issue.title
+        title == "extra interest already paid" || title == "extra interest already collected" -> "Interest paid ahead"
         "interest payment" in title -> "Interest payment needs review"
         "duplicate" in title -> "Possible duplicate record"
         "amount mismatch" in title -> "Amount needs review"

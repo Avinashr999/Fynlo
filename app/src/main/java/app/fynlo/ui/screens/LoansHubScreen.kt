@@ -215,7 +215,27 @@ private fun LoansReadableSummary(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // The dock and the two top navigation rows leave less room on short displays.
+        // Keep the same three amounts visible without a second full-width summary row.
+        val size = androidx.compose.ui.platform.LocalConfiguration.current
+        if (size.screenHeightDp < 834 && size.screenWidthDp >= 340 &&
+            androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1.04f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (countLabel == "borrowers") "Total receivable" else "Total payable",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(total, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 25.sp),
+                        maxLines = 1, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("$count ${if (count == 1) countLabel.removeSuffix("s") else countLabel}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f)) {
+                    LoanMoneyStat(principalLabel, principalValue, principalColor)
+                    LoanMoneyStat(interestLabel, interestValue, interestColor)
+                }
+            }
+        } else Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

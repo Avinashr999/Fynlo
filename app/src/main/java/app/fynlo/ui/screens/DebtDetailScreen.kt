@@ -92,12 +92,11 @@ fun DebtDetailScreen(
         .sortedByDescending { it.date }
     val debtProofs = proofAttachments.filter { it.ownerType == "debt" && it.ownerId == debtId }
 
-    val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(debt.intType)
     val debtSnapshot = app.fynlo.logic.InterestPolicy.debtSnapshot(debt, debtPayments)
     val interestBreakdown = debtSnapshot.interestBreakdown
     val interest = interestBreakdown.accrued
     val interestOutstanding = debtSnapshot.interestDue
-    val advanceInterest = if (usePaise) 0.0 else interestBreakdown.paidAhead
+    val advanceInterest = interestBreakdown.paidAhead
     val principalOutstanding = debtSnapshot.principalOutstanding
     val totalOutstanding = debtSnapshot.totalPayable
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -242,11 +241,17 @@ fun DebtDetailScreen(
                             )
                         }
                     }
-                    if (advanceInterest > 0.01) {
+                    if (!hiddenReview && interestBreakdown.oldPeriodInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Earlier interest", CurrencyFormatter.exact(interestBreakdown.oldPeriodInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && interestBreakdown.extraInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Extra interest", CurrencyFormatter.exact(interestBreakdown.extraInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && advanceInterest > 0.0) {
                         Spacer(Modifier.height(10.dp))
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
-                            body = "Interest payable is zero for now because extra interest was already paid. Interest will continue adding from the debt date.",
+                            body = "This credit covers future interest as it accrues. Principal stays unchanged.",
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }

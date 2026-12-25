@@ -84,6 +84,7 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
         Spacer(Modifier.height(8.dp))
         if (selected == InterestChoice.EARLIER) {
             DatePickerField(from, { from = it }, "Period starts")
+            Spacer(Modifier.height(8.dp))
             DatePickerField(to, { to = it }, "Period ends")
         } else if (selected == InterestChoice.CURRENT || selected == InterestChoice.AHEAD) {
             LightGroup { LightPair("Current period starts", DateUtils.formatToDisplay(start)) }
