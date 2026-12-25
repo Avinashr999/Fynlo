@@ -1,0 +1,59 @@
+name: Offline Android upgrade 279 to 287
+on:
+  push:
+    branches: [codex/fynlo-3.3.44-upgrade]
+    paths: [ 'qa-upgrade/**', '.github/workflows/upgrade-device.yml' ]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: original
+          ref: ee929e6abbb8962e849ee90786de21492f6be15f
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Confirm original configuration and separate test source
+        run: |
+          set -eu
+          for path in app/google-services.json app/src/main/AndroidManifest.xml app/src/main/java/app/fynlo/{FynloApplication,MainActivity,data/AuthManager,data/GoogleSignInHelper,logic/InterestPolicy}.kt; do
+            cmp "original/$path" "candidate/$path"
+          done
+          for name in original candidate; do
+            mkdir -p "$name/app/src/androidTest/java/app/fynlo/qa"
+            cp candidate/qa-upgrade/InstallUpgradeTest.kt "$name/app/src/androidTest/java/app/fynlo/qa/"
+          done
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          (sdkmanager 'system-images;android-35;google_apis;x86_64' emulator platform-tools >/tmp/avd.log 2>&1) </dev/null >/dev/null 2>&1 &
+      - name: Build original app and test companion
+        working-directory: original
+        run: bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache
+      - name: Build update and test companion with the same local signer
+        working-directory: candidate
+        run: |
+          bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache
+          bash gradlew --stop
+      - name: Install, seed, replace in place, restart and compare
+        run: bash candidate/qa-upgrade/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: UpgradeResults
+          path: |
+            phone-check/*.txt
+            phone-check/*.png
+            phone-check/*.xml
+          retention-days: 2
