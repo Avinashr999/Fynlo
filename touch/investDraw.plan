@@ -1,0 +1,4 @@
+#slow
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=600>~Credit to>Demo Bank>Preview impact>:400>!Back up and apply
+budget;Budget saved;fresh>Menu>Budgeting>Add First Budget>$=2500>Choose category>Food>!Save budget

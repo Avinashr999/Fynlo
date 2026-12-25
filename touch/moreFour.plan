@@ -1,0 +1,8 @@
+direct;;Accounts#-1>Import bank statement>:1000>@picker
+reminders;;start>Collection Calendar>Manage reminders>@open
+advice;;start>Reports>Financial review>Find payment>@trace
+expanded;;start>~Lent  >@lent>~Owed  >@debt
+history;;start>Invest>Actions for Sample index fund>Valuation history>Update value>@update
+newledger;;start>Switch ledger>New project>@new
+proof-more;;start>Expense>More options>@options>down
+goal-empty;;start>Menu>Savings goals>Add First Goal>@fields

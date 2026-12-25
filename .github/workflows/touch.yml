@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [cashFour, lendFour, payFour, oweFour, holdFour, tradeFour, toolsFour, plansFour, filesFour, navFour, fundFour, checkFour]
+        plan: [cashFour, lendFour, payFour, oweFour, holdFour, tradeFour, toolsFour, plansFour, filesFour, navFour, fundFour, checkFour, cashDraw, peopleDraw, moneyDraw, investDraw, dailyDraw, filesDraw, moreFour, datedFour]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,7 +22,7 @@ jobs:
         with:
           name: Fynlo-Preview-4
           github-token: ${{ github.token }}
-          run-id: 51804233072
+          run-id: 51805036219
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4
