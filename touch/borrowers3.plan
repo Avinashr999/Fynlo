@@ -1,0 +1,9 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>!Save changes
+loan-waiver;Interest waived;start>Sample borrower>More actions>Waive interest>$=20>!Waive Interest#-1
+reduce;Loan updated;start>Sample borrower>Edit>$#3=1>!Save changes
+waiver-check;Waiver verified;start>Reports>Financial review>~item to review|Book checks|~items to review>~Intentional waiver>!~Verify waiver
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Sara>!Save contact
+lend;Loan added;start>Loans>~Add loan>$=2100>Borrower#-1>Sara>@choice>!Add loan
+renewal;Changes saved and checked;start>Reports>Financial review>Loans and debts>Renewal>down>@choices>=Evidence or terms:Agreed renewal>Preview history note>:900>down>:400>!Back up and apply
+reminder;Reminder saved;start>Reports>Financial review>Loans and debts>~All open>Manage reminder>@options>!30 days
+reminder-clear;Reminder cleared;start>Reports>Financial review>Loans and debts>~My choices>Manage reminder>!Reset reminder

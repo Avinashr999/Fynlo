@@ -1,0 +1,14 @@
+home;;@home
+drawer;;start>Menu
+add;;start>Add
+cash;;start>Demo Cash
+loans;;start>Loans
+borrower;;start>Sample borrower>down
+expenses;;start>Expenses
+reports;;start>Reports>@reports>down
+calendar;;start>Collection Calendar
+payment;;start>Sample borrower>Collect payment>Select>Principal only>$#1=1600
+business;;start>Reports>Financial review>Businesses>@top>down
+changes;;start>Reports>Financial review>Net worth changes
+recovery;;start>Reports>Financial review>Recovery
+privacy;;Hide balances

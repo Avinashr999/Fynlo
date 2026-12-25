@@ -1,0 +1,13 @@
+project;Project saved;start>Menu>Manage Projects>New Project>$=Second>!Create Project
+project-check;;start>Menu>Manage Projects
+project-delete;Project deleted;Delete project>!Delete
+duplicate-project;Project saved;start>Menu>Manage Projects>Duplicate project>!Duplicate
+goal;Goal saved;fresh>Menu>Savings goals>Add First Goal>$=Holiday>$#1=9000>!Save goal
+goal-edit;Goal saved;start>Menu>Savings Goals>Edit goal>@loaded>$#2=3000>!Save goal
+goal-read;;start>Menu>Savings Goals>+~3,000
+goal-delete;Goal deleted;start>Menu>Savings Goals>Delete goal>!Delete
+recurring;Recurring entry saved;start>Menu>Recurring Transactions>Add First Recurring>$#1=132>$=Subscription>Select expense type>Food>Select account>Demo Cash>Daily>@typed>!Save recurring entry
+recurring-edit;Recurring entry saved;Edit recurring entry>@loaded>$#1=249>!Save recurring entry
+recurring-read;;+~249
+recurring-post;1 recurring entry posted;!Run Now
+recurring-delete;Recurring entry deleted;start>Menu>Recurring Transactions>+~249>Delete recurring entry>!Delete

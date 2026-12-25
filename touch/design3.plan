@@ -1,0 +1,20 @@
+launch;;launchfilm
+guide;;Menu>Settings>Ledger guide
+personalization;;start>Menu>Settings>Personalization
+backup;;start>Menu>Settings>Backup & Export
+safety;;start>Menu>Settings>Review & safety
+notifications;;start>Menu>Settings>Notifications
+formatting;;start>Menu>Settings>Formatting
+appinfo;;start>Menu>Settings>App Info
+pin;;start>Menu>Profile & Security>PIN Lock
+global;;start>Search>$=Sample
+about;;start>Menu>About & Disclaimer
+calculator;;start>Menu>EMI Calculator>@form>$=150000>$#1=12>$#2=18>down
+monthly;;start>Reports>Monthly Summary
+pl;;start>Reports>Profit & Loss
+flow;;start>Reports>Money Flow
+interest;;start>Reports>:700>down>Interest Income
+payoff;;start>Reports>Debt payoff
+net;;start>Net worth history
+money;;start>Financial review
+book;;start>Book Check>@first>down

@@ -1,0 +1,9 @@
+gain;Valuation saved;Invest>Actions for Sample index fund>Update value>$=15900>!Save valuation
+history;;start>Invest>Actions for Sample index fund>Valuation history
+drawer;;start>Menu>down
+loan;;start>Sample borrower>@statement>down>down
+debt;;start>Loans>Owed>Sample lender
+portfolio;;start>Invest>@portfolio>Actions for Sample index fund
+book;;start>Book Check>@clear>Verified
+account;;start>Demo Cash>@view>All dates
+empty-archive;;start>Invest>~Archived (

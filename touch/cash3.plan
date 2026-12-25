@@ -1,0 +1,10 @@
+expense;Expense saved;Expense>$=850>Select expense type>Food>!Save expense
+income;Income recorded;Add>I earned>$=1370>Select income type>Salary>!Save income
+transfer;Transfer recorded;Transfer>$#2=90>@preview>!Transfer balance
+delete-many;Entries deleted;fresh>Menu>Transaction history>hold Sample lunch>@list>Sample salary>~Delete (2>!Delete all
+correct;Changes saved and checked;fresh>Demo Cash>Sample lunch>@entry>Edit>@fields>$=290>Preview changes>@impact>:400>!Back up and apply
+delete;Entry deleted;start>Demo Cash>Sample lunch>Delete>!Delete
+restore-single;Changes saved and checked;start>Reports>Financial review>Recovery>~Before correction · Choose>~Edit transaction|~2026>:700>@choose>~Missing entry ·>~Food>Preview recovery>:400>!Back up and apply
+account-form;;fresh>Demo Cash>Transfer>$#2=500>@preview
+adjust-balance;Changes saved and checked;start>Demo Cash>Edit balance>$=4780>Update balance>:1000>down>down>:400>!Back up and apply
+statement-check;Statement check saved;start>Demo Cash>Reconcile account>$#1=4555>:950>!Save check on this device

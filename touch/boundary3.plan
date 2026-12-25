@@ -1,0 +1,11 @@
+home;;@original
+invalid-transfer;;Transfer>$#2=0>@zero>+Transfer balance
+date;;start>Transfer>Pick date>@calendar>Use date>@date
+cancel-transfer;;start>Transfer>$#2=90>@projected>Close>:800>@cancelled
+transfer;Transfer recorded;fresh>Transfer>$#2=90>@preview>!Transfer balance
+after-transfer;;start>+~74,760>+~4,670>+~58,590>@balances
+home-ledger;;fresh>Net worth history
+project;Project saved;start>Menu>Manage Projects>New Project>$=Books>!Create Project
+new-ledger;;start>Switch ledger>Books>:1500>@switched>Net worth history>:1200
+original-ledger;;start>Net worth history
+startup;;start>+~74,760

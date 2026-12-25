@@ -1,0 +1,11 @@
+guided-Received;Income recorded;Add>:750>I earned>$=1540>Select income type>Salary>down>!Save income
+guided-Spent;Expense saved;start>Add>:750>I spent>$=82>Select expense type>Food>down>!Save expense
+guided-Moved;Transfer recorded;start>Add>:750>I moved my money>$#2=144>@preview>!Transfer balance
+guided-Borrowed;Debt added;start>Add>:750>I borrowed>Type lender name manually instead>$#1=Renu>$=2560>!Add debt
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Vasu>!Save contact
+guided-Lent;Loan added;start>Add>:750>I lent>$=2800>Borrower#-1>Vasu>!Add loan
+direct;Income recorded;start>Add>~Type an entry>$=Received 850 salary>~Received in>Demo Cash>@entry>?~Category · Choose>?Salary>Preview impact>!Save income
+project;Project saved;start>Menu>Manage Projects>New Project>$=Family>!Create Project
+outside-loan;Changes saved and checked;start>Add>Family money and ownership>Tracking for someone else>~Owner ledger ·>~Family ·>$=Wages>$#1=250>$#2=0>@form>Preview impact>:900>down>:400>!Back up and apply
+own-funds;Changes saved and checked;start>Add>I already owned this cash>No>~Account ·>Demo Cash>$=Pocket>$#1=700>Preview impact>:750>down>:400>!Back up and apply
+handover;Changes saved and checked;start>Add>Family money and ownership>Given away>~Account ·>Demo Cash>$=Family>$#1=200>No>Preview impact>:800>down>:400>!Back up and apply

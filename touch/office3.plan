@@ -1,0 +1,11 @@
+budget;Budget saved;Menu>Budgeting>Add First Budget>Choose category>Food>$#1=2500>@typed>!Save budget
+budget-edit;Budget saved;Add Budget>Choose category|Food>Food>$#1=2900>!Save budget
+budget-delete;Budget deleted;start>Menu>Budgeting>Delete budget>!Delete
+account;Account added;fresh>Add Account>$#2=0>$=Reserve>@form>!Save Account
+account-edit;Account updated;start>hold Reserve>@actions>$=Reserve Cash>!Save Account
+account-close;Account closed;start>hold ~Reserve>Close account>!Close account
+account2;Account added;start>Add Account>$=New Cash>$#-1=0>!Save Account
+account-delete;Account deleted;start>hold New Cash>Delete account>!Delete
+person;Contact saved;start>Menu>Contact Book>Add contact>$=Varun>!Save contact
+person-edit;Contact updated;More>Edit>$=Varun S>!Update contact
+person-delete;Contact deleted;More>Delete>!Delete

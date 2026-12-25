@@ -1,0 +1,14 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>@rate>!Save changes
+collect-principal;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Principal only>$#1=50>!~Record ₹
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>!~Record ₹
+collect-both;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest and principal>$#1=50>!~Record ₹
+debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+debt-principal;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Principal only>$#1=70>!~Pay ₹
+debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>!~Pay ₹
+debt-both;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest and principal>$#1=70>!~Pay ₹
+period;Collection period saved;start>Sample borrower>Change collection period>Today>!Apply period
+default;Loan status updated;start>Sample borrower>More actions>Mark NPA>!Mark NPA
+restore;Loan restored;start>Loans>Sample borrower>More actions>Restore active>!Restore
+writeoff;Loan written off;start>Sample borrower>More actions>Write off>!Write off
+loan-delete;Loan deleted;fresh>Sample borrower>More actions>Delete>!Delete
+debt-delete;Debt deleted;start>Loans>Owed>Sample lender>More actions>Delete>!Delete

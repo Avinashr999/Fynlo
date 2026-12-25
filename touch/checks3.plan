@@ -1,0 +1,10 @@
+duplicate1;Transfer recorded;start>Transfer>$#2=444>@preview>!Transfer balance
+duplicate2;Transfer recorded;Transfer>$#2=444>@preview>!Transfer balance
+book-review;Review saved;Book check>@review>Review this warning>!Review later
+duplicate-decision;Both entries kept;start>Book Check>!Separate purchase
+direct;Income recorded;start>Expense>Income>$=754>Select income type>Salary>!Save income
+undo;Last action undone;Menu>Settings>Review & safety>!Undo last money action
+source;Income recorded;start>Add>I earned>$=1234>~income type|Salary>Other Income|Other>!Save income
+source-review;Source checked;start>Reports>Financial review>Trace money>~Receipts to check>@receipts>!Mark source checked
+source-reopen;Returned to review;start>Reports>Financial review>Trace money>$=1234>!Return to review
+worth;;start>Reports>Financial review>See how this is calculated

@@ -1,0 +1,8 @@
+debt-rate;Debt updated;Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+settle-OTHER_LEDGER;Changes saved and checked;start>Loans>Owed>Sample lender>:900>External payment or waiver>Paid from another ledger>Principal>$=12>$#1=2026-12-25>$#2=Demo>~Yes, create>Preview impact>:400>!Back up and apply
+settle-WAIVER;Changes saved and checked;start>Loans>Owed>Sample lender>:900>External payment or waiver>Waived>$=1>$#1=2026-12-25>$#2=Sample lender>Preview impact>:400>!Back up and apply
+settle-UNCONFIRMED;Changes saved and checked;start>Loans>Owed>Sample lender>:900>External payment or waiver>Needs confirmation>$=1>$#1=2026-12-25>$#2=Friend>Preview impact>:400>!Back up and apply
+settle-OUTSIDE;Changes saved and checked;start>Loans>Owed>Sample lender>:750>External payment or waiver>Paid outside Fynlo>Principal>$=11>$#1=2026-12-25>$#2=Test>down>~No, net worth>Preview impact>:750>down>:400>!Back up and apply
+debt-edit;Debt updated;start>Loans>Owed>Sample lender>Edit>$#4=48>!Save changes
+debt-waiver;Changes saved and checked;start>Loans>Owed>Sample lender>More actions>Waive interest>$=1>$#1=2026-12-25>$#2=Grace>Preview impact>:750>down>:400>!Back up and apply
+borrow;Debt added;start>Loans>Owed>~Add debt>Type lender name manually instead>$#1=Suresh>$=5500>@data>!Add debt
