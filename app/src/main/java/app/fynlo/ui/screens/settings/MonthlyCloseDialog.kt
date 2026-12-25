@@ -93,6 +93,12 @@ internal fun MonthlyCloseDialog(
         footer = {
             app.fynlo.ui.components.FormPrimaryButton(
                 text = if (isClosed) "Reopen Month" else "Close Month",
+                review = if (isClosed) null else app.fynlo.ui.components.EntryReview(
+                    "Review month", month, listOf("Entries" to transactions.size.toString(),
+                        "Income" to CurrencyFormatter.detail(income, currencyCode),
+                        "Expenses" to CurrencyFormatter.detail(expense, currencyCode),
+                        "Transfers" to transfers.toString()), "Close Month",
+                    "Entries dated in this month will be locked until you reopen it."),
                 onClick = {
             if (!isClosed) onClose(transactions.periodSummary())
             else if (reason.isBlank()) missing = true

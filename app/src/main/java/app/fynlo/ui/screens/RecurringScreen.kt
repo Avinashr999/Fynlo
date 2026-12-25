@@ -45,6 +45,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
         AddRecurringDialog(
             original = editing,
             accountNames = accounts.map { it.name },
+            code = project?.currency ?: "INR",
             onDismiss = { showAddDialog = false; editing = null },
             onConfirm = { r, done ->
                 viewModel.addRecurringTransaction(r) { error ->
@@ -212,6 +213,7 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
 private fun AddRecurringDialog(
     original: RecurringTransaction?,
     accountNames: List<String>,
+    code: String,
     onDismiss: () -> Unit,
     onConfirm: (RecurringTransaction, app.fynlo.delegate.EntryResult) -> Unit,
     // C04 Stage 3: optional recency hook. Default no-op keeps the dialog
@@ -308,6 +310,18 @@ private fun AddRecurringDialog(
             }
         },
     ) {
+        val typeOptions = listOf("Income", "Expense")
+        TemplateSegmentedSelector(
+            options = typeOptions,
+            selectedIndex = typeOptions.indexOf(type).coerceAtLeast(0),
+            onSelected = { idx -> type = typeOptions[idx] },
+        )
+        app.fynlo.ui.components.LightAmount(amount, code, "Recurring amount") {
+            amount = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        if (amount.isBlank()) Text("Leave blank to enter the amount each time.", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        app.fynlo.ui.components.LightGroup {
         app.fynlo.ui.components.FormSectionLabel("Name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -318,30 +332,6 @@ private fun AddRecurringDialog(
             colors = app.fynlo.ui.components.lightFieldColors()
         )
 
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Type")
-        Spacer(Modifier.height(6.dp))
-        val typeOptions = listOf("Income", "Expense")
-        TemplateSegmentedSelector(
-            options = typeOptions,
-            selectedIndex = typeOptions.indexOf(type).coerceAtLeast(0),
-            onSelected = { idx -> type = typeOptions[idx] },
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Amount")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = amount, onValueChange = { amount = it },
-            placeholder = { Text("Leave blank to enter each time") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Category")
         Spacer(Modifier.height(8.dp))
         app.fynlo.ui.components.FynloChoiceDropdown(
             label = "Choose category",
@@ -367,7 +357,8 @@ private fun AddRecurringDialog(
         )
         if (accountNames.isEmpty()) Text("Add an account before scheduling a payment.")
 
-        Spacer(Modifier.height(14.dp))
+        }
+        Spacer(Modifier.height(16.dp))
         app.fynlo.ui.components.FormSectionLabel("Frequency")
         Spacer(Modifier.height(6.dp))
         val freqOptions = listOf("Daily", "Weekly", "Monthly", "Yearly")

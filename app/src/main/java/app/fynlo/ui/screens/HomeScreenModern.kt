@@ -1518,6 +1518,10 @@ private fun AccountManageDialog(
             }
         },
     ) {
+        app.fynlo.ui.components.LightAmount(balance, currencyCode, if (initial == null) "Opening balance" else "Balance", signed = true) {
+            balance = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' }
+        }
+        app.fynlo.ui.components.LightGroup {
         app.fynlo.ui.components.FormSectionLabel("Account details")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -1559,16 +1563,7 @@ private fun AccountManageDialog(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = balance,
-            onValueChange = { balance = it.filter { c -> c.isDigit() || c == '.' || c == '-' } },
-            placeholder = { Text("Balance (${app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)})") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
+        }
         Text(
             if (type == app.fynlo.data.BUSINESS_PROFIT && initial == null)
                 "For profit already in Investments, use Move to profit account there to avoid counting it twice."

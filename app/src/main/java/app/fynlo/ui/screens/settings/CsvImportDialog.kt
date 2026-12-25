@@ -179,12 +179,14 @@ internal fun CsvImportDialog(
             Spacer(Modifier.height(12.dp))
         }
 
-        Text(
-            "$dataRowCount data rows detected. Pick which column holds each piece of information.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Statement rows", dataRowCount.toString())
+            if (!privacy) {
+                app.fynlo.ui.components.LightPair("Selected", selected.size.toString())
+                app.fynlo.ui.components.LightPair("Possible duplicates", duplicates.size.toString())
+            }
+        }
+        Spacer(Modifier.height(16.dp))
 
         // Header preview chips so the user sees their actual column names.
         if (header.isNotEmpty()) {

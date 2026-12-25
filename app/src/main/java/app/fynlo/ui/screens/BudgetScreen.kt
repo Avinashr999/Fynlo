@@ -452,8 +452,10 @@ fun AddBudgetDialog(
         },
     ) {
 
-        app.fynlo.ui.components.FormSectionLabel("Category")
-        Spacer(Modifier.height(8.dp))
+        app.fynlo.ui.components.LightAmount(limit, "", "Monthly limit", symbol = currencySymbol) {
+            limit = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        app.fynlo.ui.components.LightGroup {
         app.fynlo.ui.components.FynloChoiceDropdown(
             label = "Choose category",
             options = categories,
@@ -474,19 +476,10 @@ fun AddBudgetDialog(
             )
         }
 
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Monthly limit ($currencySymbol)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = limit,
-            onValueChange = { limit = it },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
+            app.fynlo.ui.components.LightPair("Period", "Monthly")
+        }
+        Spacer(Modifier.height(16.dp))
+        app.fynlo.ui.components.LightGroup {
 
         // C22 (3.2.57) — discrete warning-threshold slider (50..95 in 5%
         // steps). Material 3 Slider takes a continuous float; we coerce
@@ -510,7 +503,12 @@ fun AddBudgetDialog(
             Text("50%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("95%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-
-        Spacer(Modifier.height(20.dp))
+            if (limitNum > 0 && limitNum.isFinite()) {
+                val warningAt = limitNum.toBigDecimal().multiply(thresholdPct.toBigDecimal()).movePointLeft(2)
+                    .setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+                app.fynlo.ui.components.LightPair("Alert at", currencySymbol + warningAt)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

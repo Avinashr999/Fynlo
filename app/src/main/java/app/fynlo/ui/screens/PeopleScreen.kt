@@ -653,6 +653,12 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
             }
         },
     ) {
+        app.fynlo.ui.components.LightGroup {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center) {
+                Text(name.trim().split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "＋" },
+                    style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            }
         app.fynlo.ui.components.FormSectionLabel("Full name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -747,20 +753,14 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Contact ID")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = displayId,
-            onValueChange = {},
-            readOnly = true,
-            supportingText = { Text("Generated automatically") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
-
+        }
+        Spacer(Modifier.height(16.dp))
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Contact ID", displayId)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Saving this contact won’t send a message.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
     }
 }

@@ -5,6 +5,7 @@
     "NAME_SHADOWING"
 )
 package app.fynlo.ui
+import app.fynlo.ui.components.LightGroup
 
 import app.fynlo.ui.screens.settings.CorrectionDialog
 import androidx.compose.animation.*
@@ -481,7 +482,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     GroupTitle("Money tools")
-                    app.fynlo.ui.components.LightGroup {
+                    LightGroup {
                     DrawerItem(Icons.Default.History, "Transaction history",
                         baseRoute == Screen.History.route) {
                         navController.navigate(Screen.History.route)
@@ -517,7 +518,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     }
                     }
                     GroupTitle("Manage")
-                    app.fynlo.ui.components.LightGroup {
+                    LightGroup {
                     DrawerItem(Icons.Default.Business, "Manage Projects",
                         currentRoute == Screen.Projects.route) {
                         navController.navigate(Screen.Projects.route)
@@ -998,7 +999,7 @@ private fun LedgerAppTopBar(
                     if (showProjects) app.fynlo.ui.components.FormDialog(
                         title = "Switch ledger", onDismiss = { showProjects = false }, subtitle = "Your ledgers"
                     ) {
-                        app.fynlo.ui.components.LightGroup {
+                        LightGroup {
                         projects.forEach { project ->
                             TextButton(onClick = { showProjects = false; switchProject(project.id) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {

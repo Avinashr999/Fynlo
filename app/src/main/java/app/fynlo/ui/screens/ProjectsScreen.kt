@@ -309,6 +309,11 @@ private fun AddProjectDialog(
             }
         },
     ) {
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Ledger", name.ifBlank { "New project" })
+            app.fynlo.ui.components.LightPair("Currency", currency)
+        }
+        Spacer(Modifier.height(16.dp))
         app.fynlo.ui.components.FormSectionLabel("Project name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -322,8 +327,7 @@ private fun AddProjectDialog(
         )
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Description (optional)")
-        Spacer(Modifier.height(6.dp))
+        app.fynlo.ui.components.LightDisclosure("Add a description", description.isNotBlank()) {
         OutlinedTextField(
             value         = description,
             onValueChange = { description = it },
@@ -333,7 +337,7 @@ private fun AddProjectDialog(
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             colors = app.fynlo.ui.components.lightFieldColors()
         )
-
+        }
         Spacer(Modifier.height(14.dp))
         app.fynlo.ui.components.FormSectionLabel("Icon")
         Spacer(Modifier.height(8.dp))

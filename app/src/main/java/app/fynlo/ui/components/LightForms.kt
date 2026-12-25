@@ -80,11 +80,11 @@ fun LightDisclosure(label: String, startOpen: Boolean = false, body: @Composable
 }
 
 @Composable
-fun LightAmount(value: String, currencyCode: String, label: String, change: (String) -> Unit) {
+fun LightAmount(value: String, currencyCode: String, label: String, symbol: String = CurrencyUtils.symbolFor(currencyCode), signed: Boolean = false, change: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(CurrencyUtils.symbolFor(currencyCode), style = MaterialTheme.typography.headlineSmall,
+            Text(symbol, style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 4.dp))
             val size = when { value.length > 13 -> 23.sp; value.length > 9 -> 30.sp; else -> 40.sp }
             val style = MaterialTheme.typography.headlineLarge.copy(fontSize = size, lineHeight = size * 1.25f,
@@ -93,7 +93,7 @@ fun LightAmount(value: String, currencyCode: String, label: String, change: (Str
                 modifier = Modifier.semantics { contentDescription = label }.widthIn(min = 48.dp).width(IntrinsicSize.Min)
                     .heightIn(min = 48.dp),
                 textStyle = style, singleLine = true, cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Text else KeyboardType.Decimal),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (value.isBlank()) Text("0", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)

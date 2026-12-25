@@ -266,27 +266,16 @@ fun AddGoalDialog(
         },
     ) {
 
+        app.fynlo.ui.components.LightAmount(target, "", "Target amount", symbol = currencySymbol) {
+            target = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        app.fynlo.ui.components.LightGroup {
         app.fynlo.ui.components.FormSectionLabel("Goal name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = name, onValueChange = { name = it },
             placeholder = { Text("e.g. New Car") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Target amount ($currencySymbol)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = target, onValueChange = { target = it },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
-            ),
             modifier = Modifier.fillMaxWidth(),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
             colors = app.fynlo.ui.components.lightFieldColors()
@@ -319,9 +308,18 @@ fun AddGoalDialog(
             colors = app.fynlo.ui.components.lightFieldColors()
         )
 
-        // C22 (3.2.55) — icon picker. 6 curated icons; default "star" matches
-        // the pre-3.2.55 look so an unchanged tap-Save still renders the same.
-        Spacer(Modifier.height(14.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+        if (targetNum.isFinite() && targetNum > 0) {
+            val progress = ((saved.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0) / targetNum).coerceIn(0.0, 1.0)
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightPair("Progress", (progress * 100).toInt().toString() + "%")
+                androidx.compose.material3.LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        app.fynlo.ui.components.LightDisclosure("Choose goal icon") {
         app.fynlo.ui.components.FormSectionLabel("Icon")
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -345,6 +343,7 @@ fun AddGoalDialog(
                     }
                 }
             }
+        }
         }
 
         // C22 (3.2.55) — linked account dropdown. Optional; "None" means no
