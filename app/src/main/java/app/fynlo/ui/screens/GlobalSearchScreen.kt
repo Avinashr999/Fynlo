@@ -360,9 +360,17 @@ fun GlobalSearchScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    itemsIndexed(results, key = { _, it -> it.type + it.id }) { idx, result ->
-                        if (idx > 0) HorizontalDivider(thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                    val grouped = results.groupBy { it.type }.values.flatten()
+                    itemsIndexed(grouped, key = { _, it -> it.type + it.id }) { idx, result ->
+                        if (idx == 0 || grouped[idx-1].type != result.type) {
+                            Text(when (result.type) {
+                                "Loan" -> "Borrowers"
+                                "Debt" -> "Lenders"
+                                "Transaction" -> "Transactions"
+                                "Investment" -> "Investments"
+                                else -> result.type
+                            }, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        } else Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

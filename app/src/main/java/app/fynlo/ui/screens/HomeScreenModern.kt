@@ -1,5 +1,6 @@
 package app.fynlo.ui.screens
-
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -390,7 +391,12 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             }
 
             if (isPrivacy) {
+                app.fynlo.ui.components.LightGroup {
+                    Text("Balances are hidden", style = MaterialTheme.typography.titleMedium)
+                    Text("Show balances to add an entry or transfer money.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
+                }
             } else {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                     NeoAction("Add", Icons.Default.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onAdd() }
@@ -416,18 +422,6 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
                     Text("Business profit   " + fmt(activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }.sumOf { it.balance }))
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
-                    transferFromAccount = null
-                    showTransferDialog = true
-                }
-                NeoAction("History", Icons.Default.History, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
-                    viewModel.updateSearchQuery("")
-                    onNavigateToScreen("history")
-                }
-            }
-            Spacer(Modifier.height(12.dp))
         }
         val (profits, ordinary) = activeAccounts.partition { it.type == app.fynlo.data.BUSINESS_PROFIT }
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
@@ -435,12 +429,13 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(if (accountsOnly) "By account" else "Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                if (!isPrivacy) IconButton(onClick = {
+                if (!isPrivacy) TextButton(onClick = {
                     accountDialogInitial = null
                     accountDialogDefaultType = "Bank"
                     showAccountDialog = true
                 }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Account", tint = MaterialTheme.colorScheme.primary)
+                    Text(if (accountsOnly) "Add account" else "+", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { contentDescription = "Add Account" })
                 }
             }
             if (activeAccounts.isEmpty()) {
@@ -490,7 +485,28 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             }
         }
         }
+        if (accountsOnly && !isPrivacy) {
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    transferFromAccount = null
+                    showTransferDialog = true
+                }
+                NeoAction("History", Icons.Default.History, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    viewModel.updateSearchQuery("")
+                    onNavigateToScreen("history")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Spacer(Modifier.height(12.dp))
+        if (!accountsOnly && !isPrivacy && !isFreshBook) {
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightPair("Lent", fmt(summary.totalReceivables))
+                app.fynlo.ui.components.LightPair("Owed", fmt(summary.totalDebtPrincipal + summary.totalDebtInterest))
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (!accountsOnly) FinancialReview(viewModel, currencyCode)
         Spacer(Modifier.height(10.dp))
 

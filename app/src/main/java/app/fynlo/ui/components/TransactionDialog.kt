@@ -455,6 +455,7 @@ private fun suggestTransactionCategory(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 private fun SourceDropdown(
     label: String,
     options: List<String>,

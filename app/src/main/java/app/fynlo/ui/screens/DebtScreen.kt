@@ -154,7 +154,7 @@ val debts by viewModel.debts.collectAsState()
         // least one debt — no point pointing at a planner for an empty
         // debt list. Tappable Surface; full-width so the tap target
         // matches its visual prominence.
-        if (debts.any { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) > 0.01 }) {
+        if (showHeader && debts.any { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) > 0.01 }) {
             TextButton(onClick = onNavigateToPayoffPlan, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.CreditCard, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

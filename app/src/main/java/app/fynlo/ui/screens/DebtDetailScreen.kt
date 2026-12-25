@@ -205,9 +205,14 @@ fun DebtDetailScreen(
                         payable = true, settled = totalOutstanding <= 0.0,
                     )
                     if (totalOutstanding > 0) {
-                        OutlinedButton(onClick = { settlement = SettlementMode.UNCONFIRMED }) {
-                            Text("External payment or waiver")
-                        }
+                        Spacer(Modifier.height(16.dp))
+                    DetailActionButton(
+                        text = "Make payment",
+                        icon = Icons.Default.Payment,
+                        onClick = { showPayDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        emphasized = true,
+                    )
                     }
                     if (debt.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
@@ -244,6 +249,7 @@ fun DebtDetailScreen(
                     StatementLine("Interest rate", interestRateLabel(debt.rate))
                     StatementLine("Interest method", interestMethodLabel(debt.rate, debt.intType, debt.compoundFrequency))
                     Spacer(Modifier.height(8.dp))
+                    app.fynlo.ui.components.LightDisclosure("Money trail") {
                     MoneyTrailSummaryCard(
                         rows = listOf(
                             if (debt.id.startsWith("reimburse-external-")) "Reimbursement" to "No cash received"
@@ -253,18 +259,17 @@ fun DebtDetailScreen(
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
                     )
+                    }
                 }
             }
 
             if (totalOutstanding > 0) {
                 item {
-                    DetailActionButton(
-                        text = "Make payment",
-                        icon = Icons.Default.Payment,
-                        onClick = { showPayDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        emphasized = true,
-                    )
+                    app.fynlo.ui.components.LightDisclosure("Other payment options") {
+                        OutlinedButton(onClick = { settlement = SettlementMode.UNCONFIRMED }) {
+                            Text("External payment or waiver")
+                        }
+                    }
                 }
 
                 // C22 (3.2.64) - extra-payment what-if scenario.

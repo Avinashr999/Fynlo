@@ -81,7 +81,7 @@ internal fun LedgerHealthDialog(
 ) {
     FormDialog(
         title = "Book check",
-        subtitle = "${report.headline} - Score ${report.score}/100",
+        subtitle = if (report.issues.isEmpty() && report.duplicates.isEmpty()) "" else report.headline,
         onDismiss = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -114,16 +114,6 @@ internal fun LedgerHealthDialog(
                     TextButton({ tab = 1 }) { Text("Review history") }
                 }
             }
-            LedgerHealthSummary(report)
-            LedgerSafeRepairCard(
-                inFlight = repairInFlight,
-                summary = repairSummary,
-                onRunSafeRepair = onRunSafeRepair,
-            )
-            if (showAdvancedTools && !privacy) {
-                RepairCoverageCard(report)
-                ReconciliationGuideCard(report)
-            }
             if (report.issues.isNotEmpty()) {
                 if (privacy) Text("Turn off privacy mode to review individual records.")
                 else {
@@ -137,6 +127,7 @@ internal fun LedgerHealthDialog(
                             LedgerDialogSectionTitle("${group.label} · ${rows.size}")
                             Text(group.action, style = MaterialTheme.typography.bodySmall)
                             rows.forEach { issue ->
+                            app.fynlo.ui.components.LightGroup {
                                 val id = issue.reviewKey()
                                 val last = history[id]?.maxByOrNull { it.timestamp }
                                 LedgerIssueRow(issue, if (issue.recordId.isBlank()) null else ({ onOpenIssue(issue) }))
@@ -157,15 +148,10 @@ internal fun LedgerHealthDialog(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
-            } else {
-                Text(
-                    "No money record problems found in the current project.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (report.duplicates.isNotEmpty()) {
                 LedgerDialogSectionTitle("Possible duplicates")
@@ -184,6 +170,18 @@ internal fun LedgerHealthDialog(
                     app.fynlo.ui.components.DuplicateComparison(pair, currency, "Compare", false,
                         { onSeparate(pair.key) }, savedPair = true)
                 }
+            }
+            app.fynlo.ui.components.LightDisclosure("Diagnostics and repair", repairInFlight) {
+            LedgerHealthSummary(report)
+            LedgerSafeRepairCard(
+                inFlight = repairInFlight,
+                summary = repairSummary,
+                onRunSafeRepair = onRunSafeRepair,
+            )
+            if (showAdvancedTools && !privacy) {
+                RepairCoverageCard(report)
+                ReconciliationGuideCard(report)
+            }
             }
             if (!privacy && showAdvancedTools && report.trails.isNotEmpty()) {
                 LedgerDialogSectionTitle("Money paths")

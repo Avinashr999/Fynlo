@@ -163,8 +163,8 @@ fun LoansHubScreen(
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(if (tab == 0) "+ Add loan" else "+ Add debt")
             }
-            FilledTonalButton(onClick = onCalculator, shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("EMI calculator") }
+            FilledTonalButton(onClick = if (tab == 0) onCalculator else onNavigateToPayoffPlan, shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(if (tab == 0) "EMI calculator" else "Payoff plan") }
         }
     }
 

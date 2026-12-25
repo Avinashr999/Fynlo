@@ -60,6 +60,9 @@ fun AccountStatementScreen(
     var month by remember(account?.id) { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf(false) }
     val months = remember(accountTransactions) { accountTransactions.map { it.date.take(7) }.distinct().sortedDescending() }
+    fun displayMonth(key: String) = runCatching {
+        java.time.YearMonth.parse(key).format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+    }.getOrDefault(key)
     val visible = accountTransactions.filter { month == null || it.date.take(7) == month }
     if (transfer && !hidden && account != null) AccountTransferDialog(
         null, listOf(account) + accounts.filter { it.id != account.id && !it.isClosedAccount() },
@@ -131,11 +134,11 @@ fun AccountStatementScreen(
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     DetailHeading("Money movement", Modifier.weight(1f))
                     Box {
-                        TextButton({ choosing = true }) { Text((month ?: "All dates") + " · " + visible.size) }
+                        TextButton({ choosing = true }) { Text((month?.let { displayMonth(it) } ?: "All dates") + " · " + visible.size) }
                         DropdownMenu(choosing, { choosing = false }) {
                             DropdownMenuItem(text = { Text("All dates") }, onClick = { month = null; choosing = false })
                             months.forEach { item ->
-                                DropdownMenuItem(text = { Text(item) }, onClick = { month = item; choosing = false })
+                                DropdownMenuItem(text = { Text(displayMonth(item)) }, onClick = { month = item; choosing = false })
                             }
                         }
                     }

@@ -527,6 +527,16 @@ val borrowers by viewModel.borrowers.collectAsState()
                         interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
                         payable = false, settled = totalOutstanding <= 0.0,
                     )
+            if (totalOutstanding > 0) {
+                Spacer(Modifier.height(16.dp))
+                    DetailActionButton(
+                        text = "Collect payment",
+                        icon = Icons.Default.Payments,
+                        onClick = { showCollectDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        emphasized = true,
+                    )
+                }
                     if (borrower.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -553,22 +563,6 @@ val borrowers by viewModel.borrowers.collectAsState()
                 }
                 Spacer(Modifier.height(16.dp))
                 app.fynlo.ui.theme.LedgerPanel {
-                    DetailHeading("Collections")
-                    Spacer(Modifier.height(8.dp))
-                    StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
-                    StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
-                    if (!hideCollections) {
-                        OutlinedButton(onClick = { choosingPeriod = true }) { Text("Change collection period") }
-                        if (loanPayments.any { it.date < borrower.date }) {
-                            Text("Some payments predate the recorded loan date. They remain in lifetime collections. The original date may need review.",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(16.dp))
-                app.fynlo.ui.theme.LedgerPanel {
                     DetailHeading("Loan details")
                     Spacer(Modifier.height(8.dp))
                     StatementLine("Disbursed from", moneyTrail.disbursedFrom)
@@ -580,6 +574,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     StatementLine("Interest rate", interestRateLabel(borrower.rate))
                     StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
                     Spacer(Modifier.height(8.dp))
+                    app.fynlo.ui.components.LightDisclosure("Money trail") {
                     MoneyTrailSummaryCard(
                         rows = listOf(
                             "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
@@ -588,18 +583,23 @@ val borrowers by viewModel.borrowers.collectAsState()
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
                     )
+                    }
                 }
             }
 
-            if (totalOutstanding > 0) {
-                item {
-                    DetailActionButton(
-                        text = "Collect payment",
-                        icon = Icons.Default.Payments,
-                        onClick = { showCollectDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        emphasized = true,
-                    )
+            item {
+                app.fynlo.ui.components.LightDisclosure("Collections") {
+                    StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
+                    StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
+                    if (!hideCollections) {
+                        OutlinedButton(onClick = { choosingPeriod = true }) { Text("Change collection period") }
+                        if (loanPayments.any { it.date < borrower.date }) {
+                            Text("Some payments predate the recorded loan date. They remain in lifetime collections. The original date may need review.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 

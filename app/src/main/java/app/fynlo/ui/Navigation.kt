@@ -461,10 +461,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         drawerContent   = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.background,
-                modifier = Modifier.width(324.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
+                    modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
                 ) {
 
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -481,6 +481,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     GroupTitle("Money tools")
+                    app.fynlo.ui.components.LightGroup {
                     DrawerItem(Icons.Default.History, "Transaction history",
                         baseRoute == Screen.History.route) {
                         navController.navigate(Screen.History.route)
@@ -514,8 +515,9 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         navController.navigate(Screen.LoanCalc.route)
                         scope.launch { drawerState.close() }
                     }
-                    DrawerDivider()
+                    }
                     GroupTitle("Manage")
+                    app.fynlo.ui.components.LightGroup {
                     DrawerItem(Icons.Default.Business, "Manage Projects",
                         currentRoute == Screen.Projects.route) {
                         navController.navigate(Screen.Projects.route)
@@ -538,7 +540,8 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         navController.navigate(Screen.About.route)
                         scope.launch { drawerState.close() }
                     }
-                    DrawerDivider()
+                    }
+                    Spacer(Modifier.height(16.dp))
                     NavigationDrawerItem(
                         icon     = { Icon(Icons.AutoMirrored.Filled.Logout, null,
                             tint = SemanticRed) },
@@ -995,6 +998,7 @@ private fun LedgerAppTopBar(
                     if (showProjects) app.fynlo.ui.components.FormDialog(
                         title = "Switch ledger", onDismiss = { showProjects = false }, subtitle = "Your ledgers"
                     ) {
+                        app.fynlo.ui.components.LightGroup {
                         projects.forEach { project ->
                             TextButton(onClick = { showProjects = false; switchProject(project.id) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
@@ -1005,6 +1009,9 @@ private fun LedgerAppTopBar(
                                 if (project.name == title) Icon(Icons.Default.Check, "Current ledger")
                             }
                         }
+                        }
+                        Text("Each ledger keeps its own currency and entries.", Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FilledTonalButton(onClick = { showProjects = false; manage() },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Manage ledgers") }
                     }
@@ -1087,7 +1094,7 @@ fun DrawerItem(
         label    = {
             Text(
                 text       = label,
-                style      = MaterialTheme.typography.bodyMedium.copy(
+                style      = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 ),
                 color      = labelColor
@@ -1103,7 +1110,7 @@ fun DrawerItem(
             selectedContainerColor   = MaterialTheme.colorScheme.primaryContainer,
             unselectedContainerColor = Color.Transparent
         ),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp).heightIn(min = 48.dp)
+        modifier = Modifier.padding(horizontal = 0.dp, vertical = 1.dp).heightIn(min = 48.dp)
     )
 }
 
