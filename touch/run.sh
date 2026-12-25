@@ -6,8 +6,8 @@ sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xar
 jar=$(find "$ANDROID_HOME/platforms" -name android.jar |sort -V | tail -1)
 export PATH="$sdk:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 (cd delivery && sha256sum -c ../checks/SHA256SUMS)
-sha256sum delivery/Fynlo-Preview-6.2.apk > "$out/apk.txt"
-apksigner verify delivery/Fynlo-Preview-6.2.apk
+sha256sum delivery/Fynlo-Preview-6.3.apk > "$out/apk.txt"
+apksigner verify delivery/Fynlo-Preview-6.3.apk
 api=35
 if [[ "$1" == android17* ]]; then
   sdkmanager --list > "$out/images.txt"
@@ -80,7 +80,7 @@ if [[ "$1" == separate* ]]; then
   grep -q 'RESULT oldExpense LABEL' "$out/previous.log"
   adb shell am force-stop app.fynlo.preview.light5
 fi
-adb install delivery/Fynlo-Preview-6.2.apk
+adb install delivery/Fynlo-Preview-6.3.apk
 if [[ "$1" == separate* ]]; then
   adb shell pm list packages -U | grep 'app.fynlo.preview.light' | tee "$out/packages.txt"
   [[ "$(awk '{print $2}' "$out/packages.txt" | sort -u | wc -l)" == 2 ]]
@@ -93,14 +93,14 @@ if [[ "$1" == files* ]]; then
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f"
   done
 fi
-adb shell am start -W -n app.fynlo.preview.light6round/app.fynlo.MainActivity
+adb shell am start -W -n app.fynlo.preview.light6paisa/app.fynlo.MainActivity
 sleep 5
 dir=/sdcard/Android/data/qa.fynlo.probe/files
 adb shell mkdir -p "$dir"
 adb push "touch/$1.plan" "$dir/plan.txt"
 adb logcat -c
 timeout 900 adb shell am instrument -w -r qa.fynlo.probe/.Taps |tee "$out/instrument.txt" || :
-adb shell dumpsys activity lastanr |grep -E "ANR in |Reason: Input dispatch|app.fynlo.preview.light6round/app.fynlo.MainActivity" > "$out/stall.txt" || :
+adb shell dumpsys activity lastanr |grep -E "ANR in |Reason: Input dispatch|app.fynlo.preview.light6paisa/app.fynlo.MainActivity" > "$out/stall.txt" || :
 adb pull "$dir/checks/." "$out/" || :
 grep -E '^(RESULT|BLOCKED|FINISHED)' "$out/trace.txt"
 grep 'FINISHED' "$out/trace.txt"

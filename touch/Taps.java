@@ -12,7 +12,7 @@ import java.util.regex.*;
 import static android.os.SystemClock.*;
 
 public class Taps extends Instrumentation {
-  String APP="app.fynlo.preview.light6round", ACT=APP+"/app.fynlo.MainActivity";
+  String APP="app.fynlo.preview.light6paisa", ACT=APP+"/app.fynlo.MainActivity";
   UiAutomation ui;
   File dir;
   PrintWriter log;
@@ -34,7 +34,7 @@ public class Taps extends Instrumentation {
     public String toString(){return (enabled?"":"X")+(edit?"$":"")+(click?"*":"")+(scroll?"^":"")+text+(desc.isEmpty()?"":"["+desc+"]")+"@"+box.centerX()+","+box.centerY();}
   }
   void usePreview(boolean prior){
-    APP = prior ? "app.fynlo.preview.light5" : "app.fynlo.preview.light6round";
+    APP = prior ? "app.fynlo.preview.light5" : "app.fynlo.preview.light6paisa";
     ACT = APP + "/app.fynlo.MainActivity";
   }
   public void onCreate(Bundle data){

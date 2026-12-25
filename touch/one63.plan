@@ -1,0 +1,5 @@
+#slow
+oneLoan;Payment recorded;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>Collect payment>:1300>Select>Interest only>:700>$=0.01>@partial>Review collection>:600>@review>!Confirm collection
+oneLoanPost;;:1250>@post>+₹98.63
+oneDebt;Repayment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Select>Interest only>:700>$=0.01>@partial>Review repayment>:600>@review>!Confirm repayment
+oneDebtPost;;:1250>@post>+₹59.17

@@ -1,4 +1,4 @@
-name: Preview 6.2 rounding checks
+name: Preview 6.3 interest and rounding checks
 on:
   push:
     branches: [codex/fynlo-preview-6]
@@ -15,9 +15,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run="repos/$GITHUB_REPOSITORY/actions/runs/51824427757"
+          run="repos/$GITHUB_REPOSITORY/actions/runs/51826632885"
           for attempt in {1..60}; do
-            if gh api "$run/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-62'; then exit 0; fi
+            if gh api "$run/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-63'; then exit 0; fi
             if gh api "$run" --jq '.status' | grep -qx 'completed'; then break; fi
             sleep 15
           done
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [round62,full62,waive62,manual62,proof61]
+        plan: [one63,two63,round62,full62,waive62,proof61]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,9 +45,9 @@ jobs:
           path: prior
       - uses: actions/download-artifact@v4
         with:
-          name: Fynlo-Preview-62
+          name: Fynlo-Preview-63
           github-token: ${{ github.token }}
-          run-id: 51824427757
+          run-id: 51826632885
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4
