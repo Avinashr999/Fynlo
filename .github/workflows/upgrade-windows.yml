@@ -32,10 +32,16 @@ jobs:
           Set-Location 'Upgrade Kit'
           $lines = Get-Content 'Start.cmd'
           Set-Content -LiteralPath 'Start.cmd' -Value $lines -Encoding ascii
-          $p = Start-Process -FilePath 'cmd.exe' -ArgumentList '/d /c "Start.cmd < NUL > output.txt 2>&1"' -Wait -PassThru -NoNewWindow
+          # Keep the runner's persistent ADB process outside the launcher process tree.
+          $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
+          & $adb start-server
+          $PSNativeCommandUseErrorActionPreference = $false
+          & $env:ComSpec /d /c 'Start.cmd < NUL > output.txt 2>&1'
+          $exitStatus = $LASTEXITCODE
+          & $adb kill-server
           $log = Get-Content -Raw 'output.txt'
           Write-Output $log
-          if ($p.ExitCode -ne 1 -or $log -notmatch 'Connect one unlocked Android device' -or (Test-Path 'Fynlo-3.3.44.apk')) {
+          if ($exitStatus -ne 1 -or $log -notmatch 'Connect one unlocked Android device' -or (Test-Path 'Fynlo-3.3.44.apk')) {
             throw 'The Windows kit did not reach its expected no-phone stop.'
           }
           Write-Output 'PASS   Windows launcher, JDK, SDK, app metadata, digest, Firebase identifiers and safe stop'
