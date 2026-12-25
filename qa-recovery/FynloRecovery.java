@@ -9,8 +9,8 @@ import java.util.regex.*;
 import java.util.stream.Stream;
 
 public class FynloRecovery {
-    private static final String EXPECTED = "d654a9e385f6ac4fc6e10f7a707d5ef53078108f3bb46a69c9f1b937be7d58a4";
-    private static final String NAME = "Fynlo-3.3.45";
+    private static final String EXPECTED = "aa6c207d1f9dec1c5c236e69dceb46e7420e5b8e394356021ddde404c49e06fa";
+    private static final String NAME = "Fynlo-3.3.47";
     private static final String PROJECT = "com-example-cashmemo-37d57";
     private static final String FIREBASE_APP = "1:1016532477819:android:cf5158f47e54b208a43fde";
     private static final String EXE = System.getProperty("os.name").startsWith("Windows") ? ".exe" : "";
@@ -74,9 +74,9 @@ public class FynloRecovery {
         System.out.println((update ? "Recovery" : "Installed app")+"   "+m.group(2)+"   build "+code);
         require(info.contains("application-debuggable"),"The installed build needs its original release signing workflow. This kit is for prodDebug only.");
         require(info.contains("android.permission.INTERNET"),"Missing internet permission.");
-        if (update) require(code==288 && m.group(2).equals("3.3.45"),"Unexpected update version.");
-        else require((code==279 && m.group(2).equals("3.3.39")) || (code==287 && m.group(2).equals("3.3.44")),
-                "This kit supports only Fynlo 3.3.39 (279) or 3.3.44 (287). Keep the existing app installed.");
+        if (update) require(code==290 && m.group(2).equals("3.3.47"),"Unexpected update version.");
+        else require((code==279 && m.group(2).equals("3.3.39")) || (code==289 && m.group(2).equals("3.3.46")),
+                "This kit supports only Fynlo 3.3.39 (279) or 3.3.46 (289). Keep the existing app installed.");
         try (var z = new java.util.zip.ZipFile(apk.toFile())) {
             var e = z.getEntry("resources.arsc");
             require(e != null && e.getSize() > 0 && e.getSize() < 67108864, "Cannot check app resources.");

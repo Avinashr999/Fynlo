@@ -1,0 +1,47 @@
+name: Windows recovery kit smoke test
+on:
+  push:
+    branches: [codex/fynlo-sync-recovery-3.3.47]
+    paths: [ '.github/workflows/sync-windows.yml' ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51839963996
+          name: RecoverySigning
+          path: 'Upgrade Kit'
+      - name: Exercise the Windows launcher and stop safely with no phone attached
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item 'qa-recovery/FynloRecovery.java','qa-recovery/Start.cmd' -Destination 'Upgrade Kit'
+          Set-Location 'Upgrade Kit'
+          $lines = Get-Content 'Start.cmd'
+          Set-Content -LiteralPath 'Start.cmd' -Value $lines -Encoding ascii
+          # Keep the runner's persistent ADB process outside the launcher process tree.
+          $adb = Join-Path $env:ANDROID_HOME 'platform-tools/adb.exe'
+          & $adb start-server
+          $PSNativeCommandUseErrorActionPreference = $false
+          & $env:ComSpec /d /c 'Start.cmd < NUL > output.txt 2>&1'
+          $exitStatus = $LASTEXITCODE
+          & $adb kill-server
+          $log = Get-Content -Raw 'output.txt'
+          Write-Output $log
+          if ($exitStatus -ne 1 -or $log -notmatch 'Connect one unlocked Android device' -or (Test-Path 'Fynlo-3.3.47-Recovery.apk')) {
+            throw 'The Windows kit did not reach its expected no-phone stop.'
+          }
+          Write-Output 'PASS   Windows launcher, JDK, SDK, app metadata, digest, Firebase identifiers and safe stop'

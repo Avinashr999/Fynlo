@@ -173,9 +173,9 @@ class InstallUpgradeTest {
         check(dao.getAllNetWorthSnapshotsList().count { it.date=="2024-06-11" }==2)
         note("Restart retained all original rows and the two independent same-day snapshots")
     }
-    private val updated get() = File(app.filesDir, "on-287.txt")
-    private val latest get() = File(app.filesDir, "on-288.txt")
-    private val addedProof get() = File(app.filesDir, "proof-on-287.bin")
+    private val updated get() = File(app.filesDir, "on-289.txt")
+    private val latest get() = File(app.filesDir, "on-290.txt")
+    private val addedProof get() = File(app.filesDir, "proof-on-289.bin")
     private val proofBytes get() = ByteArray(513) { ((it * 37 + 5) % 256).toByte() }
     private val pass = "Synthetic-emulator-fixture-only"
     private fun code(expected:Int) {
@@ -204,7 +204,7 @@ class InstallUpgradeTest {
     private suspend fun checkNew(extra:Boolean=false) {
         checkFiles()
         check(addedProof.readBytes().contentEquals(proofBytes))
-        check(dao.getTransactionById("bill")?.notes == "Verified in build 287")
+        check(dao.getTransactionById("bill")?.notes == "Verified in build 289")
         check(dao.getTransactionById("new-pay")?.amount == 4321.09)
         check(dao.getAllTransactionsList().count{it.id=="new-pay"} == 1)
         check(dao.getTransactionById("new-food")?.amount == 234.56)
@@ -223,12 +223,12 @@ class InstallUpgradeTest {
 
     @Test fun addAfterUpgrade() = runBlocking {
         guard(35)
-        code(287)
+        code(289)
         amounts("original",7199175,999980,1000110)
         val d=LocalDate.now().toString()
         val repo=app.repository
         val old=requireNotNull(dao.getTransactionById("bill"))
-        repo.editTransaction(old,old.copy(notes="Verified in build 287"))
+        repo.editTransaction(old,old.copy(notes="Verified in build 289"))
         val pay=Transaction("new-pay",d,"Income",4321.09,toAcct="Bank",toAcctId="bank",category="Salary",desc="December pay")
         repo.insertTransaction(pay)
         repo.insertTransaction(pay)
@@ -254,26 +254,26 @@ class InstallUpgradeTest {
         amounts("updated",7576260,1001549,968000)
         updated.writeText(records().joinToString("\n"))
         archive("updated")
-        note("Build 287 edits and additions committed through app repository and proof DAO")
+        note("Build 289 edits and additions committed through app repository and proof DAO")
     }
 
     @Test fun beforeRecovery() = runBlocking {
         guard(35)
-        code(287)
+        code(289)
         checkNew()
-        compare(updated.readLines(),records(),"287 restart")
+        compare(updated.readLines(),records(),"289 restart")
     }
     @Test fun verifyRecovery() = runBlocking {
         guard(35)
-        code(288)
+        code(290)
         checkNew()
         amounts("recovered",7576260,1001549,968000)
-        compare(updated.readLines(),records(),"288 in place")
+        compare(updated.readLines(),records(),"290 in place")
     }
     @Test fun writeAfterRecovery() = runBlocking {
         guard(35)
-        code(288)
-        compare(updated.readLines(),records(),"288 after Home")
+        code(290)
+        compare(updated.readLines(),records(),"290 after Home")
         val day=LocalDate.now().toString()
         app.repository.insertTransaction(Transaction("after-recovery",day,"Expense",15.25,fromAcct="Cash",fromAcctId="cash",category="Food",desc="Tea"))
         app.repository.captureNetWorthSnapshot("personal",day)
@@ -284,15 +284,15 @@ class InstallUpgradeTest {
     }
     @Test fun verifyContinued() = runBlocking {
         guard(35)
-        code(288)
-        compare(latest.readLines(),records(),"288 restart after new expense")
+        code(290)
+        compare(latest.readLines(),records(),"290 restart after new expense")
         checkNew(true)
         amounts("restart",7576260,1000024,968000)
     }
 
     @Test fun independentRestores() = runBlocking {
         guard(35)
-        code(288)
+        code(290)
         val omitted=setOf("deleted_remote_docs","flow_templates","sync_conflicts","undo_actions")
         for ((label,file) in listOf("original" to baseline, "updated" to updated)) {
             val expected=file.readLines().filter{ it.substringBefore('|') !in omitted }
@@ -314,6 +314,6 @@ class InstallUpgradeTest {
                 note("RESTORED $label backup in separate empty DB: all ${expected.size} exported rows across 17 tables + one restore audit")
             } finally { isolated.close() }
         }
-        compare(latest.readLines(),records(),"288 untouched after both backup drills")
+        compare(latest.readLines(),records(),"290 untouched after both backup drills")
     }
 }

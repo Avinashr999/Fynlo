@@ -1,0 +1,89 @@
+name: Fynlo recovery on Android with new transactions
+on:
+  push:
+    branches: [codex/fynlo-sync-recovery-3.3.47]
+    paths: ['qa-recovery/**', '.github/workflows/sync-device.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: recovery
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: original
+          ref: ee929e6abbb8962e849ee90786de21492f6be15f
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 98f0ac5e5c32ecb801c768fe9b4bce14aff4ff00
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51839925728
+          name: LocalSigning
+          path: laptop
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51839963996
+          name: RecoverySigning
+          path: rescue
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Verify classic UI, Firebase, Room schema and business logic
+        run: |
+          set -eu
+          a=app/src/main/java/app/fynlo
+          diff -qr original/$a/ui recovery/$a/ui
+          diff -qr original/app/src/main/res recovery/app/src/main/res
+          for f in app/google-services.json app/src/main/AndroidManifest.xml $a/{FynloApplication,MainActivity,data/AuthManager,data/GoogleSignInHelper,logic/InterestPolicy}.kt; do
+            cmp original/$f recovery/$f
+            cmp candidate/$f recovery/$f
+          done
+          for f in $a/data/{FinanceRepository,DebtManager,local/FynloDatabase,local/FynloDao,model/NetWorthSnapshot,remote/HistorySync,remote/FirestoreRepository,remote/SyncManager}.kt $a/logic/{InterestEngine,LedgerAccountability}.kt app/schemas/app.fynlo.data.local.FynloDatabase/35.json; do cmp candidate/$f recovery/$f; done
+          if grep -q 'fallbackToDestructive' recovery/$a/di/AppModule.kt; then exit 1; fi
+          for project in original candidate recovery; do
+            mkdir -p "$project/app/src/androidTest/java/app/fynlo/qa"
+            cp recovery/qa-recovery/InstallUpgradeTest.kt "$project/app/src/androidTest/java/app/fynlo/qa/"
+          done
+      - name: Build original, update and recovery Android test companions
+        run: |
+          set -eu
+          for project in original candidate recovery; do
+            (cd "$project" && bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache)
+          done
+          (cd recovery && bash gradlew --stop)
+      - name: Offline upgrade, new writes, in-place recovery and independent backup restores
+        run: bash recovery/qa-recovery/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RecoveryResults
+          path: |
+            phone-check/*.txt
+            phone-check/*.png
+            phone-check/*.xml
+          retention-days: 4
+      - name: Retain exact emulator-signed APK as test evidence only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmulatorEvidence
+          path: |
+            precheck/Fynlo-3.3.47-Recovery.apk
+            laptop/Fynlo-3.3.46.apk
+          retention-days: 2

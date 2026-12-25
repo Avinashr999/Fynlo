@@ -66,9 +66,9 @@ for h in original candidate recovery; do
 done
 cmp phone-check/{original,candidate}.signer.txt
 grep -q "versionCode='279'" phone-check/original.app.txt
-grep -q "versionCode='287'" phone-check/candidate.app.txt
+grep -q "versionCode='289'" phone-check/candidate.app.txt
 cmp phone-check/{original,recovery}.signer.txt
-grep -q "versionCode='288'" phone-check/recovery.app.txt
+grep -q "versionCode='290'" phone-check/recovery.app.txt
 adb logcat -c
 run_test(){
   adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
@@ -107,22 +107,22 @@ if test -d laptop; then
     if ANDROID_USER_HOME="$PWD/negative/.android" ANDROID_SDK_HOME="$PWD/negative" XDG_CONFIG_HOME="$PWD/negative" java -Duser.home="$PWD/negative" FynloUpdate.java > ../phone-check/rejected.txt 2>&1; then exit 1; fi
     cat ../phone-check/rejected.txt
     grep -q 'No matching Android debug signing key' ../phone-check/rejected.txt
-    test ! -e Fynlo-3.3.44.apk
+    test ! -e Fynlo-3.3.46.apk
     bash Start.command 2>&1 | tee ../phone-check/kit.txt
     grep -q 'PASS' ../phone-check/kit.txt
   )
   cp recovery/qa-recovery/{FynloRecovery.java,Start.command} rescue/
   mkdir -p precheck
-  cp rescue/{FynloRecovery.java,Start.command,Fynlo-3.3.45.unsigned} precheck/
+  cp rescue/{FynloRecovery.java,Start.command,Fynlo-3.3.47.unsigned} precheck/
   (cd precheck && bash Start.command 2>&1 |tee ../phone-check/prepared.txt)
   grep -q 'PASS' phone-check/prepared.txt
   adb root
   adb wait-for-device
   adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
-  "$sdk/apksigner" verify --print-certs laptop/Fynlo-3.3.44.apk |grep 'certificate SHA-256' | awk '{print $NF}' | sort -u >phone-check/kit.signer.txt
+  "$sdk/apksigner" verify --print-certs laptop/Fynlo-3.3.46.apk |grep 'certificate SHA-256' | awk '{print $NF}' | sort -u >phone-check/kit.signer.txt
   cmp phone-check/{original,kit}.signer.txt
-  sha256sum laptop/Fynlo-3.3.44.{unsigned,apk} >>phone-check/hashes.txt
-  adb install -r laptop/Fynlo-3.3.44.apk
+  sha256sum laptop/Fynlo-3.3.46.{unsigned,apk} >>phone-check/hashes.txt
+  adb install -r laptop/Fynlo-3.3.46.apk
 else
   adb install -r candidate/app/build/outputs/apk/prod/debug/*.apk
 fi
@@ -142,15 +142,15 @@ test "$(adb shell id -u | tr -d '\r')" = 2000
 (cd rescue && bash Start.command 2>&1 |tee ../phone-check/recovery-kit.txt)
 grep -q 'PASS' phone-check/recovery-kit.txt
 for k in precheck rescue; do
-  "$sdk/apksigner" verify --print-certs "$k/Fynlo-3.3.45-Recovery.apk" | grep 'certificate SHA-256' | awk '{print $NF}' |sort -u >"phone-check/$k.signer.txt"
+  "$sdk/apksigner" verify --print-certs "$k/Fynlo-3.3.47-Recovery.apk" | grep 'certificate SHA-256' | awk '{print $NF}' |sort -u >"phone-check/$k.signer.txt"
   cmp "phone-check/$k.signer.txt" phone-check/original.signer.txt
-  sha256sum "$k/Fynlo-3.3.45.unsigned" "$k/Fynlo-3.3.45-Recovery.apk" >>phone-check/hashes.txt
+  sha256sum "$k/Fynlo-3.3.47.unsigned" "$k/Fynlo-3.3.47-Recovery.apk" >>phone-check/hashes.txt
 done
 adb root
 adb wait-for-device
 adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
 # Exercise the recovery file prepared before the upgrade.
-adb install -r precheck/Fynlo-3.3.45-Recovery.apk
+adb install -r precheck/Fynlo-3.3.47-Recovery.apk
 adb install -t -r recovery/app/build/outputs/apk/androidTest/prod/debug/*.apk
 adb shell pm list packages -U app.fynlo | grep 'app.fynlo ' | tee phone-check/recovered-uid.txt
 cmp phone-check/{before,recovered}-uid.txt
