@@ -80,13 +80,16 @@ fun FormDialog(
                 Icon(Icons.Default.Close, "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        app.fynlo.ui.SheetReceipt()
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+        Spacer(Modifier.height(16.dp))
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 22.dp else 8.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 24.dp else 8.dp),
         ) {
             content()
         }

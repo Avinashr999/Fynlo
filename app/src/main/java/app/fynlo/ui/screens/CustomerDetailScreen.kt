@@ -399,7 +399,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                 ) {
                     Text(
                         if (isCurrentlyDefaulted) "Restore to Performing?" else "Mark as Defaulted?",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
@@ -550,7 +550,10 @@ val borrowers by viewModel.borrowers.collectAsState()
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    app.fynlo.ui.theme.LedgerPanel {
+                        DetailHeading("Collections")
+                        Spacer(Modifier.height(8.dp))
                     StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
                     StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
                     if (!hideCollections) {
@@ -562,6 +565,10 @@ val borrowers by viewModel.borrowers.collectAsState()
                     }
                     Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                }
+                app.fynlo.ui.theme.LedgerPanel {
+                    DetailHeading("Loan details")
                     Spacer(Modifier.height(8.dp))
                     StatementLine("Disbursed from", moneyTrail.disbursedFrom)
                     StatementLine("Recorded lending date", DateUtils.formatToDisplay(borrower.date))
@@ -679,7 +686,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                                     )
                                     Text(
                                         app.fynlo.logic.XirrCalculator.format(xirr),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = xirrColor,
                                     )
                                 }
@@ -796,11 +803,11 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale, period: 
         isDebt = false,
     )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).detailTile().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(Emerald500.copy(alpha = 0.15f)),
+            Modifier.size(40.dp).clip(CircleShape).background(Emerald500.copy(alpha = 0.09f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -833,7 +840,7 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale, period: 
         Text(
             "+${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = Emerald500
             )
         )
@@ -996,12 +1003,12 @@ fun InterestPaidAheadNotice(
             ) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     advance,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = Emerald500,
                 )
             }

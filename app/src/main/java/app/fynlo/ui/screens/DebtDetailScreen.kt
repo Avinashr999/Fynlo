@@ -232,7 +232,10 @@ fun DebtDetailScreen(
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    app.fynlo.ui.theme.LedgerPanel {
+                        DetailHeading("Debt details")
+                        Spacer(Modifier.height(8.dp))
                     if (receivedInto.isNotBlank()) StatementLine("Received into", receivedInto)
                     if (debt.notes.isNotBlank()) StatementLine("Purpose", debt.notes)
                     StatementLine("Taken date", DateUtils.formatToDisplay(debt.date))
@@ -333,7 +336,7 @@ fun DebtDetailScreen(
                             )
                             Text(
                                 app.fynlo.logic.XirrCalculator.format(xirr),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = xirrColor,
                             )
                         }
@@ -488,11 +491,11 @@ private fun DebtPaymentItem(
         isDebt = true,
     )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).detailTile().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(SemanticRed.copy(alpha = 0.15f)),
+            Modifier.size(40.dp).clip(CircleShape).background(SemanticRed.copy(alpha = 0.09f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -532,7 +535,7 @@ private fun DebtPaymentItem(
         Text(
             "-${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = SemanticRed
             )
         )
@@ -804,7 +807,7 @@ private fun WhatIfStat(label: String, value: String, sub: String, color: Color, 
     Surface(modifier, RoundedCornerShape(12.dp), color = color.copy(alpha = 0.1f)) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = color)
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = color)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

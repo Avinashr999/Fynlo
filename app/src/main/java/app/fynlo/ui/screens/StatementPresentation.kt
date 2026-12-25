@@ -54,12 +54,9 @@ internal fun StatementActions(
 @Composable
 internal fun StatementBalance(total: String, principal: String, interest: String, payable: Boolean, settled: Boolean) {
     Text(if (payable) "Total payable" else "Total receivable",
-        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(total, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
-        maxLines = 1, autoSize = TextAutoSize.StepBased(14.sp, 34.sp))
-    if (settled) Text("Paid in full", style = MaterialTheme.typography.bodyMedium)
-    HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-    StatementLine("Principal remaining", principal)
-    StatementLine(if (payable) "Interest payable" else "Interest due", interest)
+        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    DetailAmount(total)
+    if (settled) Text("Paid in full", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+    AmountPair("Principal remaining", principal, if (payable) "Interest payable" else "Interest due", interest)
 }

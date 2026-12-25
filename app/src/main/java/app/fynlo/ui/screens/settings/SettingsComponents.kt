@@ -119,11 +119,11 @@ internal fun SettingsExpandableCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsIconBubble(icon, color)
+                SettingsIconBubble(icon, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
                         subtitle,
@@ -144,7 +144,7 @@ internal fun SettingsExpandableCard(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     content = content,
                 )
             }

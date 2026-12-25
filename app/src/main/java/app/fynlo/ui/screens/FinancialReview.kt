@@ -20,14 +20,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable internal fun ReviewTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    DetailHeading(text, Modifier.padding(top = 4.dp))
 }
 
 @Composable internal fun Figure(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.labelLarge)
-    }
+    app.fynlo.ui.theme.StatementLine(label, value)
 }
 
 @Composable internal fun FinancialReview(vm: FinanceViewModel, currency: String) {
@@ -57,7 +54,7 @@ import java.time.YearMonth
         val close = { open = false }
         val back: () -> Unit = { if (page == ReviewPage.Home) close() else page = ReviewPage.Home }
         Dialog(back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize()) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
                         if (page != ReviewPage.Home) IconButton(back) {
@@ -71,9 +68,10 @@ import java.time.YearMonth
                         TextButton(close) { Text("Done") }
                     }
                     HorizontalDivider()
+                    app.fynlo.ui.SheetReceipt()
                     key(page) {
                         val scroll = if (page == ReviewPage.Home) overviewScroll else rememberScrollState()
-                        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 14.dp),
+                        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             when (page) {
                                 ReviewPage.Home -> {
@@ -115,7 +113,7 @@ import java.time.YearMonth
         Figure("Accounts", money(summary.totalCash))
         Figure("Investments at current value", money(summary.totalInvestments))
         Figure("Loans receivable", money(summary.totalInterestLoans + summary.totalHandLoans))
-        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Included in loans receivable",style = MaterialTheme.typography.labelMedium)
                 Figure("Principal", money(parts.map { it.principalOutstanding }.moneySum()))

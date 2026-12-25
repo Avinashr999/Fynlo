@@ -214,7 +214,7 @@ fun ProfileScreen(
         // ── Account card ──────────────────────────────────────────────────────
         Column(
             modifier = Modifier.fillMaxWidth()
-                                .background(Color.Transparent)
+                                .detailTile()
                 .padding(16.dp)
         ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,7 +227,7 @@ fun ProfileScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            if (isGoogle) "Google Account" else "Local Account",
+                            if (isGoogle) "Google account" else "Offline demo",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         if (isGoogle) {
@@ -249,14 +249,14 @@ fun ProfileScreen(
         // ── Sync status card ──────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth()
-                                .background(Color.Transparent)
+                                .detailTile()
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
                 Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Cloud Sync", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                    Text("Cloud sync", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text(
                         if (isGoogle) presentation.message
                         else if (signingIn) "Opening Google sign-in..."
@@ -276,7 +276,7 @@ fun ProfileScreen(
                 },
                 enabled = false,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 if (signingIn) {
@@ -323,16 +323,11 @@ fun ProfileScreen(
         Spacer(Modifier.height(16.dp))
 
         // ── Security card (PIN + biometric) ───────────────────────────────────
-        Text(
-            "Security",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.align(Alignment.Start).padding(start = 2.dp, bottom = 8.dp)
-        )
+        DetailHeading("Security", Modifier.align(Alignment.Start).padding(bottom = 8.dp))
         Surface(
             Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
-            color = Color.Transparent,
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             border = null,
         ) {

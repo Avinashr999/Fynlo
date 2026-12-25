@@ -65,7 +65,7 @@ shot('receipt2')
 time.sleep(2)
 nodes=read('saved')
 assert find(nodes,'Save expense') is None
-pkg='app.fynlo.preview.light'
+pkg='app.fynlo.preview.light2'
 adb('shell','am','force-stop',pkg)
 adb('shell','am','start','-W','-n',pkg+'/app.fynlo.MainActivity')
 time.sleep(5)

@@ -94,31 +94,13 @@ fun AccountStatementScreen(
                     color = MaterialTheme.colorScheme.surface,
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Current balance",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    app.fynlo.logic.pluralize(accountTransactions.size, "transaction"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Text(money(account.balance), Modifier.padding(vertical = 6.dp),
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
-                            color = if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface)
+                        Text("Current balance", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DetailAmount(money(account.balance), if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurface)
                         accountTrail?.let { trail ->
                             StatementLine("Inferred opening", money(trail.openingBalance))
-                            StatementLine("Money in", money(trail.moneyIn), app.fynlo.ui.theme.LedgerIncome)
-                            StatementLine("Money out", money(trail.moneyOut), MaterialTheme.colorScheme.error)
+                            AmountPair("Money in", money(trail.moneyIn), "Money out", money(trail.moneyOut),
+                                app.fynlo.ui.theme.LedgerIncome, MaterialTheme.colorScheme.error)
                             if (!hidden) key(account.id) {
                                 ReconcilePanel(account, accountTransactions, currencyCode)
                             }
@@ -136,14 +118,13 @@ fun AccountStatementScreen(
                     )
                 }
             } else {
-                Text(
-                    "Money movement",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DetailHeading("Money movement", Modifier.weight(1f))
+                    Text(app.fynlo.logic.pluralize(accountTransactions.size, "transaction"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(bottom = FabBottomPadding),
                 ) {
                     items(accountTransactions, key = { it.id }) { txn ->

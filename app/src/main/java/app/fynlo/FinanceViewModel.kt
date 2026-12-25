@@ -100,7 +100,7 @@ class FinanceViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 app.fynlo.data.UserPreferences.setCollectionStart(context, loan, start)
-                showFeedback("Collection view updated. Loan and interest unchanged.")
+                publishEntry(EntrySaved("Collection period saved", ledger = loan.projectId))
             } catch (error: java.io.IOException) {
                 showFeedback("Could not save the collection view. Try again.")
             } catch (error: IllegalArgumentException) {
@@ -274,8 +274,14 @@ class FinanceViewModel @Inject constructor(
         if (sync != null) {
             sync.set(row.key,choice)
         } else {
-            reminderPrefs.edit().putString(row.key, choice).apply()
-            localReminders.value = app.fynlo.data.remote.ReminderFields.read(reminderPrefs.all)
+            val project = pid
+            viewModelScope.launch(Dispatchers.IO) {
+                if (project != pid) return@launch
+                if (reminderPrefs.edit().putString(row.key, choice).commit()) {
+                    localReminders.value = app.fynlo.data.remote.ReminderFields.read(reminderPrefs.all)
+                    publishEntry(EntrySaved(if (choice == null) "Reminder cleared" else "Reminder saved", ledger = project))
+                } else showFeedback("Could not save the reminder. Try again.")
+            }
         }
     }
 

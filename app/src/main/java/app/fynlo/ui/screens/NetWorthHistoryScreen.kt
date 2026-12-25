@@ -89,10 +89,10 @@ fun NetWorthHistoryScreen(viewModel: FinanceViewModel, navigate: (String) -> Uni
             contentPadding = PaddingValues(horizontal = TemplateScreenPadding, vertical = 14.dp),
         ) {
             item(key = "today") {
-                PremiumSoftGlassPanel {
+                app.fynlo.ui.theme.LedgerPanel {
                     Text("Today, " + format.date(today.toString()), style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Amount(format.money(summary.netWorth), 31, MaterialTheme.colorScheme.primary,
+                    Amount(format.money(summary.netWorth), 34, MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp), align = TextAlign.Start)
                     if (previous != null && !hidden) {
                         val change = historyDifference(summary.netWorth, previous.netWorth)
@@ -102,9 +102,8 @@ fun NetWorthHistoryScreen(viewModel: FinanceViewModel, navigate: (String) -> Uni
                             color = format.tint(change), modifier = Modifier.padding(top = 4.dp))
                     }
                     if (!hidden) TextButton({ explain = true }) { Text("Explain this balance and change") }
-                    HorizontalDivider(Modifier.padding(vertical = 14.dp))
-                    DetailLine("Assets", format.money(summary.totalAssets))
-                    DetailLine("Debts", format.money(summary.totalDebtPrincipal + summary.totalDebtInterest))
+                    AmountPair("Assets", format.money(summary.totalAssets), "Debts",
+                        format.money(summary.totalDebtPrincipal + summary.totalDebtInterest))
                 }
             }
             if (entries.isNotEmpty()) {
@@ -138,7 +137,7 @@ fun NetWorthHistoryScreen(viewModel: FinanceViewModel, navigate: (String) -> Uni
                     SavedTotal(row, prior, monthly, format, expanded == row.date) {
                         expanded = if (expanded == row.date) null else row.date
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                    Spacer(Modifier.height(8.dp))
                 }
             } else {
                 item(key = "empty") {
@@ -181,8 +180,8 @@ private fun SavedTotal(
     val change = prior?.let { historyDifference(row.netWorth, it.netWorth) }
     val source = if (row.captureSource == NetWorthHistoryPolicy.RECOVERED) "Dated backup" else "Ledger"
     val date = format.date(row.date)
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = if (expanded) "Hide breakdown" else "Show breakdown",
-        onClick = toggle).padding(vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth().detailTile().clickable(onClickLabel = if (expanded) "Hide breakdown" else "Show breakdown",
+        onClick = toggle).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(0.95f)) {
                 Text(if (monthly) format.month(row.date) else date, style = MaterialTheme.typography.titleSmall,

@@ -35,7 +35,7 @@ done
 sleep 5
 adb shell input keyevent 82
 adb shell settings put system screen_off_timeout 600000
-timeout 40 adb install delivery/Fynlo-Preview.apk
-adb shell am start -W -n app.fynlo.preview.light/app.fynlo.MainActivity
+timeout 40 adb install delivery/Fynlo-Preview-2.apk
+adb shell am start -W -n app.fynlo.preview.light2/app.fynlo.MainActivity
 sleep 9
 python3 preview/tap.py

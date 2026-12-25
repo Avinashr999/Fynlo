@@ -197,7 +197,7 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
             Column(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(16.dp)
             ) {
                 Text(
@@ -205,21 +205,9 @@ fun ProfitLossScreen(viewModel: FinanceViewModel) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    fmt(netProfit, showSign = true),
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = if (netProfit >= 0) green else red
-                )
-                // Audit #5 - replace the static "You are profitable up" with the
-                // actual cash-basis arithmetic. Stating the numbers means the
-                // user sees WHY it's positive (or negative) rather than a vague
-                // affirmation that may not match the underlying flow.
-                Text(
-                    "Cash basis - income ${CurrencyFormatter.detail(grossRevenue, currencyCode, locale)} " +
-                    "- expenses ${CurrencyFormatter.detail(totalExpense + interestExpense + badDebtWriteOffs, currencyCode, locale)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                DetailAmount(fmt(netProfit, showSign = true), if (netProfit >= 0) green else red)
+                AmountPair("Cash income", CurrencyFormatter.detail(grossRevenue, currencyCode, locale),
+                    "Cash expenses", CurrencyFormatter.detail(totalExpense + interestExpense + badDebtWriteOffs, currencyCode, locale))
 
                 Spacer(Modifier.height(16.dp))
 
@@ -438,27 +426,7 @@ private fun PLCallout(
     valueColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = valueColor,
-            maxLines = 1
-        )
-    }
+    CompactFigure(label, value, valueColor, modifier)
 }
 
 @Composable
@@ -474,17 +442,10 @@ private fun PLSection(
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.width(3.dp).height(18.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color)
-            )
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, color = color))
-        }
+        DetailHeading(title)
         Spacer(Modifier.height(12.dp))
         items.forEach { (label, value) ->
             val valueColor = when {
@@ -512,7 +473,7 @@ private fun PLSection(
             Surface(shape = RoundedCornerShape(8.dp), color = color.copy(alpha = 0.1f)) {
                 Text(
                     fmt(total),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold, color = color),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = color),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }

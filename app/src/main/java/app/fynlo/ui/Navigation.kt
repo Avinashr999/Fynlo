@@ -305,22 +305,27 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     val activeLedger by viewModel.currentProjectId.collectAsState()
     val visibleLedger = activeLedger.ifBlank { "personal" }
     // Dispose the entire slot on hide/lock/ledger change, including any outgoing text.
-    var receipt by remember(privacy.value, visibleLedger, isPinUnlocked) {
+    var currentReceipt by remember(privacy.value, visibleLedger, isPinUnlocked) {
         mutableStateOf<app.fynlo.delegate.EntrySaved?>(null)
     }
     if (!privacy.value && isPinUnlocked) {
         LaunchedEffect(viewModel, visibleLedger) {
             viewModel.entries.collect { event ->
                 if (event.visibleIn(visibleLedger, privacy.value)) {
-                    receipt = event
+                    currentReceipt = event
                     kotlinx.coroutines.delay(2350)
-                    receipt = null
+                    currentReceipt = null
                     kotlinx.coroutines.delay(200)
                 }
             }
         }
     }
 
+    val layers = remember { mutableStateListOf<Any>() }
+    val receipt = if (layers.isEmpty()) currentReceipt else null
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalReceiptLayer provides ReceiptLayer(layers, currentReceipt, navCurrencyCode)
+    ) {
     // Dialog Triggering
     if (showExpenseDialog && !privacy.value) {
         val navAccounts by viewModel.accounts.collectAsState()
@@ -1015,6 +1020,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             }
             } // close Column
         }
+    }
     }
 }
 

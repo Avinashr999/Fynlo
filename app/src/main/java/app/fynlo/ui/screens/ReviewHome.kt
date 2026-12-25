@@ -35,7 +35,7 @@ internal enum class ReviewPage(val title: String, val icon: ImageVector, val hin
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    Surface(shape = RoundedCornerShape(20.dp), color = colors.primaryContainer.copy(alpha = .32f)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = colors.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Net worth", style = type.titleSmall)
@@ -68,7 +68,7 @@ internal enum class ReviewPage(val title: String, val icon: ImageVector, val hin
 }
 
 @Composable private fun ReviewLinks(pages: List<ReviewPage>, navigate: (ReviewPage) -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp),color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
             pages.forEachIndexed { index, page ->
                 if (index > 0) HorizontalDivider(Modifier.padding(start = 50.dp))

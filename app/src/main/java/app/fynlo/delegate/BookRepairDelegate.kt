@@ -128,7 +128,7 @@ class BookRepairDelegate(private val ctx: ViewModelContext) {
                 "KeepCloud" -> "Cloud copy applied to this phone"
                 else -> "Conflict marked as reviewed"
             }
-            ctx.showFeedback(message)
+            ctx.onEntry(EntrySaved(message, ledger = ctx.currentProjectId()))
         }
     }
 

@@ -23,6 +23,26 @@ import androidx.compose.ui.unit.dp
 import app.fynlo.delegate.EntrySaved
 import app.fynlo.logic.CurrencyFormatter
 
+internal val CheckProgress = androidx.compose.ui.semantics.SemanticsPropertyKey<Float>("FynloCheckProgress")
+internal val CheckLabel = androidx.compose.ui.semantics.SemanticsPropertyKey<String>("FynloCheckLabel")
+
+// A modal owns a separate Android window. Only the front layer presents the receipt.
+internal class ReceiptLayer(val owners: MutableList<Any>, val entry: EntrySaved?, val code: String)
+internal val LocalReceiptLayer = compositionLocalOf<ReceiptLayer?> { null }
+
+@Composable
+internal fun SheetReceipt() {
+    val layer = LocalReceiptLayer.current ?: return
+    val token = remember { Any() }
+    DisposableEffect(layer.owners) {
+        layer.owners.add(token)
+        onDispose { layer.owners.remove(token) }
+    }
+    if (layer.owners.lastOrNull() === token) {
+        layer.entry?.let { EntryConfirmation(it, layer.code, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    }
+}
+
 /** Elapsed time comes from Compose's frame clock, including the system animation scale. */
 @Composable
 internal fun EntryConfirmation(entry: EntrySaved, currency: String, modifier: Modifier = Modifier) {
@@ -35,7 +55,11 @@ internal fun EntryConfirmation(entry: EntrySaved, currency: String, modifier: Mo
         progress.animateTo(1f, tween(245, delayMillis = 80, easing = FastOutSlowInEasing))
     }
     val colors = MaterialTheme.colorScheme
-    Surface(modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    Surface(modifier.semantics {
+        liveRegion = LiveRegionMode.Polite
+        this[CheckProgress] = progress.value
+        this[CheckLabel] = entry.label
+    },
         color = colors.surface.copy(alpha = .98f), shadowElevation = 4.dp, shape = CircleShape) {
         Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

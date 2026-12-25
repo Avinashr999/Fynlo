@@ -43,16 +43,16 @@ fun AboutScreen() {
         // ── App identity card ────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
                 FynloBrandMark(size = 56.dp)
                 Column {
-                    Text("Fynlo Ledger",
+                    Text("Fynlo Preview 2",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Personal finance ledger",
+                    Text("Offline sample ledger",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
@@ -85,7 +85,7 @@ fun AboutScreen() {
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -109,7 +109,7 @@ fun AboutScreen() {
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -143,7 +143,7 @@ fun AboutScreen() {
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -193,7 +193,7 @@ fun AboutScreen() {
         }
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
         ) {
             AboutLinkRow(
                 icon  = Icons.Default.Shield,
@@ -235,7 +235,7 @@ fun AboutScreen() {
         // ── Footer ───────────────────────────────────────────────────────────
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)

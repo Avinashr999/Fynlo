@@ -180,7 +180,7 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
             Column(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(16.dp)
             ) {
                 Row(
@@ -188,23 +188,15 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             "Net for ${today.format(DateTimeFormatter.ofPattern("MMMM"))}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            signed(thisNet),
-                            style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                            color = if (thisNet >= 0) incomeColor else expenseColor
-                        )
-                        Text(
-                            "Income ${CurrencyFormatter.detail(thisInc, currencyCode, locale)} - " +
-                            "Expense ${CurrencyFormatter.detail(thisExp, currencyCode, locale)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        DetailAmount(signed(thisNet), if (thisNet >= 0) incomeColor else expenseColor)
+                        AmountPair("Income", CurrencyFormatter.detail(thisInc, currencyCode, locale),
+                            "Expenses", CurrencyFormatter.detail(thisExp, currencyCode, locale))
                     }
                     // CSV export (audit #6). Right-aligned with the hero block.
                     FilledTonalIconButton(
@@ -284,58 +276,15 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
 
             months.reversed().forEachIndexed { index, (label, inc, exp) ->
                 val savings = inc - exp
-                if (index > 0) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                    )
-                }
-                Row(
-                    Modifier.padding(vertical = 14.dp).fillMaxWidth(),
-                    Arrangement.SpaceBetween,
-                    Alignment.CenterVertically
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.width(48.dp)
-                    )
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Income",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            CurrencyFormatter.detail(inc, currencyCode, locale),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = incomeColor
-                        )
+                if (index > 0) Spacer(Modifier.height(8.dp))
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        DetailHeading(label, Modifier.weight(1f))
+                        Text("Saved " + CurrencyFormatter.detail(savings, currencyCode, locale),
+                            style = MaterialTheme.typography.titleSmall, color = if (savings >= 0) incomeColor else expenseColor)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Expense",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            CurrencyFormatter.detail(exp, currencyCode, locale),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = expenseColor
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Saved",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            CurrencyFormatter.detail(savings, currencyCode, locale),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (savings >= 0) incomeColor else expenseColor
-                        )
-                    }
+                    AmountPair("Income", CurrencyFormatter.detail(inc, currencyCode, locale),
+                        "Expenses", CurrencyFormatter.detail(exp, currencyCode, locale))
                 }
             }
             Spacer(Modifier.height(48.dp))
@@ -468,8 +417,8 @@ private fun MSCallout(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(vertical = 10.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)

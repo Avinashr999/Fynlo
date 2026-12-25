@@ -41,8 +41,8 @@ fun DebtPayoffScreen(viewModel: FinanceViewModel) {
     if (activeDebts.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("No active debts!", style = MaterialTheme.typography.titleLarge, color = Emerald500)
-                Text("You are debt-free.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("No active debts", style = MaterialTheme.typography.titleLarge, color = Emerald500)
+                Text("There are no outstanding debts in this ledger.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         return
@@ -93,18 +93,10 @@ fun DebtPayoffScreen(viewModel: FinanceViewModel) {
         contentPadding = PaddingValues(top = 16.dp, bottom = FabBottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item("header") {
-            Text("Debt Payoff Tracker",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold))
-        }
-
         item("hero") {
-            Column(Modifier.fillMaxWidth()) {
-                Text("Total Remaining", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (isPrivacy) "••••" else CurrencyFormatter.detail(totalOwed, currencyCode, locale),
-                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = SemanticRed)
+            Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+                Text("Total remaining", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DetailAmount(if (isPrivacy) "••••" else CurrencyFormatter.detail(totalOwed, currencyCode, locale))
                 Text("Across ${app.fynlo.logic.pluralize(activeDebts.size, "active debt")}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -118,8 +110,8 @@ fun DebtPayoffScreen(viewModel: FinanceViewModel) {
             Surface(
                 onClick = { showPlanner = !showPlanner },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
@@ -168,17 +160,10 @@ fun DebtPayoffScreen(viewModel: FinanceViewModel) {
             }
         }
 
-        item("divider") {
-            HorizontalDivider(thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-        }
+        item("debts-heading") { DetailHeading("Active debts") }
 
         itemsIndexed(activeDebts, key = { _, d -> d.id }) { index, debt ->
             DebtPayoffCard(debt, paymentsByDebt[debt.id].orEmpty(), currencyCode, locale, isPrivacy)
-            if (index < activeDebts.lastIndex) {
-                HorizontalDivider(thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-            }
         }
     }
 }
@@ -207,7 +192,7 @@ private fun PayoffPlanSection(
     Column(
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -301,7 +286,7 @@ private fun PayoffStat(label: String, value: String, color: Color, modifier: Mod
     Surface(modifier, RoundedCornerShape(12.dp), color = color.copy(alpha = 0.1f)) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = color)
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = color)
         }
     }
 }
@@ -338,7 +323,7 @@ private fun DebtPayoffCard(
     val progressBase = debt.amount + (interest - debt.interestWaived).coerceAtLeast(0.0)
     val progress = if (progressBase > 0) (debt.paid / progressBase).toFloat().coerceIn(0f, 1f) else 0f
 
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(debt.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 Surface(color = SemanticRed.copy(alpha = 0.08f), shape = RoundedCornerShape(8.dp)) {
@@ -372,7 +357,7 @@ private fun DebtPayoffCard(
 
 @Composable
 private fun InfoPill(label: String, value: String, modifier: Modifier) {
-    Surface(modifier, RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)) {
+    Surface(modifier, RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))

@@ -507,8 +507,9 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()).imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
+        DetailHeading("Getting started", Modifier.padding(bottom = 8.dp))
         SettingsCard {
             SettingsActionRow(
                 icon = Icons.Default.Lightbulb,
@@ -520,6 +521,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         // -- Appearance --------------------------------------------------------
+        DetailHeading("Preferences", Modifier.padding(bottom = 8.dp))
         SettingsExpandableCard(
             title = "Personalization",
             subtitle = "Theme and display name",
