@@ -172,6 +172,25 @@ fun AddTransactionDialog(
     FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
+                if (previewAmount.isFinite() && previewAmount > 0.0 && previewAccount.isNotBlank()) {
+                    val balance = balances[previewAccount]
+                    val delta = if (isIncome) previewAmount else -previewAmount
+                    val shown = if (balance != null) balance + delta else delta
+                    Surface(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (balance == null) "Account change" else if (isIncome) "Balance after income" else "Balance after expense",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(CurrencyFormatter.exact(shown, currencyCode),
+                                modifier = Modifier.weight(1.1f), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = if (balance != null && shown < 0.0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 FormPrimaryButton(
                     saving = submitting,
@@ -351,13 +370,6 @@ fun AddTransactionDialog(
                     )
                 }
 
-                }
-                if (previewAmount > 0.0 && previewAccount.isNotBlank()) {
-                    Spacer(Modifier.height(14.dp))
-                    val balance = balances[previewAccount]
-                    val delta = if (isIncome) previewAmount else -previewAmount
-                    LightPair(if (balance == null) "Change · $previewAccount" else "Balance after entry",
-                        CurrencyFormatter.exact((balance ?: 0.0) + delta, currencyCode))
                 }
                 matches.forEach { pair ->
                     Spacer(Modifier.height(10.dp))

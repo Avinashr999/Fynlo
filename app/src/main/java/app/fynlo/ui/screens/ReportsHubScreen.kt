@@ -156,6 +156,7 @@ fun ReportsHubScreen(
     ) {
         val periodLabel = if (selectedRange == "All Time") "All time"
             else "${fromDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} - ${toDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}"
+        Spacer(Modifier.height(8.dp))
         LedgerPanel {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -206,18 +207,20 @@ fun ReportsHubScreen(
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(
                     periodLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
             Text("Net income", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (hidden) "Hidden" else preview(agg.plNet), style = MaterialTheme.typography.headlineLarge)
+            Text(if (hidden) "Hidden" else preview(agg.plNet), style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(20.sp, 36.sp),
+                maxLines = 1, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             if (!hidden && agg.income + agg.expense > 0.0) {
                 LinearProgressIndicator(
                     progress = { (agg.income / (agg.income + agg.expense)).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth().height(7.dp),
+                    modifier = Modifier.padding(vertical = 16.dp).fillMaxWidth().height(8.dp),
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
             }
@@ -225,12 +228,14 @@ fun ReportsHubScreen(
                 listOf("Income" to agg.income, "Expenses" to agg.expense).forEach { (label, amount) ->
                     Column(Modifier.weight(1f), horizontalAlignment = if (label == "Income") Alignment.Start else Alignment.End) {
                         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (hidden) "Hidden" else preview(amount), style = MaterialTheme.typography.titleMedium)
+                        Text(if (hidden) "Hidden" else preview(amount), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 18.sp))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
         val plPrev      = (if (agg.plNet >= 0) "+" else "") + preview(agg.plNet)
         val plPrevColor = if (agg.plNet >= 0) green else red
         val nwPrev      = preview(summary.netWorth)
@@ -325,8 +330,8 @@ private fun ReportGroup(
     count: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(horizontal = 16.dp), content = content)
         }
@@ -343,18 +348,21 @@ private fun PersonalReportRow(
     valueColor: Color,
     onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            if (title == "Monthly Summary") Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val stack = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.12f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 370 || value.length > 14
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (title == "Monthly Summary") Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (stack) Text(value, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = valueColor)
         }
-        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!stack) Text(value, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold, color = valueColor, textAlign = TextAlign.End)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    HorizontalDivider(Modifier.padding(start = 32.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
 }

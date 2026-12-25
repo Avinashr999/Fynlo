@@ -257,7 +257,7 @@ fun CollectPaymentDialog(
         "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
         "Total remaining" to moneyForReview(projected?.totalReceivable ?: totalOutstanding)
     )
-    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} · ${DateUtils.formatToDisplay(borrower.date)}", onDismiss = onDismiss, saving = submitting,
+    FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} · ${entryDate(borrower.date)}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -756,7 +756,7 @@ fun PayDebtDialog(
         "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
         "Total remaining" to moneyForReview(projected?.totalPayable ?: totalOutstanding)
     )
-    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} · ${DateUtils.formatToDisplay(debt.date)}", onDismiss = onDismiss, saving = submitting,
+    FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} · ${entryDate(debt.date)}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -1076,7 +1076,7 @@ private fun InterestPeriodSelector(
             InterestPolicy.OLD_PERIOD_INTEREST -> "Marks $previousMonth interest as settled. Interest continues from the first of this month. Principal stays unchanged."
             InterestPolicy.ADVANCE_INTEREST -> "Covers interest due first. Only the surplus becomes credit for future interest."
             InterestPolicy.EXTRA_INTEREST -> "Shows separately. Current interest due stays unchanged."
-            else -> "Uses this against interest due from ${DateUtils.formatToDisplay(currentStartDate)}."
+            else -> "Uses this against interest due from ${entryDate(currentStartDate)}."
         }
         Text(help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

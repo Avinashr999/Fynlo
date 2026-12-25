@@ -670,7 +670,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Cloud Backup -----------------------------------------------------
         // -- Backup & Export --------------------------------------------------
@@ -856,7 +856,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         SettingsExpandableCard(
             title = "Review & safety",
@@ -1123,7 +1123,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Notifications ----------------------------------------------------
         // C18 fix #1 (3.2.20) - the single "Loan & Budget Reminders" Switch
@@ -1227,7 +1227,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Formatting ----------------------------------------------------------
         SettingsExpandableCard(
@@ -1471,7 +1471,7 @@ fun SettingsScreen(
         ) {
             Box(Modifier.size(4.dp).clip(CircleShape).background(Red))
             Text(
-                "Danger Zone",
+                "Preview data",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = Red
             )
@@ -1494,7 +1494,7 @@ fun SettingsScreen(
                     Icon(Icons.Default.DeleteForever, null, Modifier.size(22.dp), tint = Red)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Reset All Data",
+                    Text("Reset preview data",
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
                     Text("Permanently erase everything and start fresh",
                         style = MaterialTheme.typography.bodySmall,
@@ -1514,7 +1514,7 @@ fun SettingsScreen(
             ) {
                 Icon(Icons.Default.DeleteForever, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Reset All Data", fontWeight = FontWeight.SemiBold)
+                Text("Reset preview data", fontWeight = FontWeight.SemiBold)
             }
         }
 

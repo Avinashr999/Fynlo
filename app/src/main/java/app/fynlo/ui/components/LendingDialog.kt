@@ -143,195 +143,157 @@ fun AddLendingDialog(
     ) {
                 // -- Amount hero -----------------------------------------------
                 AmountHero(amount, currencyCode, amountAllowsPaise) { amount = it }
-                Spacer(Modifier.height(24.dp))
-
-                // -- Borrower --------------------------------------------------
-                Text("Borrower", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
-                if (isEdit) {
-                    Text(requireNotNull(initialBorrower).name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
-                } else if (people.isEmpty()) {
-                    Text("Add a contact in Contact Book first.", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    ExposedDropdownMenuBox(
-                        expanded = borrowerExpanded,
-                        onExpandedChange = { borrowerExpanded = !borrowerExpanded },
-                    ) {
-                        OutlinedTextField(
-                            value = selectedPerson?.name ?: "",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Borrower") },
-                            placeholder = { Text("Select from contacts") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = borrowerExpanded) },
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                                .fillMaxWidth(),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                            colors = app.fynlo.ui.components.lightFieldColors()
-                        )
-                        ExposedDropdownMenu(
+                LightGroup {
+                    if (isEdit) {
+                        LightPair("Borrower", requireNotNull(initialBorrower).name)
+                    } else if (people.isEmpty()) {
+                        Text("Add a contact in Contact Book first.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        ExposedDropdownMenuBox(
                             expanded = borrowerExpanded,
-                            onDismissRequest = { borrowerExpanded = false },
+                            onExpandedChange = { borrowerExpanded = !borrowerExpanded },
                         ) {
-                            people.forEach { person ->
+                            LightChoiceRow("Borrower", selectedPerson?.name ?: "Select contact",
+                                Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true), borrowerExpanded)
+                            ExposedDropdownMenu(
+                                expanded = borrowerExpanded,
+                                onDismissRequest = { borrowerExpanded = false },
+                            ) {
+                                people.forEach { person ->
+                                    DropdownMenuItem(
+                                        text = { Text(person.name) },
+                                        onClick = {
+                                            selectedPerson = person
+                                            borrowerExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                    ExposedDropdownMenuBox(
+                        expanded = accountExpanded,
+                        onExpandedChange = { accountExpanded = !accountExpanded },
+                    ) {
+                        LightChoiceRow(if (isEdit) "Lent from" else "Lend from", selectedAccount.name,
+                            Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true), accountExpanded)
+                        ExposedDropdownMenu(
+                            expanded = accountExpanded,
+                            onDismissRequest = { accountExpanded = false },
+                        ) {
+                            accountOptions.forEach { acct ->
                                 DropdownMenuItem(
-                                    text = { Text(person.name) },
+                                    text = {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            Arrangement.SpaceBetween,
+                                            Alignment.CenterVertically,
+                                        ) {
+                                            Column {
+                                                Text(acct.name, fontWeight = FontWeight.Medium)
+                                                Text(
+                                                    acct.type,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Text(
+                                                CurrencyFormatter.exact(acct.balance, currencyCode, locale),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (acct.balance >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    },
                                     onClick = {
-                                        selectedPerson = person
-                                        borrowerExpanded = false
+                                        selectedAccount = acct
+                                        accountExpanded = false
                                     },
                                 )
                             }
                         }
                     }
-                }
 
-                Spacer(Modifier.height(20.dp))
-                Text(if (isEdit) "Lent from" else "Lend from", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                ExposedDropdownMenuBox(
-                    expanded = accountExpanded,
-                    onExpandedChange = { accountExpanded = !accountExpanded },
-                ) {
-                    OutlinedTextField(
-                        value = selectedAccount.name,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text(if (isEdit) "Lent from" else "Lend from") },
-                        supportingText = {
-                            Text(
-                                "${selectedAccount.type}  -  Balance: ${CurrencyFormatter.exact(selectedAccount.balance, currencyCode, locale)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountExpanded) },
-                        modifier = Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            .fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                        colors = app.fynlo.ui.components.lightFieldColors()
-                    )
-                    ExposedDropdownMenu(
-                        expanded = accountExpanded,
-                        onDismissRequest = { accountExpanded = false },
-                    ) {
-                        accountOptions.forEach { acct ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        Arrangement.SpaceBetween,
-                                        Alignment.CenterVertically,
-                                    ) {
-                                        Column {
-                                            Text(acct.name, fontWeight = FontWeight.Medium)
-                                            Text(
-                                                acct.type,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Text(
-                                            CurrencyFormatter.exact(acct.balance, currencyCode, locale),
-                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (acct.balance >= 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    selectedAccount = acct
-                                    accountExpanded = false
-                                },
-                            )
-                        }
-                    }
+                    Text(selectedAccount.type + " balance  ·  " +
+                        CurrencyFormatter.exact(selectedAccount.balance, currencyCode, locale),
+                        Modifier.padding(start = 12.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall,
+                        color = if (selectedAccount.balance < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
-                Spacer(Modifier.height(20.dp))
-
-                // -- Interest type ---------------------------------------------
-                Text("Interest type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                // Lean personal: Simple / Compound / Reducing free on lend (same as debt).
-                val interestOptions = remember(selectedType) {
-                    val base = listOf("Simple Interest") + advancedInterestTypes
-                    // Legacy "Both" rows stay editable/visible; new loans cannot pick it.
-                    if (selectedType == "Both" && "Both" !in base) base + "Both" else base
-                }
-                var interestExpanded by remember { mutableStateOf(false) }
-                ExposedDropdownMenuBox(
-                    expanded = interestExpanded,
-                    onExpandedChange = { interestExpanded = !interestExpanded },
-                ) {
-                    OutlinedTextField(
-                        value = app.fynlo.logic.InterestEngine.label(selectedType, compoundFrequency),
-                        onValueChange = {}, readOnly = true,
-                        label = { Text("Interest Type") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = interestExpanded) },
-                        modifier = Modifier
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            .fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        colors = app.fynlo.ui.components.lightFieldColors()
-                    )
-                    ExposedDropdownMenu(expanded = interestExpanded, onDismissRequest = { interestExpanded = false }) {
-                        interestOptions.forEach { type ->
-                            DropdownMenuItem(
-                                text = { Text(app.fynlo.logic.InterestEngine.label(type, compoundFrequency)) },
-                                onClick = {
-                                    selectedType = type
-                                    interestExpanded = false
-                                },
-                            )
-                        }
-                    }
-                }
-                if (selectedType == "Compound Interest") {
-                    Spacer(Modifier.height(10.dp))
-                    CompoundFrequencyPicker(compoundFrequency) { compoundFrequency = it }
-                }
-
                 Spacer(Modifier.height(16.dp))
-                LendSoftField(rate, "Annual interest rate (%)", KeyboardType.Decimal) { rate = decimalOnly(it) }
-                Spacer(Modifier.height(12.dp))
-                if (initialBorrower != null) {
-                    Text("Recorded lending date · ${DateUtils.formatToDisplay(initialBorrower.date)}",
-                        style = MaterialTheme.typography.titleSmall)
-                    Text("For a new month, use Change collection period on the loan page. This keeps the loan date and interest history intact.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { correctDate = !correctDate }) {
-                        Text(if (correctDate) "Keep recorded date" else "Correct a mistaken lending date")
+                FormSectionLabel("Interest and dates")
+                Spacer(Modifier.height(8.dp))
+                LightGroup {
+                    val interestOptions = remember(selectedType) {
+                        val base = listOf("Simple Interest") + advancedInterestTypes
+                        // Legacy "Both" rows stay editable/visible; new loans cannot pick it.
+                        if (selectedType == "Both" && "Both" !in base) base + "Both" else base
                     }
-                    if (correctDate) {
-                        Text("Changing the actual lending date can recalculate principal and interest and affect prior payments.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    var interestExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(
+                        expanded = interestExpanded,
+                        onExpandedChange = { interestExpanded = !interestExpanded },
+                    ) {
+                        LightChoiceRow("Interest type", app.fynlo.logic.InterestEngine.label(selectedType, compoundFrequency),
+                            Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true), interestExpanded)
+                        ExposedDropdownMenu(expanded = interestExpanded, onDismissRequest = { interestExpanded = false }) {
+                            interestOptions.forEach { type ->
+                                DropdownMenuItem(
+                                    text = { Text(app.fynlo.logic.InterestEngine.label(type, compoundFrequency)) },
+                                    onClick = {
+                                        selectedType = type
+                                        interestExpanded = false
+                                    },
+                                )
+                            }
+                        }
                     }
+                    if (selectedType == "Compound Interest") {
+                        Spacer(Modifier.height(8.dp))
+                        CompoundFrequencyPicker(compoundFrequency) { compoundFrequency = it }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                    LendSoftField(rate, "Annual interest rate (%)", KeyboardType.Decimal) { rate = decimalOnly(it) }
+                    Spacer(Modifier.height(8.dp))
+                    if (initialBorrower != null) {
+                        Text("Recorded lending date · ${entryDate(initialBorrower.date)}",
+                            style = MaterialTheme.typography.titleSmall)
+                        Text("Use Change collection period on the loan page to start a new month without changing this date.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { correctDate = !correctDate }) {
+                            Text(if (correctDate) "Keep recorded date" else "Correct a mistaken lending date")
+                        }
+                        if (correctDate) {
+                            Text("Changing the actual lending date can recalculate principal and interest and affect prior payments.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (initialBorrower == null || correctDate) {
+                        DatePickerField(value = date, onValueChange = { date = it }, label = "Lending date")
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
+                    DatePickerField(value = due, onValueChange = { due = it }, label = "Due date", optional = true)
                 }
-                if (initialBorrower == null || correctDate) {
-                    DatePickerField(value = date, onValueChange = { date = it }, label = "Lending date")
-                }
-                Spacer(Modifier.height(12.dp))
-                DatePickerField(value = due, onValueChange = { due = it }, label = "Due date", optional = true)
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 if (initialBorrower != null && initialBorrower.interestStopDate.isNotBlank()) {
-                    Text("Interest stops on " + DateUtils.formatToDisplay(initialBorrower.interestStopDate) +
+                    Text("Interest stops on " + entryDate(initialBorrower.interestStopDate) +
                         " regardless of the repayment due date.",style = MaterialTheme.typography.bodyMedium)
                 } else Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Stop interest after due date", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
                             Text(
-                                "Use when you give grace time and do not want extra interest after the due date.",
+                                "No extra interest during the grace period.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -339,7 +301,7 @@ fun AddLendingDialog(
                         Switch(checked = stopInterestAfterDue, onCheckedChange = { stopInterestAfterDue = it })
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 LendSoftField(notes, "Notes (optional)", KeyboardType.Text) { notes = it }
 
                 Spacer(Modifier.height(24.dp))
@@ -356,7 +318,7 @@ internal fun LendSoftField(value: String, label: String, keyboard: KeyboardType,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -379,7 +341,8 @@ internal fun decimalOnly(raw: String): String {
 @Composable
 internal fun AmountHero(amount: String, currencyCode: String, allowPaise: Boolean, onChange: (String) -> Unit) {
     LightAmount(amount, currencyCode, "Principal") {
-        onChange(if (allowPaise) decimalOnly(it) else it.filter { c -> c.isDigit() })
+        // A decimal separator must never turn 12.50 into 1250.
+        if (allowPaise && CurrencyFormatter.validPaymentText(it) || it.all { ch -> ch in '0'..'9' }) onChange(it)
     }
 }
 

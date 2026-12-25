@@ -30,7 +30,7 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
     var open by remember(loan, debt, start) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     FilledTonalButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Text("Review interest · " + DateUtils.formatToDisplay(paid) + " · " + CurrencyFormatter.exact(part, code))
+        Text("Review interest · " + entryDate(paid) + " · " + CurrencyFormatter.exact(part, code))
     }
     if (!open) return
     var choice by remember { mutableStateOf<InterestChoice?>(null) }
@@ -43,7 +43,8 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
     var from by remember { mutableStateOf(DateUtils.formatToDisplay(suggested.first)) }
     var to by remember { mutableStateOf(DateUtils.formatToDisplay(suggested.second)) }
     val selected = choice
-    val dates = runCatching { selected?.dates(start, paid, DateUtils.parseInput(from), DateUtils.parseInput(to)) }
+    val dates = runCatching { selected?.dates(start, paid,
+        DateUtils.entryDay(from)?.toString().orEmpty(), DateUtils.entryDay(to)?.toString().orEmpty()) }
     FormDialog(title = "Review payment", subtitle = person, onDismiss = { open = false },
         footer = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -64,7 +65,7 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
             Text("Original payment", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             Text(CurrencyFormatter.exact(original, code), style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Bold)
-            Text(DateUtils.formatToDisplay(paid) + "  ·  Interest " + CurrencyFormatter.exact(part, code),
+            Text(entryDate(paid) + "  ·  Interest " + CurrencyFormatter.exact(part, code),
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
@@ -92,7 +93,7 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
             Spacer(Modifier.height(8.dp))
             DatePickerField(to, { to = it }, "Period ends")
         } else if (selected == InterestChoice.CURRENT || selected == InterestChoice.AHEAD) {
-            LightGroup { LightPair("Current period starts", DateUtils.formatToDisplay(start)) }
+            LightGroup { LightPair("Current period starts", entryDate(start)) }
         }
         if (dates.isFailure) Text(dates.exceptionOrNull()?.message ?: "Check the dates", color = colors.error)
         else if (selected == InterestChoice.EARLIER) {
@@ -100,7 +101,7 @@ internal fun HistoricalInterest(vm: FinanceViewModel, code: String, start: Strin
             if (end != null && end >= start) {
                 val next = java.time.LocalDate.parse(end).plusDays(1).toString()
                 Text("This settles the period in full. Interest will run from " +
-                    DateUtils.formatToDisplay(next) + ". For a partial payment, check Current period instead.",
+                    entryDate(next) + ". For a partial payment, check Current period instead.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurface, modifier = Modifier.padding(12.dp))
             }
         }

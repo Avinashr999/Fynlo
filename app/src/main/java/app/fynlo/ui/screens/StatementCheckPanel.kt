@@ -29,7 +29,7 @@ internal fun ReconcilePanel(vm: app.fynlo.FinanceViewModel, account: Account, ro
     val prior = saved
     val comparison = prior?.let { compareStatement(account, rows, it) }
     if (prior != null && comparison != null) {
-        Text("${prior.source} · ${prior.date} · Difference ${money(comparison.difference)} · ${comparison.unmatched.size} unchecked",
+        Text("${prior.source} · ${app.fynlo.ui.components.entryDate(prior.date)} · Difference ${money(comparison.difference)} · ${comparison.unmatched.size} unchecked",
             color = if (kotlin.math.abs(comparison.difference) >= 0.005) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodySmall)
     }
@@ -93,7 +93,7 @@ internal fun ReconcilePanel(vm: app.fynlo.FinanceViewModel, account: Account, ro
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(key in matched, { matched = if (it) matched + key else matched - key })
                         val credited = row.toAcctId == account.id || (row.toAcctId.isBlank() && row.toAcct == account.name)
-                        Text("${row.date} · ${row.desc.ifBlank { row.category }} · ${money(if (credited) row.amount else -row.amount)} #${row.id.takeLast(6)}",
+                        Text("${app.fynlo.ui.components.entryDate(row.date)} · ${row.desc.ifBlank { row.category }} · ${money(if (credited) row.amount else -row.amount)} #${row.id.takeLast(6)}",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

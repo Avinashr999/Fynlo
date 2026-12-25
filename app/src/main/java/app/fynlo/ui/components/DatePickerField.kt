@@ -35,17 +35,11 @@ fun DatePickerField(
     var showPicker by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     // Parse current value to populate the picker
-    val initialMillis = remember(value) {
-        runCatching {
-            val fmt = DateTimeFormatter.ofPattern("dd-MM-yyyy")
-            val d   = LocalDate.parse(value, fmt)
-            d.toEpochDay() * 86_400_000L
-        }.getOrDefault(LocalDate.now().toEpochDay() * 86_400_000L)
-    }
-
-    val yearRange = remember {
+    val chosen = remember(value) { app.fynlo.logic.DateUtils.entryDay(value) ?: LocalDate.now() }
+    val initialMillis = chosen.toEpochDay() * 86_400_000L
+    val yearRange = remember(chosen) {
         val currentYear = Year.now().value
-        (currentYear - 80)..(currentYear + 50)
+        minOf(currentYear - 80, chosen.year)..maxOf(currentYear + 50, chosen.year)
     }
 
     if (showPicker) {
@@ -89,8 +83,8 @@ fun DatePickerField(
     }
 
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        LightChoiceRow(if (optional) "$label (optional)" else label,
-            value.ifBlank { if (optional) "None" else "Select date" },
+        LightChoiceRow(if (optional) "$label (optional)" else label.ifBlank { "Date" },
+            entryDate(value).ifBlank { if (optional) "None" else "Select date" },
             Modifier.weight(1f).clickable {
                 focusManager.clearFocus(force = true)
                 showPicker = true
@@ -102,3 +96,9 @@ fun DatePickerField(
         }
     }
 }
+
+internal val LocalEntryDatePattern = androidx.compose.runtime.staticCompositionLocalOf { "dd-MM-yyyy" }
+
+@Composable
+internal fun entryDate(value: String): String =
+    app.fynlo.logic.DateUtils.entryLabel(value, LocalEntryDatePattern.current)

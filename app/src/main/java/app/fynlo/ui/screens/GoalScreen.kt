@@ -189,7 +189,7 @@ fun GoalCard(goal: Goal, currencyCode: String, locale: Locale, onEdit: () -> Uni
             if (goal.deadline.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Target by ${app.fynlo.logic.DateUtils.formatToDisplay(goal.deadline)}",
+                    "Target by ${app.fynlo.ui.components.entryDate(goal.deadline)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -297,16 +297,9 @@ fun AddGoalDialog(
         )
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Target date (optional)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = deadline, onValueChange = { deadline = it },
-            placeholder = { Text("e.g. 2026-12-31") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-            colors = app.fynlo.ui.components.lightFieldColors()
-        )
+        app.fynlo.ui.components.DatePickerField(deadline, {
+            deadline = app.fynlo.logic.DateUtils.entryDay(it)?.toString().orEmpty()
+        }, "Target date", optional = true)
 
         }
         Spacer(Modifier.height(16.dp))

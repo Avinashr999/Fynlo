@@ -95,10 +95,10 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                             LightGroup {
                                 LightPair("Name", name)
                                 LightPair("Original payment", money(amount))
-                                LightPair("Payment date", DateUtils.formatToDisplay(date))
+                                LightPair("Payment date", app.fynlo.ui.components.entryDate(date))
                                 LightPair("Interest", choice.label)
-                                if (since.isNotBlank()) LightPair("Period starts", DateUtils.formatToDisplay(since))
-                                if (until.isNotBlank()) LightPair("Period ends", DateUtils.formatToDisplay(until))
+                                if (since.isNotBlank()) LightPair("Period starts", app.fynlo.ui.components.entryDate(since))
+                                if (until.isNotBlank()) LightPair("Period ends", app.fynlo.ui.components.entryDate(until))
                             }
                             Text("Before and after", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.titleMedium)
                             LightGroup {

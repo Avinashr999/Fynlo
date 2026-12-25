@@ -578,27 +578,27 @@ object LedgerAccountability {
         if (count == 1) "Interest payment needs review" else "Interest payments need review"
 
     private fun unclearBorrowerInterestDetail(borrower: Borrower, payments: List<Payment>): String {
-        val principal = CurrencyFormatter.detail(borrower.amount)
+        val principal = CurrencyFormatter.exact(borrower.amount)
         if (payments.size == 1) {
             val payment = payments.first()
-            val amount = CurrencyFormatter.detail(borrowerInterestForPaidTotal(payment))
+            val amount = CurrencyFormatter.exact(borrowerInterestForPaidTotal(payment))
             val date = DateUtils.formatToDisplay(payment.date)
-            return "${borrower.name} has an interest payment of $amount on $date for loan principal $principal. Use Review interest to choose the period."
+            return "${borrower.name} has an interest payment of $amount on $date for loan principal $principal. Choose whether it belongs to older interest, current interest, an advance or extra interest. Tap Review interest."
         }
-        val total = CurrencyFormatter.detail(payments.sumOf { borrowerInterestForPaidTotal(it) })
+        val total = CurrencyFormatter.exact(payments.sumOf { borrowerInterestForPaidTotal(it) })
         val latestDate = payments.maxByOrNull { it.date }?.date?.let(DateUtils::formatToDisplay) ?: "an unknown date"
         return "${borrower.name} has ${payments.size} interest payments totaling $total for loan principal $principal. Latest payment is on $latestDate. Open the loan and use Review interest for each payment."
     }
 
     private fun unclearDebtInterestDetail(debt: Debt, payments: List<DebtPayment>): String {
-        val principal = CurrencyFormatter.detail(debt.amount)
+        val principal = CurrencyFormatter.exact(debt.amount)
         if (payments.size == 1) {
             val payment = payments.first()
-            val amount = CurrencyFormatter.detail(debtInterestForPaidTotal(payment))
+            val amount = CurrencyFormatter.exact(debtInterestForPaidTotal(payment))
             val date = DateUtils.formatToDisplay(payment.date)
-            return "${debt.name} has an interest payment of $amount on $date for debt principal $principal. Use Review interest to choose the period."
+            return "${debt.name} has an interest payment of $amount on $date for debt principal $principal. Choose whether it belongs to older interest, current interest, an advance or extra interest. Tap Review interest."
         }
-        val total = CurrencyFormatter.detail(payments.sumOf { debtInterestForPaidTotal(it) })
+        val total = CurrencyFormatter.exact(payments.sumOf { debtInterestForPaidTotal(it) })
         val latestDate = payments.maxByOrNull { it.date }?.date?.let(DateUtils::formatToDisplay) ?: "an unknown date"
         return "${debt.name} has ${payments.size} interest payments totaling $total for debt principal $principal. Latest payment is on $latestDate. Open the debt and use Review interest for each payment."
     }

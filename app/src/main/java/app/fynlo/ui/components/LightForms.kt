@@ -123,7 +123,8 @@ internal fun ReviewPage(review: EntryReview, cancel: () -> Unit, accept: () -> U
                     LightGroup {
                         review.details.filter { it.second.isNotBlank() }.forEachIndexed { i, pair ->
                             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
-                            LightPair(pair.first, pair.second)
+                            LightPair(pair.first, if (pair.first.contains("date", ignoreCase = true))
+                                entryDate(pair.second) else pair.second)
                         }
                     }
                     if (review.note.isNotBlank()) Text(review.note, Modifier.padding(16.dp),

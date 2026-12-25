@@ -418,7 +418,7 @@ private fun AddRecurringDialog(
         }
         if (previewDates.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")
+            val fmt = java.time.format.DateTimeFormatter.ofPattern(app.fynlo.ui.components.LocalEntryDatePattern.current)
             Text(
                 "Next occurrences: " + previewDates.joinToString(" · ") { it.format(fmt) },
                 style = MaterialTheme.typography.labelSmall,
