@@ -1,3 +1,5 @@
 #slow
-creditDebt;Repayment recorded;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Select>Interest only>:850>$=240>:800>@entered>Current interest>Paid in advance>:800>@credit>pageUp>:850>@top>acceptExcess>@confirmed>Review repayment>!Confirm repayment
+creditDebt;Repayment recorded;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Select>Interest only>:850>$=240>:800>@entered>Current interest>Paid in advance>:800>@credit>pageUp>:850>@top>~I checked the amount>@confirmed>Review repayment>!Confirm repayment
 debtPost;;:1150>@post
+creditLoan;Payment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>Collect payment>:1300>Select>Interest only>:850>$=130>:800>@entered>Current interest>Paid in advance>:800>@credit>up>:850>@top>~I checked the amount>@confirmed>Review collection>!Confirm collection
+loanPost;;:1150>@post
