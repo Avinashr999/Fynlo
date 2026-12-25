@@ -1,0 +1,4 @@
+#slow
+csv;2 imported;Menu>Settings>Backup & Export>Import Bank Statement (CSV)>:1200>Show roots>Downloads>:800>?List view>:800>@picker>Demo.csv>:1300>@mapping>!~Import 2 rows
+proof;Proof attached;start>Sample borrower>Attach>:1000>Show roots>Downloads>:800>?List view>:800>@picker>!PreviewProof.txt
+proof-delete;Proof removed;start>Sample borrower>+~text/plain>@proof>!rightof

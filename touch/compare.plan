@@ -1,0 +1,9 @@
+privacy;;Hide balances
+scroll;;start>down>@folded>down
+ledger;;start>Switch ledger
+empty;;start>Invest>~Archived (
+details;;start>Invest>Actions for Sample index fund>Details & proof
+loss;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=14300>!Save valuation
+lower;;start>Invest>Details for Sample index fund
+empty-book;;start>Book Check
+payment;;start>Sample borrower>Collect payment>Select>Principal only>$#1=1600
