@@ -1,0 +1,70 @@
+name: Fynlo same-day histories on Android and Firebase emulators
+on:
+  push:
+    branches: [codex/fynlo-sync-recovery-3.3.47]
+    paths: ['qa-history/**', '.github/workflows/sync-history.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: recovery
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: 74a94c415f8914208a68012c9ca034522eaea257
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51839925728
+          name: LocalSigning
+          path: laptop
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51839963996
+          name: RecoverySigning
+          path: rescue
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Build separate test companions for both app payloads
+        run: |
+          set -eu
+          cmp candidate/firestore.rules recovery/firestore.rules
+          for project in candidate recovery; do
+            mkdir -p "$project/app/src/androidTest/java/app/fynlo/qa"
+            cp recovery/qa-history/HistoryIntegrationTest.kt "$project/app/src/androidTest/java/app/fynlo/qa/"
+            (cd "$project" && bash gradlew :app:assembleProdDebugAndroidTest --build-cache)
+          done
+          (cd recovery && bash gradlew --stop)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise actual Room listener and Firestore transactions against loopback Auth and Firestore
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/tools" firebase-tools@14.22.0 --no-fund --no-audit
+          printf '{"firestore":{"rules":"recovery/firestore.rules"},"emulators":{"firestore":{"host":"127.0.0.1","port":8080},"auth":{"host":"127.0.0.1","port":9099},"ui":{"enabled":false}}}' > .demo-qa.json
+          "$RUNNER_TEMP/tools/node_modules/.bin/firebase" emulators:exec --config .demo-qa.json --only firestore,auth --project demo-fynlo "bash recovery/qa-history/run.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HistoryResults
+          path: phone-check/*.txt
+          retention-days: 4
