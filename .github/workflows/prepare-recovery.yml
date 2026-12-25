@@ -1,0 +1,50 @@
+name: Prepare Fynlo 3.3.45 for local signing
+on:
+  push:
+    branches: [codex/fynlo-recovery-3.3.45]
+    paths: ['app/src/main/**', 'app/build.gradle.kts', '.github/workflows/prepare-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  unsigned:
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Assemble the original prodDebug variant without a runner certificate
+        run: |
+          set -eu
+          mkdir -p package
+          git rev-parse HEAD > package/source.txt
+          test "$(git hash-object app/google-services.json)" = 3948e5c35fdcee3d63ec3a20af02c8ef9efde5b0
+          test "$(git hash-object app/src/main/java/app/fynlo/logic/InterestPolicy.kt)" = 3b5c48808c6be1b640b66e7797e21f97fcb28b70
+          # This disposable checkout produces a local signing input. Application code and resources stay identical.
+          sed -i '/^        debug {$/a\            signingConfig = null' app/build.gradle.kts
+          grep -q 'signingConfig = null' app/build.gradle.kts
+          bash gradlew :app:assembleProdDebug --build-cache --no-daemon
+          apk=package/Fynlo-3.3.45.unsigned
+          cp app/build/outputs/apk/prod/debug/*.apk "$apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          "$sdk/aapt" dump badging "$apk" > package/badge.txt
+          grep -q "name='app.fynlo' versionCode='288' versionName='3.3.45'" package/badge.txt
+          grep -q 'android.permission.INTERNET' package/badge.txt
+          if "$sdk/apksigner" verify "$apk"; then echo "Unexpected signer"; exit 1; fi
+          "$sdk/zipalign" -c 4 "$apk"
+          keytool -genkeypair -alias test -keystore /tmp/temporary.jks -storepass changeit -keypass changeit -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Disposable"
+          "$sdk/apksigner" sign --ks /tmp/temporary.jks --ks-pass pass:changeit --out /tmp/verify.apk "$apk"
+          "$sdk/apksigner" verify /tmp/verify.apk
+          (cd package && sha256sum Fynlo-3.3.45.unsigned) > package/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RecoverySigning
+          path: package/
+          retention-days: 4

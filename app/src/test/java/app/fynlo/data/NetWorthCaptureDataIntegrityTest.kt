@@ -97,10 +97,10 @@ class NetWorthCaptureDataIntegrityTest {
         db.dao().insertAccount(Account("legacy", "Legacy cash", "Cash", 500.0, projectId = ""))
         val saved = repository.captureNetWorthSnapshot("personal", "2026-01-10")
         assertEquals(8550.0, saved.netWorth, 0.001)
-        try {
-            repository.captureNetWorthSnapshot("other", "2026-01-10")
-            fail("Another project's row must not be overwritten")
-        } catch (_: IllegalArgumentException) { }
+        val second = repository.captureNetWorthSnapshot("other", "2026-01-10")
+        assertEquals("other", second.projectId)
+        assertEquals(second, db.dao().getNetWorthSnapshotForDate("2026-01-10", "other"))
+        assertEquals(2, db.dao().getAllNetWorthSnapshotsList().count { it.date == "2026-01-10" })
         assertEquals(saved, db.dao().getNetWorthSnapshotForDate("2026-01-10"))
     }
 

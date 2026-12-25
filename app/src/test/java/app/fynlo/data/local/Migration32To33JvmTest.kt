@@ -40,7 +40,7 @@ class Migration32To33JvmTest {
         sqlite.version = 32
         sqlite.close()
         val room = Room.databaseBuilder(context, FynloDatabase::class.java, name)
-            .addMigrations(MIGRATION_32_33, MIGRATION_33_34).allowMainThreadQueries().build()
+            .addMigrations(MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35).allowMainThreadQueries().build()
         try {
             val row = room.dao().getNetWorthSnapshotForDate("2026-10-01")!!
             assertEquals(123.45, row.netWorth, 0.0)
