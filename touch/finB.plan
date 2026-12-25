@@ -1,0 +1,7 @@
+#slow
+guided-Received;Income recorded;Add>:750>I earned>$=1540>Select income type>Salary>down>!Save income
+guided-Moved;Transfer recorded;start>Add>:750>I moved my money>$#-1=144>!Transfer balance
+direct;Income recorded;start>Expense>Income>$=754>Select income type>Salary>!Save income
+asset;Investment added;start>Invest>~Add investment>$=TestFund>$#2=1000>@ready>!Save investment
+business-capital;Investment added;start>Invest>~Add investment>$=Shop>Asset Type|Stocks>Business>$#2=700>@chosen>!Save investment
+collect-settlement;Payment recorded;start>Sample borrower>Collect payment>Full settlement>!~Record ₹
