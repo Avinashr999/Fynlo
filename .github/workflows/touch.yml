@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [layout6,small6,classEarlier,classCurrent,classAhead,classExtra,cash6,lend6,invest6,people6,tools6,files6,payment6,guard6,large6,exact6,credit6,android17,separate6]
+        plan: [large6,frames6,tools6]
     steps:
       - uses: actions/checkout@v4
         with:

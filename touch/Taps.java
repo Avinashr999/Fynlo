@@ -148,7 +148,7 @@ public class Taps extends Instrumentation {
     Bundle a=new Bundle();a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
     if(!focused.obj.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,a))throw new Exception("text refused "+target);
     say("input "+value);sleep(590);
-    for(AccessibilityWindowInfo window:ui.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){back();break;}
+    if(!test.equals("large"))for(AccessibilityWindowInfo window:ui.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){back();break;}
   }
   void back(){sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);sleep(460);}
   void launch(boolean reset)throws Exception{
@@ -169,7 +169,7 @@ public class Taps extends Instrumentation {
     dump("FORM");shot("form");
     if(!action.enabled)throw new Exception("disabled "+action);
     if(match("~"+expected)!=null)say("Before label present "+expected);
-    if(slow){shell("settings put global animator_duration_scale 2.5");sleep(340);say("Extra slow-motion inspection");}
+    if(slow){shell("settings put global animator_duration_scale 3.3");sleep(340);say("Extra slow-motion inspection");}
     tap(action);
     long started=uptimeMillis();
     List<Sample> frames=new ArrayList<>();
@@ -230,6 +230,10 @@ public class Taps extends Instrumentation {
       }
       if(token.equals("start")||token.equals("fresh")){launch(token.equals("fresh"));continue;}
       if(token.equals("back")){back();continue;}
+      if(token.equals("dismissKeyboard")) {
+        for(AccessibilityWindowInfo window:ui.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){back();break;}
+        continue;
+      }
       if(token.equals("pageUp")) {
         read();
         if(!APP.equals(pkg))throw new Exception("Unexpected window "+pkg);

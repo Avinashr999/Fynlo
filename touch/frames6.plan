@@ -1,0 +1,3 @@
+#slow
+account;Account added;fresh>Add Account>$=0>$#1=Reserve>@form>!Save Account
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation

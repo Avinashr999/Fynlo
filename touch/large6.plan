@@ -1,2 +1,2 @@
-large;Expense saved;:1400>Expense>:1500>$=850>:1350>@keyboard>back>:900>@hidden>Select expense type>Food>:1150>@summary>!Save expense
+large;Expense saved;:1400>Expense>:1500>$=850>:2400>@keyboard>dismissKeyboard>:900>@hidden>Select expense type>Food>:1150>@summary>!Save expense
 text;;start>Loans>:1200>@loans>Sample borrower>:1200>@detail>Edit>:1300>@edit
