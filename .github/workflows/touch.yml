@@ -13,16 +13,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [layout5,small5,classEarlier,classCurrent,classAhead,classExtra,cash5,lend5,invest5,people5,tools5,files5,payment5]
+        plan: [layout5,small5,classEarlier,classCurrent,classAhead,classExtra,cash5,lend5,invest5,people5,tools5,files5,payment5,guard5]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Prepare emulator while the APK builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/sdk-install.log
+          for i in {1..27}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/51810106119/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-5'; then exit 0; fi
+            sleep 15
+          done
+          echo "The signed APK was unavailable."
+          exit 1
       - uses: actions/download-artifact@v4
         with:
           name: Fynlo-Preview-5
           github-token: ${{ github.token }}
-          run-id: 51808713816
+          run-id: 51810106119
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4

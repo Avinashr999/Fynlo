@@ -1,0 +1,3 @@
+later;;:1350>Switch ledger>:1050>Interest review>:1200>Book Check>:1150>~Mira>:1300>~Review interest>:1000>Current period>Decide later>:1000>@nochange
+again;;start>Switch ledger>:1250>Interest review>:1300>Book Check>:1150>@pending>~Mira>:1200>~Review interest>:1300>Extra interest>Review change>:1600>@decline>Close>:1050>@unchanged
+after;;start>Switch ledger>:1100>Interest review>:1100>@after>Book Check>:1400>@unresolved

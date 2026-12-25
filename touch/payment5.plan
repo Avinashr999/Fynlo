@@ -1,4 +1,4 @@
 loan-edit;Loan updated;Sample borrower>Edit>:1150>$#3=48>@rate>!Save changes
-collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>@options>Review collection>!Confirm collection
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>:950>Select>Interest only>:650>@amount>$=1>@options>Review collection>!Confirm collection
 debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>:1150>@rate>$#4=60>@changed>!Save changes
-debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>@options>Review repayment>!Confirm repayment
+debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>:950>Select>Interest only>:650>@amount>$=1>@options>Review repayment>!Confirm repayment
