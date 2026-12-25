@@ -1,0 +1,5 @@
+#slow
+fullLoan;Payment recorded;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>Collect payment>:1300>Quick amounts>Full settlement>:900>@full>~I checked the amount>Review collection>:700>@review>!Confirm collection
+loanPost;;:1200>@post
+fullDebt;Repayment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Quick amounts>Full settlement>:900>@full>Review repayment>:700>@review>!Confirm repayment
+debtPost;;:1200>@post

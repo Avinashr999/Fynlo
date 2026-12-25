@@ -1,0 +1,9 @@
+#slow
+manualLoan;Payment recorded;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>Collect payment>:1300>Quick amounts>Interest only>:900>@manual>$=98.63>:800>@entered>Review collection>:700>@review>!Confirm collection
+loanPost;;:1200>@post
+manualDebt;Repayment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Quick amounts>Interest only>:900>@manual>$=59.17>:800>@entered>Review repayment>:700>@review>!Confirm repayment
+debtPost;;:1200>@post
+paiseLoan;Payment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>Collect payment>:1300>Select>Interest only>:700>$=0.01>@partial>Review collection>!Confirm collection
+paisePostA;;:1200>@post
+paiseDebt;Repayment recorded;fresh>:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Ravi>:1350>@before>Make payment>:1300>Select>Interest only>:700>$=0.01>@partial>Review repayment>!Confirm repayment
+paisePostB;;:1200>@post

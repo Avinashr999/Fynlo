@@ -1,0 +1,3 @@
+#slow
+waiveLoan;Interest waived;:1500>Switch ledger>:1100>Interest review>:1450>Book Check>:1250>~Mira>:1350>@before>More actions>Waive interest>:800>@waive>Review waiver>:800>@review>!Confirm waiver
+loanPost;;:1200>@post
