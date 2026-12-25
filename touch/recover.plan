@@ -1,0 +1,7 @@
+expense;Expense saved;Expense>$=415>Select expense type>Food>!Save expense
+direct;Income recorded;start>Add>~Type an entry>$=Received 850>~Received in>Demo Cash>Preview impact>!Save income
+delete-many;Entries deleted;fresh>Menu>Transaction history>hold Sample lunch>Sample salary>~Delete (2>!Delete all
+person;Contact saved;start>Menu>Contact Book>Add contact>$=Varun>!Save contact
+person-edit;Contact updated;More>Edit>$=Varun S>!Update contact
+person-delete;Contact deleted;More>Delete>!Delete
+asset-linked;Investment added;start>Add>Smart flow wizard>$=Bonds>=~Purchase amount:500>Next>~Already Settled>Next>!Confirm & Execute

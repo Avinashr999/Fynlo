@@ -67,6 +67,7 @@ adb shell mkdir -p "$dir"
 adb push "touch/$1.plan" "$dir/plan.txt"
 adb logcat -c
 timeout 900 adb shell am instrument -w -r qa.fynlo.probe/.Taps |tee "$out/instrument.txt" || :
+adb shell dumpsys activity lastanr |grep -E 'ANR in app.fynlo|Reason: Input dispatch|app.fynlo.preview.light2/app.fynlo.MainActivity' > "$out/stall.txt" || :
 adb pull "$dir/checks/." "$out/" || :
 grep -E '^(RESULT|BLOCKED|FINISHED)' "$out/trace.txt"
 grep 'FINISHED' "$out/trace.txt"

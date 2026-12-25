@@ -1,0 +1,9 @@
+accounts;;Accounts#-1>:900
+withdraw-all;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=15000>~Credit to>Demo Bank>Preview impact>:500>down>!Back up and apply
+archive;Changes saved and checked;start>Invest>Actions for Sample index fund>Close and archive>:900>down>!Back up and apply
+archived;;start>Invest>~Archived (
+withdraw-warm;Changes saved and checked;fresh>Invest>Actions for Sample index fund>Withdraw>$=15000>~Credit to>Demo Bank>Preview impact>:500>down>!Back up and apply
+archive-warm;Changes saved and checked;OK>:1000>Actions for Sample index fund>Close and archive>:850>down>!Back up and apply
+archived2;;start>Invest>~Archived (
+project;Project saved;start>Menu>Manage Projects>New Project>$=Test2>!Create Project
+duplicate-project;Project saved;start>Menu>Manage Projects>Duplicate project>!Duplicate
