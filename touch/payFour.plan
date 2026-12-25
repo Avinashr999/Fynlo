@@ -1,0 +1,4 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>@rate>!Save changes
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>@options>Review collection>!Confirm collection
+collect-principal;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Principal only>$#1=50>@options>Review collection>!Confirm collection
+collect-both;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest and principal>$#1=50>@options>Review collection>!Confirm collection

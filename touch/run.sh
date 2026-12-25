@@ -6,8 +6,8 @@ sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xar
 jar=$(find "$ANDROID_HOME/platforms" -name android.jar |sort -V | tail -1)
 export PATH="$sdk:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 (cd delivery && sha256sum -c ../checks/SHA256SUMS)
-sha256sum delivery/Fynlo-Preview-3.apk > "$out/apk.txt"
-apksigner verify delivery/Fynlo-Preview-3.apk
+sha256sum delivery/Fynlo-Preview-4.apk > "$out/apk.txt"
+apksigner verify delivery/Fynlo-Preview-4.apk
 image="system-images;android-35;google_apis;x86_64"
 if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
 sdkmanager "platform-tools" "emulator" "$image" > sdk.log &
@@ -51,7 +51,7 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell wm size
 adb shell wm density
-adb install delivery/Fynlo-Preview-3.apk
+adb install delivery/Fynlo-Preview-4.apk
 adb install probe.apk
 if [[ "$1" == files* ]]; then
   printf 'Demo proof for UI testing' > PreviewProof.txt
@@ -61,14 +61,14 @@ if [[ "$1" == files* ]]; then
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f"
   done
 fi
-adb shell am start -W -n app.fynlo.preview.light3/app.fynlo.MainActivity
+adb shell am start -W -n app.fynlo.preview.light4/app.fynlo.MainActivity
 sleep 5
 dir=/sdcard/Android/data/qa.fynlo.probe/files
 adb shell mkdir -p "$dir"
 adb push "touch/$1.plan" "$dir/plan.txt"
 adb logcat -c
 timeout 900 adb shell am instrument -w -r qa.fynlo.probe/.Taps |tee "$out/instrument.txt" || :
-adb shell dumpsys activity lastanr |grep -E 'ANR in app.fynlo|Reason: Input dispatch|app.fynlo.preview.light3/app.fynlo.MainActivity' > "$out/stall.txt" || :
+adb shell dumpsys activity lastanr |grep -E 'ANR in app.fynlo|Reason: Input dispatch|app.fynlo.preview.light4/app.fynlo.MainActivity' > "$out/stall.txt" || :
 adb pull "$dir/checks/." "$out/" || :
 grep -E '^(RESULT|BLOCKED|FINISHED)' "$out/trace.txt"
 grep 'FINISHED' "$out/trace.txt"

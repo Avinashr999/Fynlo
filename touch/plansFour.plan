@@ -1,0 +1,6 @@
+project;Project saved;start>Menu>Manage Projects>New Project>$=Second>!Create Project
+goal;Goal saved;fresh>Menu>Savings goals>Add First Goal>$=9000>$#1=Holiday>!Save goal
+goal-edit;Goal saved;start>Menu>Savings Goals>Edit goal>@loaded>$#2=3000>!Save goal
+recurring;Recurring entry saved;start>Menu>Recurring Transactions>Add First Recurring>$=132>$#1=Subscription>Select expense type>Food>Select account>Demo Cash>Daily>@typed>!Save recurring entry
+recurring-edit;Recurring entry saved;Edit recurring entry>@loaded>$=249>!Save recurring entry
+recurring-post;1 recurring entry posted;!Run Now

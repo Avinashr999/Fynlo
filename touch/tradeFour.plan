@@ -1,0 +1,6 @@
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=600>~Credit to>Demo Bank>Preview impact>:400>!Back up and apply
+plot;;start>Invest>Actions for Sample index fund>Valuation history>:650
+holding;;start>Invest>Details for Sample index fund
+drop;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=14300>!Save valuation
+loss;;start>Invest>Details for Sample index fund

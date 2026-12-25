@@ -1,0 +1,5 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>!Save changes
+loan-waiver;Interest waived;start>Sample borrower>More actions>Waive interest>$=20>@options>Review waiver>!Confirm waiver
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Sara>!Save contact
+lend;Loan added;start>Loans>~Add loan>$=2100>Borrower#-1>Sara>@choice>Review loan>!Confirm loan
+borrow;Debt added;start>Loans>Owed>~Add debt>Type lender name manually instead>$#1=Suresh>$=5500>@data>Review debt>!Confirm debt

@@ -1,7 +1,7 @@
-name: Preview 3 form walk
+name: Preview 4 form walk
 on:
   push:
-    branches: [codex/fynlo-preview-3]
+    branches: [codex/fynlo-preview-4]
     paths: ['touch/**', '.github/workflows/touch.yml']
 permissions:
   contents: read
@@ -13,16 +13,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [layoutNav, layoutMoney, layoutFunds, layoutChart, layoutLoans, layoutCheck, layoutForms]
+        plan: [cashFour, lendFour, payFour, oweFour, holdFour, tradeFour, toolsFour, plansFour, filesFour, navFour, fundFour, checkFour]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: Fynlo-Preview-3
+          name: Fynlo-Preview-4
           github-token: ${{ github.token }}
-          run-id: 51726754267
+          run-id: 51804233072
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4

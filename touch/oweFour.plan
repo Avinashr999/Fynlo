@@ -1,0 +1,4 @@
+debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>@options>Review repayment>!Confirm repayment
+debt-principal;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Principal only>$#1=70>@options>Review repayment>!Confirm repayment
+debt-both;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest and principal>$#1=70>@options>Review repayment>!Confirm repayment

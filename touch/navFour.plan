@@ -1,0 +1,14 @@
+home;;:750>@open>down>@fold>down
+accounts;;start>Accounts#-1>:850
+lent;;start>Loans
+owed;;Owed
+reports;;start>Reports>@first>down
+expenses;;start>Expenses
+calendar;;start>Collection Calendar
+menu;;start>Menu
+add;;start>Add>@first>down
+search;;start>Search>$=Sample>:900
+cash;;start>Demo Cash>@first>~All dates>Dec 2026
+review;;start>Financial review>@first>down
+clear;;start>Book Check>@first>down
+private;;start>Hide balances

@@ -12,7 +12,7 @@ import java.util.regex.*;
 import static android.os.SystemClock.*;
 
 public class Taps extends Instrumentation {
-  static final String APP="app.fynlo.preview.light3", ACT=APP+"/app.fynlo.MainActivity";
+  static final String APP="app.fynlo.preview.light4", ACT=APP+"/app.fynlo.MainActivity";
   UiAutomation ui;
   File dir;
   PrintWriter log;

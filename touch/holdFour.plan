@@ -1,0 +1,5 @@
+asset;Investment added;Invest>~Add investment>$=TestFund>$#2=1000>@ready>Review investment>!Confirm investment
+asset-edit;Investment updated;start>Invest>Actions for TestFund>Edit>$=TestFund2>!Update
+asset-existing-debt;Investment added;start>Invest>~Add investment>$=LoanFund>$#2=1200>From account>Existing loan>@debt>~Which loan funded this>~Sample lender>@ready>Review investment>!Confirm investment
+asset-new-loan;Investment added;start>Invest>~Add investment>$=NewLoan>$#2=900>From account>New loan>@fund>=~Lender / Bank name:BankA>@linked>Review investment>!Confirm investment
+funding-split;Changes saved and checked;fresh>Invest>Split funding>$=Duo>~Source · Choose>Demo Cash>$#1=100>Account#-1>~Source · Choose>Demo Bank>down>@two>=Amount#-1:200>@ready>~Preview ₹>:400>!Back up and apply

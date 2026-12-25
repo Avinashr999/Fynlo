@@ -1,0 +1,6 @@
+portfolio;;Invest>@first>Actions for Sample index fund
+empty;;start>Invest>~Archived (
+newfund;Investment added;start>Invest>~Add investment>$=Bond fund>Asset Type|Stocks>~Mutual>$#2=1000>Review investment>!Confirm investment
+group;;start>Invest>@first>down
+funds;;start>Invest>Mutual Funds>@opened>$=Bond>@searched
+update;;start>Invest>Actions for Sample index fund>Update value>$=13000>@filled

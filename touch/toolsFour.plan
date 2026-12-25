@@ -1,0 +1,6 @@
+budget;Budget saved;Menu>Budgeting>Add First Budget>$=2500>Choose category>Food>@typed>!Save budget
+budget-edit;Budget saved;Add Budget>$=2900>Choose category|Food>Food>!Save budget
+account;Account added;fresh>Add Account>$=0>$#1=Reserve>@form>!Save Account
+account-edit;Account updated;start>hold Reserve>@actions>$#1=Reserve Cash>!Save Account
+person;Contact saved;start>Menu>Contact Book>Add contact>$=Varun>!Save contact
+person-edit;Contact updated;More>Edit>$=Varun S>!Update contact

@@ -1,0 +1,8 @@
+transfer1;Transfer recorded;start>Transfer>$=444>@details>Review transfer>!Confirm transfer
+transfer2;Transfer recorded;Transfer>$=444>@details>Review transfer>!Confirm transfer
+check;;Book Check>@first>down>@next>down
+loan;;start>Sample borrower>@first>down>@next>down
+debt;;start>Loans>Owed>Sample lender>@first>down
+safety;;fresh>Transfer>$=555>@before>Review transfer>@review>Make changes>@return
+empty;;start>Expense>@blank
+invalid;;start>Transfer>$=0>@disabled
