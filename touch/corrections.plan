@@ -1,0 +1,12 @@
+statement-check;Statement check saved;Demo Cash>Reconcile account>@check>$#1=4760>!Save check on this device
+adjust-balance;Changes saved and checked;start>Demo Cash>Edit balance>$=4780>Update balance>@impact>!Back up and apply
+account;Account added;start>Add Account>$=Spare>$#-1=0>!Save Account
+account-edit;Account updated;start>hold Spare>@actions>$=Spare Bank>!Save Account
+account-close;Account closed;start>hold ~Spare>Close account>!Close account
+account2;Account added;start>Add Account>$=New Cash>$#-1=0>!Save Account
+account-delete;Account deleted;start>hold New Cash>Delete account>!Delete
+correct;Changes saved and checked;fresh>Demo Cash>Sample lunch>@entry>Edit>@fields>$=290>Preview changes>@impact>!Back up and apply
+delete;Entry deleted;start>Demo Cash>Sample lunch>Delete>!Delete
+restore;;start>Reports>Financial review>Recovery>@details>down
+delete-many;Entries deleted;fresh>Menu>Transaction history>hold Sample lunch>@list>Sample salary>~Delete (2>!Delete all
+restore-single;;start>Reports>Financial review>Recovery

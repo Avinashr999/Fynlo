@@ -1,0 +1,12 @@
+review;;Reports>Financial review>@top>down>@links>down
+reminder;Reminder saved;start>Reports>Financial review>Loans and debts>@list>Manage reminder>@choice>!30 days
+reminder-clear;Reminder cleared;start>Reports>Financial review>Loans and debts>My choices>Manage reminder>!Reset reminder
+loans;;start>Reports>Financial review>Loans and debts>down>@one>down>@two>down
+health;;start>Reports>Financial review>Financial health>@top>down
+worth;;start>Reports>Financial review>Net worth breakdown>@top>down
+checks;;start>Reports>Financial review>Book checks>@top>down
+trace;;start>Reports>Financial review>Trace money>@top>down
+month;;start>Reports>Financial review>Month close>@top>down
+business;;start>Reports>Financial review>Businesses>@top>down
+changes;;start>Reports>Financial review>Net worth changes
+recovery;;start>Reports>Financial review>Recovery

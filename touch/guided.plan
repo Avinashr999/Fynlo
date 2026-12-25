@@ -1,0 +1,13 @@
+guided-Received;Income recorded;Add>I earned>$=3200>Select income type>Salary>!Save income
+guided-Spent;Expense saved;start>Add>I spent>$=75>Select expense type>Food>!Save expense
+guided-Moved;Transfer recorded;start>Add>I moved my money>$#-1=210>!Transfer balance
+guided-Borrowed;Debt added;start>Add>I borrowed>$=2400>Type lender name manually instead>$#1=Harish>!Add debt
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Kiran>!Save contact
+guided-Lent;Loan added;start>Add>I lent>$=2500>Select from contacts>Kiran>!Add loan
+plain;Expense saved;start>Add>~Type an entry>$=Spent 500 on food>@typed>Preview impact>!~Save expense
+own-funds;Changes saved and checked;start>Add>I already owned this cash>No>@entry>~Account ·>Demo Cash>$=Savings>$#1=700>Preview impact>!Back up and apply
+handover;Changes saved and checked;start>Add>Family money and ownership>Given away>@entry>~Account ·>Demo Cash>$=Charity>$#1=235>No>Preview impact>!Back up and apply
+outside;;start>Add>Family money and ownership>Tracking for someone else
+asset-linked;Investment added;start>Add>Smart flow wizard>@wizard>$=Bonds>=~Purchase amount:500>Next>@source>~Already Settled>Next>@impact>!Confirm & Execute
+outside-project;Project saved;start>Menu>Manage Projects>New Project>$=Family>!Create project
+outside-loan;Changes saved and checked;start>Add>Family money and ownership>Tracking for someone else>@form>~Owner ledger ·>Family>$=Jack>$#1=250>$#2=0>Preview impact>!Back up and apply

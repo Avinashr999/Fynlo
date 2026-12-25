@@ -79,7 +79,7 @@ public class Taps extends Instrumentation {
     for(String key:target.split("\\|")){
       for(Node n:nodes){
         String t=n.text,d=n.desc;
-        if(key.equals("$")?n.edit:key.equals("*")?n.click:key.startsWith("~")?(t+" "+d).toLowerCase(Locale.ROOT).contains(key.substring(1).toLowerCase(Locale.ROOT)):key.equalsIgnoreCase(t)||key.equalsIgnoreCase(d))hits.add(n);
+        if(key.equals("$")?n.edit:key.equals("field")?n.edit&&!n.click:key.equals("checkbox")?n.clazz.endsWith(".CheckBox"):key.equals("*")?n.click:key.startsWith("~")?(t+" "+d).toLowerCase(Locale.ROOT).contains(key.substring(1).toLowerCase(Locale.ROOT)):key.equalsIgnoreCase(t)||key.equalsIgnoreCase(d))hits.add(n);
       }
       int i=index<0?hits.size()+index:index;
       if(i>=0&&i<hits.size())return hits.get(i);hits.clear();
@@ -141,18 +141,18 @@ public class Taps extends Instrumentation {
     long started=uptimeMillis();
     List<Sample> frames=new ArrayList<>();
     Rect label=null;String observed="";long first=-1;
-    while(uptimeMillis()-started< (first<0?3300L:Math.max(1200,first+770))){
+    while(uptimeMillis()-started< (first<0?3300L:Math.max(1200,first+430))){
       long dt=uptimeMillis()-started;
       Bitmap bmp=ui.takeScreenshot();
-      if(bmp!=null&&frames.size()<36)frames.add(new Sample(bmp,(int)dt));
+      if(bmp!=null&&frames.size()<50)frames.add(new Sample(bmp,(int)dt));
       else if(bmp!=null)bmp.recycle();
-      if(label==null && dt>140){
+      if(label==null && dt>1140){
         read();Node n=match("~"+expected);
         if(n!=null && pkg.equals(APP)){
           label=n.box;observed=n.text; first=uptimeMillis()-started;dump("MESSAGE");}
       }
-      if(frames.size()>=35 && first>=0 && dt>first+420)break;
-      sleep(14);
+      if(frames.size()>=49 && first>=0 && dt>first+420)break;
+      sleep(6);
     }
     read();
     Node finalText=match("~"+expected);
@@ -169,7 +169,7 @@ public class Taps extends Instrumentation {
       }
       f.b.recycle();
     }
-    sleep(Math.max(0,3050-(uptimeMillis()-started)));read();dump("AFTER");shot("after");
+    sleep(Math.max(0,3850-(uptimeMillis()-started)));read();dump("AFTER");shot("after");
     if(label!=null&&match("~"+expected)!=null)say("LINGERS "+test);
   }
   void run(String line)throws Exception{
@@ -183,6 +183,9 @@ public class Taps extends Instrumentation {
       if(token.equals("down")||token.equals("up")){read();swipe(token.equals("up"));continue;}
       if(token.startsWith(":")){sleep(Integer.parseInt(token.substring(1)));continue;}
       if(token.startsWith("@")){sleep(180);read();dump("VIEW "+token);shot("view"+(++pic)+token.substring(1));continue;}
+      if(token.startsWith("hold ")){Node v=find(token.substring(5),5);
+        long t=uptimeMillis();emit(t,0,v.box.centerX(),v.box.centerY());sleep(740);emit(t,1,v.box.centerX(),v.box.centerY());sleep(610);continue;}
+      if(token.startsWith("=")){int p=token.indexOf(':');enter(token.substring(1,p),token.substring(p+1));continue;}
       if(token.startsWith("$")&&token.contains("=")){int p=token.indexOf('=');enter(token.substring(0,p),token.substring(p+1));continue;}
       boolean save=token.startsWith("!"),opt=token.startsWith("?"),assertion=token.startsWith("+");
       String target=(save||opt||assertion)?token.substring(1):token;

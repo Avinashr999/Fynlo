@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [loan, debt, asset]
+        plan: [corrections, reviews, guided]
     steps:
       - uses: actions/checkout@v4
         with:
