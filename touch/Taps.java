@@ -204,6 +204,19 @@ public class Taps extends Instrumentation {
     for(String raw:a[2].split(">")){
       String token=raw.trim();
       if(token.isEmpty())continue;
+      if(token.equals("launchfilm")){
+        shell("am force-stop "+APP);sleep(430);
+        shell("am start -n "+ACT);
+        long startTime=uptimeMillis();
+        List<Sample> batch=new ArrayList<>();
+        while(uptimeMillis()-startTime<4200&&batch.size()<46){
+          int ms=(int)(uptimeMillis()-startTime);Bitmap view=ui.takeScreenshot();
+          if(view!=null)batch.add(new Sample(view,ms));
+          sleep(85);
+        }
+        for(Sample f:batch){image(f.b,"launch"+f.at,false);f.b.recycle();}
+        sleep(1200);continue;
+      }
       if(token.equals("start")||token.equals("fresh")){launch(token.equals("fresh"));continue;}
       if(token.equals("back")){back();continue;}
       if(token.equals("down")||token.equals("up")){read();swipe(token.equals("up"));continue;}
