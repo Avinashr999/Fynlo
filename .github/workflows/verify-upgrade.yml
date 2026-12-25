@@ -28,6 +28,7 @@ jobs:
           sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
           bash gradlew :app:assembleProdDebug :app:testProdDebugUnitTest --no-daemon --build-cache
           test -f app/schemas/app.fynlo.data.local.FynloDatabase/35.json
+          git diff --exit-code -- app/schemas/app.fynlo.data.local.FynloDatabase/35.json
       - uses: actions/upload-artifact@v4
         with:
           name: Room35
