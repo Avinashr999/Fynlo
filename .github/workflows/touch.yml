@@ -15,7 +15,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run="repos/$GITHUB_REPOSITORY/actions/runs/51823202334"
+          run="repos/$GITHUB_REPOSITORY/actions/runs/51824427757"
           for attempt in {1..60}; do
             if gh api "$run/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-62'; then exit 0; fi
             if gh api "$run" --jq '.status' | grep -qx 'completed'; then break; fi
@@ -47,7 +47,7 @@ jobs:
         with:
           name: Fynlo-Preview-62
           github-token: ${{ github.token }}
-          run-id: 51823202334
+          run-id: 51824427757
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4
