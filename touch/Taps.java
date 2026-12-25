@@ -130,6 +130,8 @@ public class Taps extends Instrumentation {
   }
   void back(){sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);sleep(460);}
   void launch(boolean reset)throws Exception{
+    read();
+    for(int i=0;pkg.endsWith(".documentsui")&&i<4;i++){back();read();}
     if(reset)shell("pm clear "+APP);
     shell("am start -S -W -n "+ACT);
     sleep(750);
@@ -198,7 +200,14 @@ public class Taps extends Instrumentation {
       if(token.startsWith("$")&&token.contains("=")){int p=token.indexOf('=');enter(token.substring(0,p),token.substring(p+1));continue;}
       boolean save=token.startsWith("!"),opt=token.startsWith("?"),assertion=token.startsWith("+");
       String target=(save||opt||assertion)?token.substring(1):token;
-      Node n=find(target,opt?0:7); if(n==null)continue;
+      Node n;
+      if(target.equals("rightof")){
+        Node proof=find("~text/plain",7);
+        n=null;
+        for(Node v:nodes)if(v.click&&v.box.centerX()>proof.box.right&&Math.abs(v.box.centerY()-proof.box.centerY())<50)n=v;
+        if(n==null)throw new Exception("proof delete unavailable");
+      }else n=find(target,opt?0:10);
+      if(n==null)continue;
       if(!APP.equals(pkg) && !pkg.equals("com.google.android.documentsui") && !pkg.equals("com.android.documentsui"))throw new Exception("unexpected window "+pkg);
       if(save)confirm(n,a[1]);else if(!assertion){tap(n);sleep(810);}
     }

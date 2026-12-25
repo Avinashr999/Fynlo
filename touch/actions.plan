@@ -1,0 +1,12 @@
+guided-Received;Income recorded;Add>:750>I earned>$=1540>Select income type>Salary>down>!Save income
+guided-Spent;Expense saved;start>Add>:750>I spent>$=82>Select expense type>Food>down>!Save expense
+guided-Moved;Transfer recorded;start>Add>:750>I moved my money>$#-1=144>!Transfer balance
+guided-Borrowed;Debt added;start>Add>:750>I borrowed>Type lender name manually instead>$#1=Renu>$=2560>!Add debt
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Vasu>!Save contact
+guided-Lent;Loan added;start>Add>:750>I lent>$=2800>Borrower#-1>Vasu>!Add loan
+plain;Expense saved;start>Add>:750>~Type an entry>$=Spent 500 on food>~Paid from ·>Demo Cash>Preview impact>!Save expense
+direct;Income recorded;start>Add>:750>~Type an entry>$=Received 890>~Received in>Demo Cash>Preview impact>!Save income
+duplicate1;Transfer recorded;start>Transfer>$#2=444>!Transfer balance
+duplicate2;Transfer recorded;Transfer>$#2=444>!Transfer balance
+book-review;Review saved;Book check>@review>Review this warning>!Review later
+duplicate-decision;Both entries kept;start>Book Check>!Separate purchase

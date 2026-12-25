@@ -1,0 +1,7 @@
+csv;2 imported;Menu>Settings>Backup & Export>Import Bank Statement (CSV)>:1200>Show roots>Downloads>:800>?List view>:800>@picker>Demo.csv>:1300>@mapping>!~Import 2 rows
+proof;Proof attached;start>Sample borrower>Attach>:1000>Show roots>Downloads>:800>?List view>:800>@picker>!PreviewProof.txt
+proof-delete;Proof removed;start>Sample borrower>+~text/plain>@proof>!rightof
+project;Project saved;start>Menu>Manage Projects>New Project>$=Family>!Create Project
+outside-loan;Changes saved and checked;start>Add>Family money and ownership>Tracking for someone else>~Owner ledger ·>~Family ·>$=Wages>$#1=250>$#2=0>@form>Preview impact>:900>down>!Back up and apply
+own-funds;Changes saved and checked;start>Add>I already owned this cash>No>~Account ·>Demo Cash>$=Pocket>$#1=700>Preview impact>:750>down>!Back up and apply
+handover;Changes saved and checked;start>Add>Family money and ownership>Given away>~Account ·>Demo Cash>$=Family>$#1=200>No>Preview impact>:800>down>!Back up and apply
