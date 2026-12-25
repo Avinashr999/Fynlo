@@ -1,0 +1,5 @@
+#slow
+debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+olderRepayment;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>~interest (settled)>:400>@chosen>!~Pay ₹
+olderRepeat2;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>~interest (settled)>:400>@chosen>!~Pay ₹
+olderRepeat3;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>~interest (settled)>:400>@chosen>!~Pay ₹
