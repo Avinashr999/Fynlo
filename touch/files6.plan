@@ -1,0 +1,3 @@
+#slow
+csv;2 imported;Menu>Settings>Backup & Export>Import Bank Statement (CSV)>:1200>Show roots>Downloads>:800>?List view>:800>@picker>Demo.csv>:1300>@mapping>!~Import 2 rows
+month-close;Month closed;fresh>Menu>Settings>Review & safety>:700>down>:800>Monthly close>@dialog>Earlier month>@month>Review month>!Close Month

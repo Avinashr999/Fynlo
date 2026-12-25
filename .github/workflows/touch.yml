@@ -1,7 +1,7 @@
-name: Preview 5 form walk
+name: Preview 6 form walk
 on:
   push:
-    branches: [codex/fynlo-preview-5]
+    branches: [codex/fynlo-preview-6]
     paths: ['touch/**', '.github/workflows/touch.yml']
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [files5Motion,invest5Motion,lend5Motion,collect5Motion,more5Motion]
+        plan: [layout6,small6,classEarlier,classCurrent,classAhead,classExtra,cash6,lend6,invest6,people6,tools6,files6,payment6,guard6,large6,exact6,credit6,paise6,deadline6,android17]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,16 +25,16 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           "$sdkmanager" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/sdk-install.log
           for i in {1..27}; do
-            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/51810106119/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-5'; then exit 0; fi
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/51815216169/artifacts" --jq '.artifacts[].name' | grep -qx 'Fynlo-Preview-6'; then exit 0; fi
             sleep 15
           done
           echo "The signed APK was unavailable."
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          name: Fynlo-Preview-5
+          name: Fynlo-Preview-6
           github-token: ${{ github.token }}
-          run-id: 51810106119
+          run-id: 51815216169
       - name: Drive the installed app by touch
         run: bash touch/run.sh "${{ matrix.plan }}"
       - uses: actions/upload-artifact@v4
