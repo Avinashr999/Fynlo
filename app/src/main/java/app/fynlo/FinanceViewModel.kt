@@ -268,6 +268,26 @@ class FinanceViewModel @Inject constructor(
         it?.status ?: flowOf("Reminders saved on this phone")
     }
 
+    internal fun reconcile(account: Account, check: app.fynlo.logic.StatementCheck, completed: EntryResult) {
+        ctx.record("Statement check saved", completed = completed) {
+            require(account.projectId == pid) { "Reopen the account in the correct ledger." }
+            app.fynlo.data.UserPreferences.saveStatementCheck(context, account, check)
+        }
+    }
+
+    internal fun setAvailability(key: String, status: String, done: EntryResult) {
+        ctx.record("Availability saved", completed = done) {
+            check(context.getSharedPreferences("liquidity_review", 0).edit().putString(key, status).commit())
+        }
+    }
+
+    internal fun checkSource(key: String, checked: Boolean, done: EntryResult) {
+        ctx.record(if (checked) "Source checked" else "Returned to review", completed = done) {
+            val edit = context.getSharedPreferences("receipt_review", 0).edit()
+            check((if (checked) edit.putBoolean(key, true) else edit.remove(key)).commit())
+        }
+    }
+
     internal fun setReminder(row: app.fynlo.logic.LoanReminder, choice: String?) {
         if (row !in ledgerAccountabilityReport.value.reminders) return
         val sync = repository.syncManager.reminders

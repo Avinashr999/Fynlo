@@ -31,11 +31,13 @@ import java.time.YearMonth
     if (items.isEmpty()) return
     var status by remember { mutableStateOf(prefs.all.toMap()) }
     fun subtotal(test: (Item) -> Boolean) = money(items.filter(test).map { it.amount }.moneySum())
-    ReviewTitle("Withdrawal availability")
-    Figure("Available business profit",subtotal { it.profit && status[it.key] == "Available" })
-    Figure("Available investments",subtotal { !it.profit && status[it.key] == "Available" })
-    Figure("Locked",subtotal { status[it.key] == "Locked" })
-    Figure("Unconfirmed",subtotal { status[it.key] !in listOf("Available","Locked") })
+    Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+        ReviewTitle("Withdrawal availability")
+        Figure("Available business profit",subtotal { it.profit && status[it.key] == "Available" })
+        Figure("Available investments",subtotal { !it.profit && status[it.key] == "Available" })
+        Figure("Locked",subtotal { status[it.key] == "Locked" })
+        Figure("Unconfirmed",subtotal { status[it.key] !in listOf("Available","Locked") })
+    }
     Text("These are portions of existing balances and investments. Labels stay on this device and do not affect net worth.",style=MaterialTheme.typography.bodySmall)
     var selected by remember { mutableStateOf("") }
     val row = items.find { it.key == selected }
@@ -44,8 +46,9 @@ import java.time.YearMonth
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Available","Locked","Unconfirmed").forEach { value ->
                 FilterChip((status[row.key] ?: "Unconfirmed") == value, {
-                    prefs.edit().putString(row.key,value).apply()
-                    status = prefs.all.toMap()
+                    vm.setAvailability(row.key,value) { error ->
+                        if (error == null) status = prefs.all.toMap() else vm.showFeedback(error)
+                    }
                 },{ Text(value) })
             }
         }

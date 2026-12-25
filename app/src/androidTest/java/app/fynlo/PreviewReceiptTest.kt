@@ -14,6 +14,7 @@ import app.fynlo.logic.BankStatementImport
 import app.fynlo.logic.LedgerIssue
 import app.fynlo.logic.LedgerIssueSeverity
 import app.fynlo.logic.WaiverReview
+import app.fynlo.logic.StatementCheck
 import app.fynlo.ui.CheckLabel
 import app.fynlo.ui.CheckProgress
 import java.io.File
@@ -131,10 +132,32 @@ class PreviewReceiptTest {
         verify("csv","2 imported",{ db { vm.importReviewed(csv.map { BankStatementImport.RowResult.Ok(it) }) } }) {
             csv.all { dao.getTransactionById(it.id)?.amount == it.amount }
         }
-        verify("delete-many","Entries deleted",{ vm.deleteTransactions(csv) }) { csv.none { dao.getTransactionById(it.id)!=null } }
+        verify("delete-many","Entries deleted",{ vm.deleteTransactions(db { csv.map { dao.getTransactionById(it.id)!! } }) }) { csv.none { dao.getTransactionById(it.id)!=null } }
         val saved = db { dao.getTransactionById(expense.id)!! }
         correction("correct",{ vm.editTransaction(saved,saved.copy(amount=350.0)) }) { dao.getTransactionById(saved.id)?.amount == 350.0 }
         verify("delete","Entry deleted",{ vm.deleteTransaction(db { dao.getTransactionById(saved.id)!! }) }) { dao.getTransactionById(saved.id) == null }
+        correction("restore-single",{ vm.bookRepairDelegate.preview("Restore entry") { previewSingleRestore(saved) } }) {
+            dao.getTransactionById(saved.id)?.amount==saved.amount
+        }
+        val reconcile=db { dao.getAccountById("demo-cash")!! }
+        val checkRow=StatementCheck(day,reconcile.balance,"Cash count")
+        verify("statement-check","Statement check saved",{ vm.reconcile(reconcile,checkRow,done) }) {
+            UserPreferences.statementCheck(app,reconcile).first()==checkRow
+        }
+        val label="demo-liquidity"
+        verify("availability","Availability saved",{ vm.setAvailability(label,"Locked",done) }) {
+            app.getSharedPreferences("liquidity_review",0).getString(label,null)=="Locked"
+        }
+        verify("source-review","Source checked",{ vm.checkSource("sample-in",true,done) }) {
+            app.getSharedPreferences("receipt_review",0).getBoolean("sample-in",false)
+        }
+        verify("source-reopen","Returned to review",{ vm.checkSource("sample-in",false,done) }) {
+            !app.getSharedPreferences("receipt_review",0).contains("sample-in")
+        }
+        val cashRow=db { dao.getAccountById("demo-cash")!! }
+        correction("adjust-balance",{ vm.quickEditBalance(cashRow.name,cashRow.balance+12,cashRow.balance,cashRow.id) }) {
+            dao.getAccountById(cashRow.id)?.balance==cashRow.balance+12
+        }
         val account = Account("qa-acc","Test account","Bank",0.0)
         verify("account","Account added",{ vm.saveAccountFromDialog(null,account) }) { dao.getAccountById(account.id)!=null }
         val old = db { dao.getAccountById(account.id)!! }
@@ -165,6 +188,10 @@ class PreviewReceiptTest {
         verify("loan-waiver","Interest waived",{ vm.waiveBorrowerInterest(borrower(),1.0,"Sample waiver") }) { dao.getBorrowerById(loan.id)!!.interestWaived>0 }
         verify("debt-waiver","Interest waived",{ vm.waiveDebtInterest(payable(),1.0,"Sample waiver") }) { dao.getDebtById(debt.id)!!.interestWaived>0 }
         verify("waiver-check","Waiver verified. Balances unchanged.",{ vm.verifyWaiver(WaiverReview.of(borrower())!!) }) { dao.getAllAuditEventsOnce().any { it.action==WaiverReview.ACTION } }
+        val agreement=borrower()
+        correction("renewal",{ vm.bookRepairDelegate.preview("Record renewal") {
+            previewLoanReview(agreement,day,null,"Sample renewal")
+        } }) { dao.getAllAuditEventsOnce().any { it.entityId==agreement.id && it.action=="RENEWAL" } }
         val parts = listOf("interest" to (0.0 to 2.0),"principal" to (100.0 to 0.0),"both" to (50.0 to 2.0))
         for ((part,pair) in parts) {
             val (p,i) = pair
@@ -219,6 +246,15 @@ class PreviewReceiptTest {
         correction("funding-split",{ vm.bookRepairDelegate.preview("Multiple sources") {
             previewGroup("Two sources","Gold","personal",listOf(FundingLine(day,100.0,account),FundingLine(day,200.0,hand)))
         } }) { dao.getAllInvestments().first().count { it.name=="Two sources" }==2 }
+        val routeDebt = db { dao.getDebtById("demo-debt")!! }
+        val loanPayment = DebtPayment("route-pay",routeDebt.id,routeDebt.name,day,"Principal Only",80.0,principal=80.0)
+        verify("repayment-to-link","Repayment recorded",{ vm.payDebt(loanPayment,cash,done) }) { dao.getDebtPaymentById(loanPayment.id)!=null }
+        val routeLot=current()
+        val routeEntries=db { dao.getAllTransactionsList() }
+        correction("link-repayment",{ vm.bookRepairDelegate.preview("Link repayment") {
+            previewRoute(routeLot,routeEntries.first { it.isReturnFor(routeLot) },
+                routeEntries.first { it.ref==routeDebt.id && it.isRepaymentFor("personal") },null,false)
+        } }) { dao.getAllTransactionsList().any { it.route()!=null } }
         val active=current()
         correction("withdraw-all",{ vm.bookRepairDelegate.preview("Withdraw") {
             previewWithdrawal(active,active.currentVal,account,day,false,"",null)
@@ -227,6 +263,18 @@ class PreviewReceiptTest {
         correction("archive",{ vm.bookRepairDelegate.preview("Close holding") {
             previewArchive(empty)
         } }) { dao.getInvestmentById(empty.id)?.archived==true }
+        val business=lot.copy(id="qa-business",type="Business",name="Test business",currentVal=1200.0,date=day)
+        verify("business-capital","Investment added",{ vm.addInvestmentFundedByAccount(business,bank,account.id,done) }) {
+            dao.getInvestmentById(business.id)!=null
+        }
+        val businessBefore=current(business.id)
+        correction("capital-return",{ vm.bookRepairDelegate.preview("Capital only") {
+            previewWithdrawal(businessBefore,1000.0,account,day,true,"Test proof",null)
+        } }) { dao.getInvestmentById(business.id)?.withdrawn==1000.0 }
+        val remainder=current(business.id)
+        correction("business-profit",{ vm.bookRepairDelegate.preview("Move profit") {
+            previewBusinessProfit(listOf(remainder),"Demo business earnings")
+        } }) { dao.getAllAccountsList().any { it.name=="Demo business earnings" && it.balance==200.0 } }
         val small=lot.copy(id="qa-small",name="Small fund",date=day)
         verify("asset-source","Investment added",{ vm.addInvestmentWithSource(small,bank,done) }) { dao.getInvestmentById(small.id)!=null }
         verify("asset-reverse","Investment removed",{ vm.deleteInvestmentAndReverseAccount(current(small.id)) }) { dao.getInvestmentById(small.id)==null }
@@ -265,6 +313,11 @@ class PreviewReceiptTest {
         verify("proof","Proof attached",{ vm.addProofAttachment("transaction","qa-in","sample.txt","text/plain",sample.toURI().toString()) }) { dao.getAllProofAttachments().first().any { it.ownerId=="qa-in" } }
         val proof=db { dao.getAllProofAttachments().first().first { it.ownerId=="qa-in" } }
         verify("proof-delete","Proof removed",{ vm.deleteProofAttachment(proof.id) }) { dao.getAllProofAttachments().first().none { it.id==proof.id } }
+        val conflict=SyncConflict("qa-conflict","accounts","demo-bank","Sample change","{}","{}")
+        db { dao.insertSyncConflict(conflict) }
+        verify("conflict-review","Conflict marked as reviewed",{ vm.resolveSyncConflict(conflict.id,"Reviewed") }) {
+            dao.getSyncConflictById(conflict.id)?.resolution=="Reviewed"
+        }
         val key="qa-review"
         val issue=LedgerIssue(LedgerIssueSeverity.INFO,"Sample item","Test review")
         verify("book-review","Review saved",{ vm.bookRepairDelegate.reviewIssue("personal",issue,key,"Confirmed","Demo check") }) {
@@ -287,6 +340,17 @@ class PreviewReceiptTest {
                     else -> dao.getAllTransactionsList().any { it.desc==name }
                 }
             }
+        }
+        val owner = db { dao.getProjectById("personal")!! }
+        val outside = Borrower("outside","Demo external",amount=51.0,rate=0.0,date=day)
+        correction("outside-loan",{ vm.bookRepairDelegate.preview("Outside loan") {
+            previewOutsideLoan(owner,outside)
+        } }) { dao.getBorrowerById(outside.id)?.amount==51.0 }
+        for (owned in listOf(false,true)) {
+            val original=db { dao.getAccountById("demo-cash")!! }
+            correction(if (owned) "own-funds" else "handover",{ vm.bookRepairDelegate.preview("Record handover") {
+                previewHandover(original,day,5.0,"Sample funds",owned)
+            } }) { dao.getAccountById(original.id)?.balance==original.balance+(if (owned) 5.0 else -5.0) }
         }
         val temp=Transaction("qa-undo",day,"Income",71.0,toAcct=bank,toAcctId="demo-bank",category="Salary",desc="Undo example")
         verify("direct","Income recorded",{ vm.addTransaction(temp) }) { dao.getTransactionById(temp.id)!=null }

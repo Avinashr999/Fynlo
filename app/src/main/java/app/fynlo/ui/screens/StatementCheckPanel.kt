@@ -19,9 +19,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
-internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency: String, closingDate: String? = null) {
+internal fun ReconcilePanel(vm: app.fynlo.FinanceViewModel, account: Account, rows: List<Transaction>, currency: String, closingDate: String? = null) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf(false) }
     val saved by remember(account.id, account.projectId) { UserPreferences.statementCheck(context, account) }
         .collectAsState(initial = null)
     var open by remember { mutableStateOf(false) }
@@ -47,18 +47,21 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
     var explanation by remember { mutableStateOf("") }
     val needsExplanation = prior != null && check != null && check.replaces(prior) &&
         comparison != null && kotlin.math.abs(comparison.difference) >= 0.005
-    FormDialog("Reconcile ${account.name}", { open = false }, "Local check · no account changes", footer = {
+    FormDialog("Reconcile ${account.name}", { open = false }, "Local check · no account changes", saving = pending, footer = {
         Button(onClick = {
-            if (check != null) scope.launch {
-                try {
-                    val note = if (needsExplanation && prior != null && comparison != null)
-                        "${prior.date} · ${money(comparison.difference)} · ${explanation.trim()}" else prior?.resolution.orEmpty()
-                    UserPreferences.saveStatementCheck(context, account, check.copy(resolution = note))
-                    open = false
-                } catch (_: java.io.IOException) { error = true }
+            if (check != null && !pending) {
+                pending = true
+                val note = if (needsExplanation && prior != null && comparison != null)
+                    "${prior.date} · ${money(comparison.difference)} · ${explanation.trim()}" else prior?.resolution.orEmpty()
+                vm.reconcile(account, check.copy(resolution = note)) { failure ->
+                    pending = false
+                    error = failure != null
+                    if (!error) open = false
+                }
             }
-        }, enabled = check != null && (!needsExplanation || explanation.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Save check on this device") }
+        }, enabled = !pending && check != null && (!needsExplanation || explanation.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Save check on this device") }
     }) {
+        DetailHeading("Closing balance")
         Text("Opening is inferred from current balance minus money in plus money out. Compare against independent evidence at the end of the selected day.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Cash count", "Bank statement").forEach { label ->

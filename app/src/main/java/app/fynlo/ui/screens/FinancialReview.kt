@@ -109,35 +109,43 @@ import java.time.YearMonth
     }
     val debtTotal = summary.totalDebtPrincipal + summary.totalDebtInterest
     if (page == ReviewPage.Worth) {
-        ReviewTitle("Assets")
-        Figure("Accounts", money(summary.totalCash))
-        Figure("Investments at current value", money(summary.totalInvestments))
-        Figure("Loans receivable", money(summary.totalInterestLoans + summary.totalHandLoans))
-        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
-            Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Included in loans receivable",style = MaterialTheme.typography.labelMedium)
-                Figure("Principal", money(parts.map { it.principalOutstanding }.moneySum()))
-                Figure("Interest", money(parts.map { it.interestDue }.moneySum()))
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Assets")
+            Figure("Accounts", money(summary.totalCash))
+            Figure("Investments at current value", money(summary.totalInvestments))
+            Figure("Loans receivable", money(summary.totalInterestLoans + summary.totalHandLoans))
+            Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.padding(14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Included in loans receivable",style = MaterialTheme.typography.labelMedium)
+                    Figure("Principal", money(parts.map { it.principalOutstanding }.moneySum()))
+                    Figure("Interest", money(parts.map { it.interestDue }.moneySum()))
+                }
             }
+            Figure("Total assets",money(summary.totalAssets))
         }
-        Figure("Total assets",money(summary.totalAssets))
         HorizontalDivider()
-        ReviewTitle("Debts")
-        Figure("Borrowed principal", money(summary.totalDebtPrincipal))
-        Figure("Interest payable", money(summary.totalDebtInterest))
-        Figure("Total debts",money(debtTotal))
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Debts")
+            Figure("Borrowed principal", money(summary.totalDebtPrincipal))
+            Figure("Interest payable", money(summary.totalDebtInterest))
+            Figure("Total debts",money(debtTotal))
+        }
         HorizontalDivider()
-        ReviewTitle("Net worth")
-        Text(money(summary.netWorth),style = MaterialTheme.typography.headlineSmall)
-        Text("Total assets minus total debts",style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Net worth")
+            DetailAmount(money(summary.netWorth))
+            Text("Total assets minus total debts",style = MaterialTheme.typography.bodySmall)
+        }
         return
     }
     ReviewTitle("Debt coverage")
     val accounts by vm.accounts.collectAsState()
     val cash = accounts.filter { it.type.equals("Cash", true) || it.type.equals("Bank", true) }.map { it.balance }.moneySum()
-    Figure("Debts as a share of assets", shareLabel(debtTotal,summary.totalAssets))
-    Figure("Cash and bank balances", money(cash))
-    Figure("Share of debts covered", shareLabel(cash,debtTotal))
+    Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+        Figure("Debts as a share of assets", shareLabel(debtTotal,summary.totalAssets))
+        Figure("Cash and bank balances", money(cash))
+        Figure("Share of debts covered", shareLabel(cash,debtTotal))
+    }
     Text("Cash may include money held by others. Business profit is already in Accounts and is excluded from this coverage calculation.",style = MaterialTheme.typography.bodySmall)
     val largest = parts.maxOfOrNull { it.principalOutstanding + it.interestDue } ?: 0.0
     if (largest > 0) {
@@ -271,14 +279,15 @@ import java.time.YearMonth
         val key = keyFor(row)
         Text("Review status is saved only on this device. Income and balances stay unchanged.")
         TextButton({
-            if (key in handled) prefs.edit().remove(key).apply() else prefs.edit().putBoolean(key,true).apply()
-            handled = prefs.all.keys.toSet()
+            vm.checkSource(key, key !in handled) { error ->
+                if (error == null) handled = prefs.all.keys.toSet() else vm.showFeedback(error)
+            }
         }) { Text(if (key in handled) "Return to review" else "Mark source checked") }
     }
     accounts.filter { row.touches(it) }.forEach { account ->
         key(account.id) {
             Figure(account.name, money(account.balance))
-            ReconcilePanel(account, entries.filter { it.isCashMovementFor(account) }, currency)
+            ReconcilePanel(vm, account, entries.filter { it.isCashMovementFor(account) }, currency)
         }
     }
 }

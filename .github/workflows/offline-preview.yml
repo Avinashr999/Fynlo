@@ -22,6 +22,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - name: Prepare disposable emulator image
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          (sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/preview-image.log 2>&1) </dev/null >/dev/null 2>&1 &
       - name: Build a test-signed APK
         run: bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache --no-daemon
       - name: Verify signature and offline sandbox
@@ -44,6 +48,13 @@ jobs:
             delivery/Fynlo-Preview-2.apk
             checks/
           retention-days: 3
+          if-no-files-found: error
+      - name: Save instrumentation suite
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-companion
+          path: app/build/outputs/apk/androidTest/prod/debug/*.apk
+          retention-days: 1
           if-no-files-found: error
       - name: Check launch and entry on a disposable Android emulator
         timeout-minutes: 16

@@ -102,7 +102,7 @@ fun AccountStatementScreen(
                             AmountPair("Money in", money(trail.moneyIn), "Money out", money(trail.moneyOut),
                                 app.fynlo.ui.theme.LedgerIncome, MaterialTheme.colorScheme.error)
                             if (!hidden) key(account.id) {
-                                ReconcilePanel(account, accountTransactions, currencyCode)
+                                ReconcilePanel(viewModel, account, accountTransactions, currencyCode)
                             }
                         }
                     }

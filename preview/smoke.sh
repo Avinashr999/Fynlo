@@ -43,8 +43,8 @@ pkg=app.fynlo.preview.light2
 adb shell am force-stop "$pkg"
 adb install app/build/outputs/apk/androidTest/prod/debug/*.apk
 adb logcat -c
-timeout 570 adb shell am instrument -w -r -e class app.fynlo.PreviewReceiptTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee phone-check/test.txt || true
-adb logcat -d -s FynloCheck:I >phone-check/receipts.log
+timeout 570 adb shell am instrument -w -r -e class app.fynlo.PreviewScreensTest,app.fynlo.PreviewReceiptTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee phone-check/test.txt || true
+adb logcat -d -s FynloCheck:I FynloScreen:I >phone-check/receipts.log
 adb pull "/sdcard/Android/data/$pkg/files/." phone-check/evidence/ || :
 cat phone-check/receipts.log
 grep -F 'OK (' phone-check/test.txt

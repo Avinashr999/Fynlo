@@ -89,7 +89,7 @@ internal fun FundingDialog(vm: FinanceViewModel, project: String, accounts: List
             type, { it }) { type = it }
         drafts.forEachIndexed { index, row ->
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text("Funding line ${index + 1}", style = MaterialTheme.typography.titleMedium)
+            DetailHeading("Funding line ${index + 1}", Modifier.padding(bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!row.loan && !row.newLoan, { drafts[index] = row.copy(loan = false, newLoan = false, source = "", remainder = "", direct = false) }, { Text("Account") })
                 FilterChip(row.loan, { drafts[index] = row.copy(loan = true, newLoan = false, source = "", remainder = "", direct = false) }, { Text("Loan") })
@@ -161,7 +161,10 @@ internal fun ReturnDialog(vm: FinanceViewModel, i: Investment, accounts: List<Ac
         }, enabled = account != null && result.isSuccess && asOf.isNotBlank() && (!capital || reference.isNotBlank()),
             modifier = Modifier.fillMaxWidth()) { Text("Preview impact") }
     }) {
-        Text("Value before withdrawal · ${money(i.currentVal)}", style = MaterialTheme.typography.titleMedium)
+        Text("Value before withdrawal", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DetailAmount(money(i.currentVal))
+        Spacer(Modifier.height(8.dp))
         FilterChip(link, { link = !link }, { Text("Link existing receipt") })
         if (link) {
             Text("Only unlinked Other Income or Investment Returns. Use this if the holding still shows its pre-withdrawal value. Cash stays unchanged.")

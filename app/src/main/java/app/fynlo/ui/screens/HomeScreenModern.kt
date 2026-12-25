@@ -1010,6 +1010,7 @@ private fun dashboardFreshnessLabel(
 ): String {
     if (isFreshBook) return "Ready for first entry"
     if (updatedAt <= 0L) return "Waiting for first update"
+    if (System.currentTimeMillis() - updatedAt in 0L..59999L) return "Records updated just now"
     val label = android.text.format.DateUtils
         .getRelativeTimeSpanString(
             updatedAt,
