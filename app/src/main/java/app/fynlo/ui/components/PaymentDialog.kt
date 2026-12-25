@@ -1,6 +1,8 @@
 package app.fynlo.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,26 @@ import app.fynlo.logic.InterestEngine
 import app.fynlo.logic.InterestPolicy
 import java.util.*
 import app.fynlo.ui.theme.*
+
+// Keep the reason for a disabled Review button and the acknowledgement together.
+// The entire label is a touch target, including when the keyboard is up.
+@Composable
+private fun PaymentNotice(message: String, canAcknowledge: Boolean, checked: Boolean,
+                          enabled: Boolean, onChecked: (Boolean) -> Unit) {
+    Text(message, style = MaterialTheme.typography.bodySmall,
+        color = if (canAcknowledge) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+    if (canAcknowledge) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChecked),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked, onCheckedChange = null, enabled = enabled)
+            Spacer(Modifier.width(12.dp))
+            Text("I checked the amount and allocation", style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
 
 @Composable
 private fun PaymentSummary(
@@ -261,6 +283,12 @@ fun CollectPaymentDialog(
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (warning != null) {
+                    val canAcknowledge = totalAmount.isFinite() && totalAmount > 0 &&
+                        (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
+                         else principalVal in 0.0..principalOutstanding && interestVal >= 0)
+                    PaymentNotice(warning, canAcknowledge, reviewedExcess, !submitting) { reviewedExcess = it }
+                }
                 Row(Modifier.fillMaxWidth(), Arrangement.End) {
                     FormPrimaryButton(
                         review = EntryReview("Review collection", moneyForReview(totalAmount),
@@ -277,17 +305,6 @@ fun CollectPaymentDialog(
             }
         },
     ) {
-        if (warning != null) {
-            Text(warning, color = MaterialTheme.colorScheme.error)
-            if (totalAmount.isFinite() && totalAmount > 0 &&
-                    (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
-                     else principalVal in 0.0..principalOutstanding && interestVal >= 0)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(reviewedExcess, { reviewedExcess = it })
-                    Text("I checked the amount and allocation")
-                }
-            }
-        }
         LightDisclosure("Outstanding · " + moneyForReview(totalOutstanding)) {
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
@@ -760,6 +777,12 @@ fun PayDebtDialog(
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (warning != null) {
+                    val canAcknowledge = totalAmount.isFinite() && totalAmount > 0 &&
+                        (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
+                         else principalVal in 0.0..principalOutstanding && interestVal >= 0)
+                    PaymentNotice(warning, canAcknowledge, reviewedExcess, !submitting) { reviewedExcess = it }
+                }
                 Row(Modifier.fillMaxWidth(), Arrangement.End) {
                     FormPrimaryButton(
                         review = EntryReview("Review repayment", moneyForReview(totalAmount),
@@ -776,17 +799,6 @@ fun PayDebtDialog(
             }
         },
     ) {
-        if (warning != null) {
-            Text(warning, color = MaterialTheme.colorScheme.error)
-            if (totalAmount.isFinite() && totalAmount > 0 &&
-                    (if (usePaise) paymentPurpose != InterestPolicy.PaymentPurpose.PRINCIPAL_ONLY || totalAmount <= principalOutstanding
-                     else principalVal in 0.0..principalOutstanding && interestVal >= 0)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(reviewedExcess, { reviewedExcess = it })
-                    Text("I checked the amount and allocation")
-                }
-            }
-        }
         LightDisclosure("Outstanding · " + moneyForReview(totalOutstanding)) {
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,

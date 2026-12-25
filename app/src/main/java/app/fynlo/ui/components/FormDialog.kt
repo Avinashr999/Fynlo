@@ -25,8 +25,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+
+// Do not pass leftover downward motion from the fields into the sheet.
+// A page-up accessibility action must land at the first field and leave Save visible.
+// Dragging the header, Back and the explicit close button still dismiss the sheet.
+private object FormScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(0f, available.y.coerceAtLeast(0f))
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(0f, available.y.coerceAtLeast(0f))
+}
 
 /** Shared, keyboard-safe form sheet. The header stays visible while fields scroll. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +106,7 @@ fun FormDialog(
             modifier = Modifier
                 .weight(1f, fill = true)
                 .fillMaxWidth()
+                .nestedScroll(FormScrollBoundary)
                 .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 24.dp else 8.dp),
         ) {
