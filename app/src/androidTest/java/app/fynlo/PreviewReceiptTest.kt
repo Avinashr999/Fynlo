@@ -255,6 +255,14 @@ class PreviewReceiptTest {
             previewRoute(routeLot,routeEntries.first { it.isReturnFor(routeLot) },
                 routeEntries.first { it.ref==routeDebt.id && it.isRepaymentFor("personal") },null,false)
         } }) { dao.getAllTransactionsList().any { it.route()!=null } }
+        val linked=Transaction("qa-link",day,"Income",25.0,toAcct=bank,toAcctId="demo-bank",category="Other Income",desc="Test return")
+        verify("link-income","Income recorded",{ vm.addTransaction(linked) }) { dao.getTransactionById(linked.id)!=null }
+        val linkReceipt=db { dao.getTransactionById(linked.id)!! }
+        val linkBefore=current()
+        val beforeBalance=db { dao.getAccountById("demo-bank")!! }
+        correction("link-return",{ vm.bookRepairDelegate.preview("Link return") {
+            previewWithdrawal(linkBefore,linked.amount,beforeBalance,day,false,"",linkReceipt)
+        } }) { dao.getTransactionById(linked.id)?.ref==lot.id && dao.getAccountById(beforeBalance.id)?.balance==beforeBalance.balance }
         val active=current()
         correction("withdraw-all",{ vm.bookRepairDelegate.preview("Withdraw") {
             previewWithdrawal(active,active.currentVal,account,day,false,"",null)
@@ -318,6 +326,7 @@ class PreviewReceiptTest {
         verify("conflict-review","Conflict marked as reviewed",{ vm.resolveSyncConflict(conflict.id,"Reviewed") }) {
             dao.getSyncConflictById(conflict.id)?.resolution=="Reviewed"
         }
+        verify("duplicate-decision","Both entries kept",{ vm.keepBothPurchases("qa-pair") }) { "qa-pair" in vm.separatePurchases.value }
         val key="qa-review"
         val issue=LedgerIssue(LedgerIssueSeverity.INFO,"Sample item","Test review")
         verify("book-review","Review saved",{ vm.bookRepairDelegate.reviewIssue("personal",issue,key,"Confirmed","Demo check") }) {
@@ -352,6 +361,14 @@ class PreviewReceiptTest {
                 previewHandover(original,day,5.0,"Sample funds",owned)
             } }) { dao.getAccountById(original.id)?.balance==original.balance+(if (owned) 5.0 else -5.0) }
         }
+        val simpleLoan=Borrower("settle-loan","Sample payoff",amount=125.0,rate=0.0,date=day)
+        verify("loan-for-settlement","Loan added",{ vm.addBorrowerWithSource(simpleLoan,cash,done) }) { dao.getBorrowerById(simpleLoan.id)!=null }
+        val payment=Payment("qa-settle",simpleLoan.id,simpleLoan.name,day,"Full Settlement",125.0,principal=125.0)
+        verify("collect-settlement","Payment recorded",{ vm.collectLoanPayment(payment,cash,done) }) { dao.getBorrowerById(simpleLoan.id)?.paidPrincipal==125.0 }
+        val simpleDebt=Debt("settle-debt","Sample lender payoff",amount=93.0,rate=0.0,date=day)
+        verify("debt-for-settlement","Debt added",{ vm.addDebtWithDestination(simpleDebt,cash,done) }) { dao.getDebtById(simpleDebt.id)!=null }
+        val repayment=DebtPayment("qa-repay",simpleDebt.id,simpleDebt.name,day,"Full Settlement",93.0,principal=93.0)
+        verify("debt-settlement","Repayment recorded",{ vm.payDebt(repayment,cash,done) }) { dao.getDebtById(simpleDebt.id)?.paidPrincipal==93.0 }
         val temp=Transaction("qa-undo",day,"Income",71.0,toAcct=bank,toAcctId="demo-bank",category="Salary",desc="Undo example")
         verify("direct","Income recorded",{ vm.addTransaction(temp) }) { dao.getTransactionById(temp.id)!=null }
         verify("undo","Last action undone",{ vm.undoLastMoneyAction() }) { dao.getTransactionById(temp.id)==null }

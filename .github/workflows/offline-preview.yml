@@ -66,3 +66,29 @@ jobs:
           path: phone-check/
           retention-days: 2
           if-no-files-found: warn
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Run ledger and UI regression suite
+        run: bash gradlew :app:testProdDebugUnitTest --no-daemon --build-cache
+      - name: Check test totals
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          suites = [ET.parse(p).getroot() for p in Path('app/build/test-results/testProdDebugUnitTest').glob('TEST-*.xml')]
+          totals = {key:sum(int(s.get(key,0)) for s in suites) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] > 0 and totals['errors']==totals['failures']==0
+          PY

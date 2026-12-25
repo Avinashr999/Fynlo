@@ -899,7 +899,7 @@ fun SettingsScreen(
                         report = ledgerReport,
                         currency = reviewProject?.currency ?: defaultCurrency,
                         privacy = reviewPrivacy,
-                        onSeparate = { viewModel.markSeparate(setOf(it)) },
+                        onSeparate = viewModel::keepBothPurchases,
                         repairInFlight = false,
                         repairSummary = null,
                         showAdvancedTools = showInternalTools,

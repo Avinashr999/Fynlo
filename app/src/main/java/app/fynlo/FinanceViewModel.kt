@@ -200,6 +200,17 @@ class FinanceViewModel @Inject constructor(
         decisions.value = updated
     }
 
+    // Standalone duplicate decisions get a receipt. Approvals inside another form share its receipt.
+    internal fun keepBothPurchases(key: String) {
+        ctx.record("Both entries kept") {
+            synchronized(this@FinanceViewModel) {
+                val next = decisions.value + key
+                check(duplicatePrefs.edit().putStringSet("separate", next).commit()) { "Could not save the decision." }
+                decisions.value = next
+            }
+        }
+    }
+
     internal fun addReviewedTransaction(
         transaction: Transaction, approved: Set<String>, repeatMonthly: Boolean,
         completed: (String?) -> Unit,

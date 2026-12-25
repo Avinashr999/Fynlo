@@ -16,6 +16,11 @@ def read(name):
             data=adb('exec-out','cat','/sdcard/window.xml')
             (out/(name+'.xml')).write_bytes(data)
             nodes=list(ET.fromstring(data).iter('node'))
+            if any(n.get("package")=="android" and "Pixel Launcher isn't responding" in n.get("text","") for n in nodes):
+                tap(find(nodes,"Wait"))
+                time.sleep(3)
+                shot(name)
+                continue
             print(name, [n.get('text') or n.get('content-desc') for n in nodes if n.get('text') or n.get('content-desc')][:36],flush=True)
             return nodes
         except Exception:
