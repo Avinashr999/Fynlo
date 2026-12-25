@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - { label: original, rev: ee929e6abbb8962e849ee90786de21492f6be15f }
-          - label: rounded
+          - label: rounding62
             rev: ${{ github.sha }}
           - { label: revised, rev: d51b6eb66b9cb481254145e5d0a2b32ab680588b }
     steps:

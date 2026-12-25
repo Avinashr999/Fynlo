@@ -38,6 +38,13 @@ import app.fynlo.logic.InterestPolicy
 import java.util.*
 import app.fynlo.ui.theme.*
 
+// Show the same signed adjustment that the engine saves. Interest-only credit stays separate.
+internal fun settlementRounding(paise: Long, currency: String, locale: Locale): String {
+    if (paise == 0L) return ""
+    val value = CurrencyFormatter.exact(InterestEngine.paiseToRupees(paise), currency, locale)
+    return if (paise > 0L) "+$value" else value
+}
+
 // Keep the reason for a disabled Review button and the acknowledgement together.
 // The entire label is a touch target, including when the keyboard is up.
 @Composable
@@ -270,9 +277,12 @@ fun CollectPaymentDialog(
     val reviewAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
         InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
     fun moneyForReview(v: Double) = CurrencyFormatter.exact(v, currencyCode, locale)
+    val rounding = settlementRounding(paisePreview?.roundingPaise ?: 0L, currencyCode, locale)
     val reviewRows = listOf(
         "Borrower" to borrower.name, "Date" to date, "Received into" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
+        "Penalty" to (paisePreview?.penaltyPaise?.takeIf { it > 0L }?.let { moneyForReview(InterestEngine.paiseToRupees(it)) } ?: ""),
+        "Rounding adjustment" to rounding,
         "Interest period" to if (reviewInterest > 0) app.fynlo.data.InterestChoice.values().firstOrNull { it.code == reviewAllocation }?.label.orEmpty() else "",
         "Advance credit" to (projected?.interestBreakdown?.paidAhead?.takeIf { it >= 0.005 }?.let { moneyForReview(it) } ?: ""),
         "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
@@ -469,6 +479,7 @@ fun CollectPaymentDialog(
                                     )
                                 }
                             }
+                            if (rounding.isNotEmpty()) StatementLine("Rounding adjustment", rounding)
                             projected?.let { after ->
                                 StatementLine("Principal remaining", moneyForReview(after.principalOutstanding))
                                 StatementLine("Interest remaining", moneyForReview(after.interestDue))
@@ -764,9 +775,12 @@ fun PayDebtDialog(
     val reviewAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
         InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
     fun moneyForReview(v: Double) = CurrencyFormatter.exact(v, currencyCode, locale)
+    val rounding = settlementRounding(paisePreview?.roundingPaise ?: 0L, currencyCode, locale)
     val reviewRows = listOf(
         "Lender" to debt.name, "Date" to date, "Paid from" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
+        "Penalty" to (paisePreview?.penaltyPaise?.takeIf { it > 0L }?.let { moneyForReview(InterestEngine.paiseToRupees(it)) } ?: ""),
+        "Rounding adjustment" to rounding,
         "Interest period" to if (reviewInterest > 0) app.fynlo.data.InterestChoice.values().firstOrNull { it.code == reviewAllocation }?.label.orEmpty() else "",
         "Advance credit" to (projected?.interestBreakdown?.paidAhead?.takeIf { it >= 0.005 }?.let { moneyForReview(it) } ?: ""),
         "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
@@ -935,6 +949,7 @@ fun PayDebtDialog(
                                     )
                                 }
                             }
+                            if (rounding.isNotEmpty()) StatementLine("Rounding adjustment", rounding)
                             projected?.let { after ->
                                 StatementLine("Principal remaining", moneyForReview(after.principalOutstanding))
                                 StatementLine("Interest remaining", moneyForReview(after.interestDue))

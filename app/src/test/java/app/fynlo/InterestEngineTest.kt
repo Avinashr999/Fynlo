@@ -3,6 +3,7 @@
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.InterestEngine
 import app.fynlo.ui.components.waiverToApply
+import app.fynlo.ui.components.settlementRounding
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -131,6 +132,22 @@ class InterestEngineTest {
                 val expected = rupees + if (paise >= 50) 1 else 0
                 assertEquals(expected.toString(), CurrencyFormatter.wholeRupeesInput(exact))
             }
+        }
+    }
+
+    @Test fun `rounded settlements show the signed adjustment and exact payments show none`() {
+        val locale = java.util.Locale.forLanguageTag("en-IN")
+        for ((principal, interest, label) in listOf(
+            Triple(2000000L, 9863L, "+₹0.37"),
+            Triple(1200000L, 5917L, "−₹0.17"),
+            Triple(1200000L, 5900L, "")
+        )) {
+            val exact = InterestEngine.paiseToRupees(principal + interest)
+            val paid = CurrencyFormatter.wholeRupeesInput(exact).toLong() * 100L
+            val split = InterestEngine.allocatePaymentPaise(principal, interest, paid)
+            assertTrue(split.closesLoan)
+            assertEquals(paid, split.towardInterest + split.towardPrincipal + split.penaltyPaise + split.roundingPaise)
+            assertEquals(label, settlementRounding(split.roundingPaise, "INR", locale))
         }
     }
 
