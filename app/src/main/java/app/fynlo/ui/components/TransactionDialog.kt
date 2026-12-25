@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +32,9 @@ import app.fynlo.ui.theme.Emerald500
 import app.fynlo.ui.theme.SemanticRed
 import app.fynlo.ui.theme.TemplateSegmentedSelector
 import java.util.*
+
+internal fun needsProofReminder(amount: Double, selected: Boolean): Boolean =
+    amount.isFinite() && amount >= 50_000.0 && !selected
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +176,22 @@ fun AddTransactionDialog(
     FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
+                // Advisory only. Keep the reminder visible even if the picker has scrolled offscreen.
+                if (needsProofReminder(previewAmount, proof != null)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null,
+                            modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (attach != null) "Large entry. Attach proof now or later in account history."
+                            else "Large entry. Attach proof in account history after saving.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
                 if (previewAmount.isFinite() && previewAmount > 0.0 && previewAccount.isNotBlank()) {
                     val balance = balances[previewAccount]
                     val delta = if (isIncome) previewAmount else -previewAmount

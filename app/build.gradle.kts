@@ -81,11 +81,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.fynlo.preview.light6"
+        applicationId = "app.fynlo.preview.light6proof"
         minSdk = 26
         targetSdk = 36
-        versionCode = 283
-        versionName = "3.3.41-preview6"
+        versionCode = 284
+        versionName = "3.3.41-preview6.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
