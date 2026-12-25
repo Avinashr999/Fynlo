@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
@@ -40,13 +41,15 @@ fun GoalScreen(viewModel: FinanceViewModel) {
     val currencyCode = currentProject?.currency ?: "INR"
     val currencySymbol = app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)
     val locale = LocalLocale.current.platformLocale
-    var showAddDialog by remember { mutableStateOf(false) }
+    var editing by remember(currentProject?.id) { mutableStateOf<Goal?>(null) }
+    var showAddDialog by remember(currentProject?.id) { mutableStateOf(false) }
 
     if (showAddDialog) {
         AddGoalDialog(
+            original = editing,
             currencySymbol = currencySymbol,
             accounts = accounts.map { it.name },
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showAddDialog = false; editing = null },
             onConfirm = { goal, done ->
                 viewModel.addGoal(goal) { error ->
                     done(error)
@@ -81,7 +84,7 @@ fun GoalScreen(viewModel: FinanceViewModel) {
                     contentPadding = PaddingValues(bottom = FabBottomPadding)
                 ) {
                     itemsIndexed(goals, key = { _, g -> g.id }) { index, goal ->
-                        GoalCard(goal, currencyCode, locale, onDelete = {
+                        GoalCard(goal, currencyCode, locale, onEdit = { editing = goal; showAddDialog = true }, onDelete = {
                             viewModel.deleteGoal(goal)
 
                         })
@@ -109,7 +112,7 @@ fun GoalScreen(viewModel: FinanceViewModel) {
 }
 
 @Composable
-fun GoalCard(goal: Goal, currencyCode: String, locale: Locale, onDelete: () -> Unit) {
+fun GoalCard(goal: Goal, currencyCode: String, locale: Locale, onEdit: () -> Unit, onDelete: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     if (showDeleteConfirm) {
@@ -152,6 +155,9 @@ fun GoalCard(goal: Goal, currencyCode: String, locale: Locale, onDelete: () -> U
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
                     }
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, "Edit goal", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDeleteConfirm = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Delete, "Delete goal", Modifier.size(18.dp), tint = SemanticRed.copy(alpha = 0.6f))
@@ -204,19 +210,20 @@ fun GoalCard(goal: Goal, currencyCode: String, locale: Locale, onDelete: () -> U
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AddGoalDialog(
+    original: Goal? = null,
     currencySymbol: String,
     accounts: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onConfirm: (Goal, app.fynlo.delegate.EntryResult) -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var saved by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(original?.name ?: "") }
+    var target by remember { mutableStateOf(original?.targetAmount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "") }
+    var saved by remember { mutableStateOf(original?.savedAmount?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "") }
     // C22 Stage 2 (3.2.47) — target-date field per audit §C22 #207.
-    var deadline by remember { mutableStateOf("") }
+    var deadline by remember { mutableStateOf(original?.deadline ?: "") }
     // C22 (3.2.55) — icon picker + linked-account dropdown.
-    var iconKey by remember { mutableStateOf("star") }
-    var linkedAccount by remember { mutableStateOf("") }
+    var iconKey by remember { mutableStateOf(original?.iconKey ?: "star") }
+    var linkedAccount by remember { mutableStateOf(original?.linkedAccount ?: "") }
     var acctExpanded by remember { mutableStateOf(false) }
 
     // C22 dialog universalization (3.2.53) — migrated from AlertDialog to
@@ -226,14 +233,15 @@ fun AddGoalDialog(
     val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     fun save(item: Goal) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
     app.fynlo.ui.components.FormDialog(
-        title = "Add Savings Goal",
+        title = if (original == null) "Add Savings Goal" else "Edit savings goal",
         onDismiss = onDismiss,
         saving = submission.saving,
     ) {
         val targetNum  = target.toDoubleOrNull() ?: 0.0
         val disabledReason: String? = when {
             name.isBlank()  -> "Enter a goal name to continue"
-            targetNum <= 0.0 -> "Enter a positive target amount to continue"
+            saved.isNotBlank() && saved.toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } != true -> "Enter a valid saved amount"
+            !targetNum.isFinite() || targetNum <= 0.0 -> "Enter a positive target amount to continue"
             else            -> null
         }
 
@@ -360,8 +368,7 @@ fun AddGoalDialog(
             text = if (submission.saving) "Saving…" else "Save goal",
             saving = submission.saving,
             onClick = {
-                save(Goal(
-                    id = app.fynlo.logic.Ids.newId(),
+                save((original ?: Goal(id = app.fynlo.logic.Ids.newId(), name = "", targetAmount = 0.0)).copy(
                     name = name.trim(),
                     targetAmount = targetNum,
                     savedAmount = saved.toDoubleOrNull() ?: 0.0,

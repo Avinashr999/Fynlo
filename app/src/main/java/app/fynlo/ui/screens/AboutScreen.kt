@@ -50,7 +50,7 @@ fun AboutScreen() {
         ) {
                 FynloBrandMark(size = 56.dp)
                 Column {
-                    Text("Fynlo Preview 2",
+                    Text("Fynlo Preview 3",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
                     Text("Offline sample ledger",
                         style = MaterialTheme.typography.bodySmall,

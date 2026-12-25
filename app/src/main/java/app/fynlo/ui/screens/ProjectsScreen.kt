@@ -42,8 +42,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
             onDismiss = { showAddDialog = false },
             onConfirm = { project ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.createProject(project)
-                viewModel.switchProject(project.id)
+                viewModel.createProject(project, activate = true)
 
                 showAddDialog = false
             }

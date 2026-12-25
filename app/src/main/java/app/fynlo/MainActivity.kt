@@ -45,10 +45,11 @@ class MainActivity : FragmentActivity() {
                         app.fynlo.ui.theme.ThemeController.load(this@MainActivity)
                         value = true
                     }
-                    if (demoReady) MainNavigation(viewModel)
+                    val loaded by viewModel.localDataReady.collectAsState()
+                    if (demoReady && ready && loaded) MainNavigation(viewModel)
                     else androidx.compose.foundation.layout.Box(
                         Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center
-                    ) { app.fynlo.ui.components.FynloBrandMark() }
+                    ) { androidx.compose.material3.CircularProgressIndicator() }
                 }
             }
         }

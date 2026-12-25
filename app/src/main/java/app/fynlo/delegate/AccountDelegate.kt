@@ -58,7 +58,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
         }
     }
 
-    fun transferBetweenAccounts(from: Account, to: Account, amount: Double, completed: EntryResult) {
+    fun transferBetweenAccounts(from: Account, to: Account, amount: Double, completed: EntryResult, date: String = ctx.today()) {
         if (!amount.isFinite() || amount <= 0.0 || from.id == to.id) {
             completed("Choose different accounts and a positive amount.")
             return
@@ -68,7 +68,7 @@ class AccountDelegate(private val ctx: ViewModelContext) {
             ctx.repository.insertTransaction(
                 Transaction(
                     id = Ids.newId(),
-                    date = ctx.today(),
+                    date = java.time.LocalDate.parse(date).toString(),
                     type = "Transfer",
                     amount = amount,
                     fromAcct = from.name,

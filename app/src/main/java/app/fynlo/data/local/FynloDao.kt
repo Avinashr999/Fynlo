@@ -464,8 +464,8 @@ interface FynloDao {
     @Query("SELECT * FROM debt_payments")
     suspend fun getSnapshotDebtPayments(): List<DebtPayment>
 
-    @Query("SELECT * FROM net_worth_snapshots WHERE date = :date LIMIT 1")
-    suspend fun getNetWorthSnapshotForDate(date: String): app.fynlo.data.model.NetWorthSnapshot?
+    @Query("SELECT * FROM net_worth_snapshots WHERE date = :date AND projectId = :ledger LIMIT 1")
+    suspend fun getNetWorthSnapshotForDate(date: String, ledger: String = "personal"): app.fynlo.data.model.NetWorthSnapshot?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNetWorthSnapshot(s: app.fynlo.data.model.NetWorthSnapshot)
@@ -482,7 +482,7 @@ interface FynloDao {
     @androidx.room.Transaction
     suspend fun mergeHistory(rows: List<app.fynlo.data.model.NetWorthSnapshot>) {
         for (row in rows) {
-            val old = getNetWorthSnapshotForDate(row.date)
+            val old = getNetWorthSnapshotForDate(row.date, row.projectId)
             val merged = app.fynlo.data.remote.preferredHistory(old, row)
             if (merged != old) insertNetWorthSnapshot(merged)
         }

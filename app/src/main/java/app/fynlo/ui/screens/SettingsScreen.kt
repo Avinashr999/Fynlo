@@ -994,7 +994,7 @@ fun SettingsScreen(
                     subtitle = if (openSyncConflicts.isEmpty()) {
                         "No phone/cloud edit conflicts waiting."
                     } else {
-                        "${openSyncConflicts.size} edit${if (openSyncConflicts.size == 1) "" else "s"} changed on this phone and cloud. Review before trusting backup."
+                        "Review open differences · ${openSyncConflicts.size}"
                     }
                 ) { showSyncConflicts = true }
 
@@ -1009,6 +1009,7 @@ fun SettingsScreen(
                         onRetry = { viewModel.refresh {} },
                         conflicts = openSyncConflicts,
                         onResolve = { id, resolution -> viewModel.resolveSyncConflict(id, resolution) },
+                        onSample = viewModel::showSampleConflict,
                         onDismiss = { showSyncConflicts = false },
                     )
                 }
@@ -1512,7 +1513,7 @@ fun SettingsScreen(
         if (showResetWarning) {
             FynloConfirmDialog(
                 title = "Reset preview data?",
-                message = "This permanently clears transactions, loans, debts, investments, accounts, budgets and goals in Fynlo Preview 2. Your main Fynlo app stays unchanged.",
+                message = "This permanently clears transactions, loans, debts, investments, accounts, budgets and goals in Fynlo Preview 3. Your main Fynlo app stays unchanged.",
                 confirmText = "Reset preview",
                 destructive = true,
                 onDismiss = { showResetWarning = false },

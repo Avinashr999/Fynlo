@@ -3517,7 +3517,7 @@ class FinanceRepository(
                 recovered.captureSource == app.fynlo.logic.NetWorthHistoryPolicy.RECOVERED &&
                 app.fynlo.logic.NetWorthHistoryPolicy.isTrusted(recovered))
             require(!java.time.LocalDate.parse(recovered.date).isAfter(java.time.LocalDate.now()))
-            val old = dao.getNetWorthSnapshotForDate(recovered.date)
+            val old = dao.getNetWorthSnapshotForDate(recovered.date, projectId)
             val original = old?.originalSnapshotJson?.takeIf { it.isNotBlank() }
                 ?: old?.let { Json.encodeToString(it) }.orEmpty()
             val replacement = recovered.copy(originalSnapshotJson = original)
@@ -3531,8 +3531,7 @@ class FinanceRepository(
     }
     suspend fun captureNetWorthSnapshot(projectId: String, date: String): NetWorthSnapshot = db.withTransaction {
         val pid = projectId.ifBlank { "personal" }
-        val previous = dao.getNetWorthSnapshotForDate(date)
-        // The legacy table keys by date alone. Never replace another project's history.
+        val previous = dao.getNetWorthSnapshotForDate(date, pid)
         require(previous == null || ProjectScope.belongsToSelectedProject(previous.projectId, pid)) {
             "Today's history belongs to another ledger. Its saved history has been kept."
         }

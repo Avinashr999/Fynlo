@@ -1,6 +1,10 @@
 package app.fynlo.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,25 +37,53 @@ internal fun GuidedEntry(vm: FinanceViewModel, close: () -> Unit, action: (Strin
     val fund = investments.singleOrNull { it.id == target }
     when {
         step == "sentence" -> PlainEntry(vm, accounts, code, { step = "start" }, close)
-        step == "transfer" -> AccountTransferDialog(null, accounts, code, close, vm::transferBetweenAccounts)
+        step == "transfer" -> AccountTransferDialog(null, accounts, code, close, vm::transferOnDate)
         step == "collect" && loan != null -> CollectPaymentDialog(loan, payments.filter { it.loanId == loan.id },
             accounts, close, vm::collectLoanPayment, code)
         step == "repay" && debt != null -> PayDebtDialog(debt, debtPayments.filter { it.debtId == debt.id },
             accounts, close, vm::payDebt, code)
         step == "withdraw" && fund != null -> ReturnDialog(vm, fund, accounts, transactions, code, close)
         step in setOf("cash", "support", "outside") -> OwnershipForm(vm, step, ledger, accounts, borrowers, close, action)
-        else -> FormDialog(if (step == "start") "What happened?" else "Choose the record", close, "Active ledger · $ledger") {
+        else -> FormDialog(if (step == "start") "Add" else "Choose the record", close, "Active ledger · $ledger") {
             if (step == "start") {
-                TextButton({ step = "sentence" }) { Text("Type an entry · తెలుగు / English") }
-                listOf("income" to "I earned", "expense" to "I spent", "debt" to "I borrowed",
-                    "lending" to "I lent", "collect" to "Someone paid me back", "repay" to "I repaid",
-                    "invest" to "I invested", "withdraw" to "I withdrew an investment",
-                    "transfer" to "I moved my money", "cash" to "I already owned this cash",
-                    "owner" to "Family money and ownership", "wizard" to "Smart Flow Wizard").forEach { (key, label) ->
-                    TextButton({
-                        if (key in setOf("income", "expense", "lending", "debt", "invest", "wizard")) action(key)
-                        else step = key
-                    }, Modifier.fillMaxWidth()) { Text(label, Modifier.weight(1f)) }
+                val groups = listOf(
+                    "Quick entry" to listOf(Triple("sentence", "Type an entry · తెలుగు / English", Icons.Outlined.Edit)),
+                    "Money" to listOf(Triple("income", "I earned", Icons.Outlined.ArrowDownward),
+                        Triple("expense", "I spent", Icons.Outlined.ArrowUpward),
+                        Triple("transfer", "I moved my money", Icons.Outlined.SwapHoriz),
+                        Triple("cash", "I already owned this cash", Icons.Outlined.AccountBalanceWallet)),
+                    "Loans" to listOf(Triple("lending", "I lent", Icons.Outlined.PersonAdd),
+                        Triple("collect", "Someone paid me back", Icons.Outlined.CallReceived),
+                        Triple("debt", "I borrowed", Icons.Outlined.AccountBalance),
+                        Triple("repay", "I repaid", Icons.Outlined.CallMade)),
+                    "Invest and manage" to listOf(Triple("invest", "I invested", Icons.Outlined.TrendingUp),
+                        Triple("withdraw", "I withdrew an investment", Icons.Outlined.Payments),
+                        Triple("owner", "Family money and ownership", Icons.Outlined.Group),
+                        Triple("wizard", "Smart Flow Wizard", Icons.Outlined.AutoAwesome))
+                )
+                groups.forEach { (section, choices) ->
+                    if (section != "Quick entry") Text(section, Modifier.padding(top = 16.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.titleMedium)
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.background) {
+                        Column {
+                            choices.forEachIndexed { index, (key, label, icon) ->
+                                if (index > 0) HorizontalDivider(Modifier.padding(start = 52.dp), thickness = .5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .45f))
+                                Surface(onClick = {
+                                    if (key in setOf("income", "expense", "lending", "debt", "invest", "wizard")) action(key)
+                                    else step = key
+                                }, color = MaterialTheme.colorScheme.background) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Icon(icon, null, Modifier.size(21.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 when (step) {

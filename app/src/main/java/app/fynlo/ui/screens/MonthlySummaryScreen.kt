@@ -137,7 +137,7 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
     fun signed(v: Double) = (if (v >= 0) "+" else "") + CurrencyFormatter.detail(v, currencyCode, locale)
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PremiumScreenHeader("Monthly Summary", subtitle = "12-month income & expense trend")
+        Text("12-month income & expense trend", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(
             modifier = Modifier.fillMaxSize()
                 .padding(horizontal = 16.dp)

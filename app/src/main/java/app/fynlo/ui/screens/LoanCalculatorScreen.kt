@@ -363,37 +363,7 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
                     }
                 }
 
-                if (result != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = Emerald500.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.18f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(
-                                    "Monthly EMI",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    CurrencyFormatter.detail(result.emi, currencyCode, locale),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            TextButton(onClick = { focusManager.clearFocus() }) {
-                                Text("View details")
-                            }
-                        }
-                    }
-                }
-
+                Spacer(Modifier.height(8.dp))
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                     OutlinedTextField(
                         value = intType, onValueChange = {}, readOnly = true,
@@ -486,12 +456,8 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
                 val pct = if ((principal.toDoubleOrNull() ?: 0.0) > 0)
                     result.totalInterest / (principal.toDoubleOrNull() ?: 1.0) * 100 else 0.0
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(12.dp),
-                    Arrangement.SpaceBetween
-                ) {
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Interest is ${String.format(locale, "%.1f", pct)}% of principal",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Method: $intType", style = MaterialTheme.typography.bodySmall,

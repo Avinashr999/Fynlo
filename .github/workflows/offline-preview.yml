@@ -1,7 +1,7 @@
-name: Fynlo Preview 2 checks
+name: Fynlo Preview 3 checks
 on:
   push:
-    branches: [codex/fynlo-preview-2-details]
+    branches: [codex/fynlo-preview-3]
     paths:
       - 'app/**'
       - 'preview/**'
@@ -34,7 +34,7 @@ jobs:
         run: |
           set -eu
           mkdir -p delivery checks
-          apk=delivery/Fynlo-Preview-2.apk
+          apk=delivery/Fynlo-Preview-3.apk
           cp app/build/outputs/apk/prod/debug/*.apk "$apk"
           sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
           "$sdk/apksigner" verify --verbose --print-certs "$apk" | tee checks/signature.txt
@@ -42,12 +42,12 @@ jobs:
           "$sdk/aapt" dump permissions "$apk" > checks/permissions.txt
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print "$apk" > checks/manifest.xml
           python3 preview/verify.py
-          (cd delivery && sha256sum Fynlo-Preview-2.apk) | tee checks/SHA256SUMS
+          (cd delivery && sha256sum Fynlo-Preview-3.apk) | tee checks/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: Fynlo-Preview-2
+          name: Fynlo-Preview-3
           path: |
-            delivery/Fynlo-Preview-2.apk
+            delivery/Fynlo-Preview-3.apk
             checks/
           retention-days: 3
           if-no-files-found: error

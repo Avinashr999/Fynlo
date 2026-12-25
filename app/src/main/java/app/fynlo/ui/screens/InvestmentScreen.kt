@@ -119,7 +119,12 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
     val visibleInvestments = investments.filter { it.archived == archive && (isPrivacy || query.isBlank() ||
         it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
             listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
-    val groups = remember(visibleInvestments) { investmentHeadings(visibleInvestments) }
+    val groups = remember(visibleInvestments) {
+        investmentHeadings(visibleInvestments).groupBy { heading ->
+            heading.entries.map { it.type.trim().ifBlank { "Other" } }.distinct().singleOrNull() ?: "Mixed holdings"
+        }
+    }
+    var collapsed by remember(project, archive) { mutableStateOf(emptySet<String>()) }
     var expandedHolding by rememberSaveable(project, archive) { mutableStateOf<String?>(null) }
     if (funding) FundingDialog(viewModel, project.ifBlank { "personal" }, accounts, debts, investments, transactions, currencyCode) { funding = false }
     routing?.let { RepaymentRouteDialog(viewModel, it, transactions, currencyCode) { routing = null } }
@@ -315,7 +320,17 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             ) {
                 item { controls() }
                 if (archive) {
-                    item { Text("No matching archived holdings") }
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Default.History, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(if (query.isEmpty()) "No archived holdings" else "No matching holdings",
+                                style = MaterialTheme.typography.titleLarge)
+                            Text(if (query.isEmpty()) "When you close an investment, its history and receipts will stay here."
+                                else "Try a different name or receipt.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton({ query = ""; archive = false }) { Text("View active holdings") }
+                        }
+                    }
                 } else if (isInitialLoading) {
                     item {
                         PremiumSkeletonBlock(
@@ -347,7 +362,6 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = FabBottomPadding)
             ) {
-                item { controls() }
                 if (!archive) item {
                     CompactPortfolioSummary(
                         portfolioValue = portfolioValue,
@@ -365,6 +379,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     )
                 }
 
+            item { controls() }
             if (!archive && allocation.size >= 2 && portfolioValue > 0) {
                 item {
                     TextButton(onClick = { showAllocation = !showAllocation }, modifier = Modifier.fillMaxWidth()) {
@@ -381,7 +396,26 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 }
             }
 
-                groups.forEach { heading ->
+                groups.forEach { (type, holdings) ->
+                    item(key = "type-$type") {
+                        Surface(onClick = { collapsed = if (type in collapsed) collapsed - type else collapsed + type },
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(type, style = MaterialTheme.typography.titleMedium)
+                                    Text(if (holdings.size == 1) "1 holding" else "${holdings.size} holdings",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (!isPrivacy) Text(CurrencyFormatter.exact(holdings.sumOf { it.value }, currencyCode),
+                                    style = MaterialTheme.typography.titleMedium)
+                                Icon(if (type in collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                                    if (type in collapsed) "Show holdings" else "Hide holdings")
+                            }
+                        }
+                    }
+                    if (type !in collapsed) holdings.forEach { heading ->
                     val id = heading.key
                     val lots = heading.entries
                     val expanded = expandedHolding == id
@@ -442,6 +476,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             }
         }
         }
+    }
     }
 }
 
@@ -642,7 +677,7 @@ fun InvestmentCard(
                     IconButton(onClick = { menuOpen = true }, Modifier.size(48.dp)) {
                         Icon(Icons.Default.MoreVert, "Actions for ${invest.name}", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (menuOpen) FormDialog("Holding actions", { menuOpen = false }, invest.name) {
                         if (!invest.archived) DropdownMenuItem(text = { Text("Update value") }, onClick = { menuOpen = false; onUpdate() })
                         if (onProfit != null) DropdownMenuItem(text = { Text("Move to profit account") },
                             onClick = { menuOpen = false; onProfit() })
@@ -675,7 +710,30 @@ fun InvestmentCard(
                     else -> negativeColor
                 })
 
-            if (!isPrivacy && (showReturnDetails || invest.archived)) {
+            if (!isPrivacy && invest.archived && !showReturnDetails) {
+                transactions.filter { it.isReturnFor(invest) }.forEach { receipt ->
+                    StatementLine(receipt.date + " · " + receipt.toAcct, CurrencyFormatter.exact(receipt.amount, currencyCode))
+                }
+            }
+            if (showReturnDetails) FormDialog("Holding", { showReturnDetails = false }, invest.type) {
+                Text(invest.name, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Current value", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DetailAmount(if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.currentVal, currencyCode))
+                    StatementLine("Invested", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.invested, currencyCode))
+                    StatementLine(if (isPrivacy) "Gain / loss" else "Gain / loss ($growthPctText%)", gainLossText,
+                        if (isPrivacy || growth == 0.0) MaterialTheme.colorScheme.onSurface else if (isProfit) positiveColor else negativeColor)
+                    StatementLine("Investment date", invest.date)
+                }
+                if (!isPrivacy) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!invest.archived) Button({ showReturnDetails = false; onUpdate() }, Modifier.weight(1f)) { Text("Update value") }
+                        if (invest.currentVal > 0) FilledTonalButton({ showReturnDetails = false; onWithdraw() }, Modifier.weight(1f)) { Text("Withdraw") }
+                    }
+                    TextButton({ showReturnDetails = false; onViewHistory() }) { Text("Valuation history") }
+                }
+            if (!isPrivacy) {
                 transactions.filter { it.isReturnFor(invest) }.forEach { receipt ->
                     Text("Return · ${receipt.date} · ${receipt.toAcct} · ${CurrencyFormatter.exact(receipt.amount, currencyCode)} #${receipt.id.takeLast(6)}",
                         style = MaterialTheme.typography.bodySmall)
@@ -693,7 +751,7 @@ fun InvestmentCard(
                     }
                 }
             }
-            if (showReturnDetails) {
+            run {
                 val today = java.time.LocalDate.now().toString()
                 val moneyTrail = remember(invest, debts, transactions, accountIdToName, debtPayments, today) {
                     MoneyTrail.investment(invest, debts, transactions, accountIdToName, debtPayments, today)
@@ -755,6 +813,7 @@ fun InvestmentCard(
                         onDeleteProof = onDeleteProof,
                     )
                 }
+            }
             }
     }
 }
@@ -1029,6 +1088,9 @@ fun ValuationHistoryDialog(
                 )
                 Spacer(Modifier.height(12.dp))
 
+                Text("Current value", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DetailAmount(CurrencyFormatter.exact(investment.currentVal, currencyCode))
+                Spacer(Modifier.height(16.dp))
                 if (valuations.isEmpty()) {
                     // C19 (3.2.43) — was "No records found" plain text; the
                     // audit called out Valuation History as having no

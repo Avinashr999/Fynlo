@@ -224,7 +224,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             accounts = activeAccounts,
             currencyCode = currencyCode,
             onDismiss = { showTransferDialog = false },
-            onConfirm = viewModel::transferBetweenAccounts,
+            onConfirm = viewModel::transferOnDate,
         )
     }
 
@@ -714,7 +714,7 @@ private fun DashboardLoadingSkeleton() {
     ) {
         Spacer(Modifier.height(8.dp))
         Text(
-            "Checking cloud backup...",
+            "Opening your ledger…",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1621,7 +1621,7 @@ internal fun AccountTransferDialog(
     accounts: List<Account>,
     currencyCode: String,
     onDismiss: () -> Unit,
-    onConfirm: (Account, Account, Double, app.fynlo.delegate.EntryResult) -> Unit,
+    onConfirm: (Account, Account, Double, String, app.fynlo.delegate.EntryResult) -> Unit,
 ) {
     var source by remember(from, accounts) { mutableStateOf(from ?: accounts.firstOrNull()) }
     var target by remember(from, accounts) { mutableStateOf(accounts.firstOrNull { it.id != source?.id }) }
@@ -1633,8 +1633,12 @@ internal fun AccountTransferDialog(
     var submitting by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     val amount = amountText.toDoubleOrNull()
+    val dateFormat = java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu", java.util.Locale.ROOT)
+        .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    var dateText by remember { mutableStateOf(java.time.LocalDate.now().format(dateFormat)) }
+    val date = runCatching { java.time.LocalDate.parse(dateText, dateFormat) }.getOrNull()
     val transferTargets = remember(accounts, source) { accounts.filter { it.id != source?.id } }
-    val isValid = source != null && target != null && source?.id != target?.id && amount != null && amount.isFinite() && amount > 0.0
+    val isValid = date != null && source != null && target != null && source?.id != target?.id && amount != null && amount.isFinite() && amount > 0.0
 
     LaunchedEffect(source?.id, accounts) {
         if (target == null || target?.id == source?.id) {
@@ -1727,6 +1731,22 @@ internal fun AccountTransferDialog(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
         )
+        Spacer(Modifier.height(12.dp))
+        app.fynlo.ui.components.DatePickerField(dateText, { dateText = it }, "Transfer date", Modifier.fillMaxWidth())
+        if (date == null) Text("Choose a valid date", color = MaterialTheme.colorScheme.error)
+        if (isValid) {
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Balances after transfer", style = MaterialTheme.typography.titleMedium)
+                val debit = requireNotNull(source)
+                val credit = requireNotNull(target)
+                val value = requireNotNull(amount)
+                StatementLine(debit.name, CurrencyFormatter.exact(debit.balance - value, currencyCode))
+                StatementLine(credit.name, CurrencyFormatter.exact(credit.balance + value, currencyCode))
+                Text("Net worth stays the same", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Spacer(Modifier.height(18.dp))
         saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         app.fynlo.ui.components.FormPrimaryButton(
@@ -1741,7 +1761,7 @@ internal fun AccountTransferDialog(
                     val selectedTarget = target
                     if (selectedSource != null && selectedTarget != null) {
                         saveError = null
-                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0) { error ->
+                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0, requireNotNull(date).toString()) { error ->
                             if (error == null) onDismiss() else {
                                 submitting = false
                                 saveError = error

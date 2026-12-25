@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.fynlo.FinanceViewModel
 import app.fynlo.data.totals
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.fynlo.logic.monthEffects
 import app.fynlo.delegate.CorrectionState
 import app.fynlo.logic.CurrencyFormatter
@@ -40,14 +42,30 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
         )
         is CorrectionState.Review -> {
             val plan = current.plan
-            val rows = remember(plan) { plan.entries().groupBy({ it.first }, { it.second }) }
             val decisions by viewModel.separatePurchases.collectAsState()
-            val matches = remember(plan, decisions) {
+            // Compute comparisons, history and totals on immutable snapshots away from the UI thread.
+            val review = reviewData(plan, decisions) {
+                val rows = plan.entries().groupBy({ it.first }, { it.second })
                 val previous = plan.before.transactions.associateBy { it.id }
                 val index = app.fynlo.logic.DuplicateReview(plan.after.transactions)
-                plan.after.transactions.filter { previous[it.id] != it }
+                val duplicates = plan.after.transactions.filter { previous[it.id] != it }
                     .flatMap { index.matches(it, decisions) }.distinctBy { it.key }
+                val summaries = rows.keys.associateWith { id ->
+                    Triple(plan.before.totals(id, plan.date), plan.after.totals(id, plan.date), plan.monthEffects(id))
+                }
+                Triple(rows, duplicates, summaries)
             }
+            if (review == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                return
+            }
+            if (review.isFailure) {
+                AlertDialog(onDismissRequest = delegate::dismiss, title = { Text("Review unavailable") },
+                    text = { Text("No changes saved. Reopen the entry and try again.") },
+                    confirmButton = { TextButton(onClick = delegate::dismiss) { Text("Close") } })
+                return
+            }
+            val (rows, matches, summaries) = review.getOrThrow()
             var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
             val scroll = rememberScrollState()
             AlertDialog(
@@ -66,8 +84,7 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                         rows.forEach { (id, lines) ->
                             val project = plan.before.projects.find { it.id == id }
                             val currency = project?.currency ?: "INR"
-                            val a = remember(plan, id) { plan.before.totals(id, plan.date) }
-                            val b = remember(plan, id) { plan.after.totals(id, plan.date) }
+                            val (a, b, periods) = summaries.getValue(id)
                             Text(project?.name ?: if (id == "personal") "Personal" else id,
                                 style = MaterialTheme.typography.titleMedium)
                             @Composable fun metric(label: String, first: Double, last: Double) {
@@ -76,7 +93,7 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                                     color = if (kotlin.math.abs(first - last) >= 0.005) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            remember(plan, id) { plan.monthEffects(id) }.forEach { period ->
+                            periods.forEach { period ->
                                 Text(period.month + " · Before and proposed", style = MaterialTheme.typography.titleSmall)
                                 Text(period.old + "\n" + period.proposed, style = MaterialTheme.typography.bodySmall)
                             }
@@ -93,7 +110,7 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                                 Text(line, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        Text("Fynlo will verify a fresh backup on this device before saving. Changes can sync to the cloud. Recover the last correction in Settings before making further edits.")
+                        Text("Fynlo will check a new local backup before saving. To undo this change, use Recovery before your next edit.")
                     }
                 },
                 dismissButton = { TextButton(onClick = delegate::dismiss) { Text("Cancel") } },
@@ -107,3 +124,17 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
         }
     }
 }
+
+@Composable
+private fun <T : Any> reviewData(plan: Any, decisions: Any, compute: () -> T): Result<T>? =
+    key(plan, decisions) {
+        produceState<Result<T>?>(null) {
+            value = try {
+                Result.success(withContext(Dispatchers.Default) { compute() })
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
+        }.value
+    }

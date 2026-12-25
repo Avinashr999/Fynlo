@@ -118,7 +118,7 @@ class FinanceViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val currentProject = projectSyncDelegate.currentProject
     fun switchProject(projectId: String) = projectSyncDelegate.switchProject(projectId)
-    fun createProject(project: Project) = projectSyncDelegate.createProject(project)
+    fun createProject(project: Project, activate: Boolean = false) = projectSyncDelegate.createProject(project, activate)
     fun deleteProject(project: Project) = projectSyncDelegate.deleteProject(project)
     fun refresh(onComplete: () -> Unit) = projectSyncDelegate.refresh(onComplete)
     fun resetCloudSyncToLocal(onComplete: (Boolean) -> Unit) = projectSyncDelegate.resetCloudSyncToLocal(onComplete)
@@ -391,6 +391,8 @@ class FinanceViewModel @Inject constructor(
         } else accountDelegate.saveAccountFromDialog(previous, account)
     }
     fun saveAccount(account: Account) = accountDelegate.saveAccount(account)
+    fun transferOnDate(from: Account, to: Account, amount: Double, date: String, completed: EntryResult) =
+        accountDelegate.transferBetweenAccounts(from, to, amount, completed, date)
     fun transferBetweenAccounts(from: Account, to: Account, amount: Double, completed: EntryResult) = accountDelegate.transferBetweenAccounts(from, to, amount, completed)
     fun closeAccount(account: Account) = accountDelegate.closeAccount(account)
     fun saveAndCloseAccountFromDialog(previous: Account?, account: Account) {
@@ -438,6 +440,17 @@ class FinanceViewModel @Inject constructor(
     fun closeMonth(month: String, note: String = "") = bookRepairDelegate.closeMonth(month, note)
     fun reopenMonth(month: String, note: String = "") = bookRepairDelegate.reopenMonth(month, note)
     fun undoLastMoneyAction() = bookRepairDelegate.undoLastMoneyAction()
+    /** A local review exercise. Never write a user account or create a remote operation. */
+    internal fun showSampleConflict() {
+        if (context.packageName != "app.fynlo.preview.light3" || isPrivacyMode.value) return
+        val ledger = pid
+        runMoneyAction {
+            repository.dao.insertSyncConflict(SyncConflict("preview-review-$ledger", "accounts",
+                "preview-only-$ledger", "Example only · Different account names",
+                """{"name":"Travel cash"}""", """{"name":"Trip cash"}""", projectId = ledger))
+        }
+    }
+
     fun resolveSyncConflict(id: String, resolution: String) = bookRepairDelegate.resolveSyncConflict(id, resolution)
     fun addProofAttachment(ownerType: String, ownerId: String, displayName: String, mimeType: String, localUri: String, note: String = "") = bookRepairDelegate.addProofAttachment(ownerType, ownerId, displayName, mimeType, localUri, note)
     fun deleteProofAttachment(id: String) = bookRepairDelegate.deleteProofAttachment(id)

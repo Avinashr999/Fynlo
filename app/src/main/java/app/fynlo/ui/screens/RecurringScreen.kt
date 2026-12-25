@@ -35,6 +35,7 @@ import java.time.temporal.ChronoUnit
 fun RecurringScreen(viewModel: FinanceViewModel) {
     val haptic = LocalHapticFeedback.current
     val recurringList by viewModel.recurringTransactions.collectAsState()
+    var editing by remember { mutableStateOf<RecurringTransaction?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val accounts by viewModel.accounts.collectAsState()
@@ -42,8 +43,9 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
 
     if (showAddDialog) {
         AddRecurringDialog(
+            original = editing,
             accountNames = accounts.map { it.name },
-            onDismiss = { showAddDialog = false },
+            onDismiss = { showAddDialog = false; editing = null },
             onConfirm = { r, done ->
                 viewModel.addRecurringTransaction(r) { error ->
                     if (error == null) viewModel.recordRecurringCategory(r.type == "Income", r.category)
@@ -113,7 +115,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                     val nd = RecurringSchedule.next(r, today)
                     val isDue = RecurringSchedule.due(r, today)
                     val daysUntil = ChronoUnit.DAYS.between(today, nd)
-                    RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil,
+                    RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil, onEdit = { editing = r; showAddDialog = true },
                         onDelete = {
                             viewModel.deleteRecurringTransaction(r)
 
@@ -149,7 +151,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
 }
 
 @Composable
-private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Boolean = false, daysUntil: Long = 0, onDelete: () -> Unit) {
+private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Boolean = false, daysUntil: Long = 0, onEdit: () -> Unit, onDelete: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     if (showDeleteConfirm) {
@@ -195,6 +197,9 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
                         color = if (isDue) SemanticRed else Emerald500)
                 }
             }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, "Edit recurring entry", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDeleteConfirm = true }) {
                 // 3.2.65 — was Color.Red; theme-aware error token.
                 Icon(Icons.Default.Delete, "Delete recurring entry", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
@@ -205,6 +210,7 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddRecurringDialog(
+    original: RecurringTransaction?,
     accountNames: List<String>,
     onDismiss: () -> Unit,
     onConfirm: (RecurringTransaction, app.fynlo.delegate.EntryResult) -> Unit,
@@ -214,13 +220,13 @@ private fun AddRecurringDialog(
     // AddTransactionDialog contract so the tracker scopes recency by type.
     rememberLastCategory: suspend (Boolean) -> String? = { null },
 ) {
-    var name       by remember { mutableStateOf("") }
-    var type       by remember { mutableStateOf("Expense") }
-    var amount     by remember { mutableStateOf("") }
+    var name       by remember { mutableStateOf(original?.name ?: "") }
+    var type       by remember { mutableStateOf(original?.type ?: "Expense") }
+    var amount     by remember { mutableStateOf(original?.amount?.takeIf { it > 0.0 }?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "") }
     var customCategory by remember { mutableStateOf("") }
-    var fromAcct   by remember { mutableStateOf("") }
-    var frequency  by remember { mutableStateOf("Monthly") }
-    var dayOfMonth by remember { mutableStateOf("1") }
+    var fromAcct   by remember { mutableStateOf(original?.let { if (it.type == "Income") it.toAcct else it.fromAcct } ?: "") }
+    var frequency  by remember { mutableStateOf(original?.frequency ?: "Monthly") }
+    var dayOfMonth by remember { mutableStateOf(original?.dayOfMonth?.toString() ?: "1") }
 
     // C04 Stage 3: chip-picker category list, driven by the Income/Expense
     // toggle. Mirrors AddTransactionDialog: curated list from `Categories`
@@ -243,7 +249,7 @@ private fun AddRecurringDialog(
     //      restore the typed value into `customCategory` so it re-renders in
     //      the text input below the chip row.
     LaunchedEffect(isIncome) {
-        val recent = rememberLastCategory(isIncome)
+        val recent = if (original?.type == type) original.category.takeIf { it.isNotBlank() } else rememberLastCategory(isIncome)
         when {
             recent == null -> {
                 selectedCategory = ""
@@ -266,7 +272,7 @@ private fun AddRecurringDialog(
     val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     fun save(item: RecurringTransaction) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
     app.fynlo.ui.components.FormDialog(
-        title = "Add Recurring Transaction",
+        title = if (original == null) "Add recurring entry" else "Edit recurring entry",
         onDismiss = onDismiss,
         saving = submission.saving,
     ) {
@@ -402,7 +408,9 @@ private fun AddRecurringDialog(
                 if (name.isNotBlank()) {
                     val finalCategory =
                         if (selectedCategory == "Custom") customCategory else selectedCategory
-                    save(RecurringTransaction(
+                    save((original ?: RecurringTransaction()).copy(
+                        fromAcctId = if (type == "Expense" && original?.fromAcct == fromAcct) original.fromAcctId else "",
+                        toAcctId = if (type == "Income" && original?.toAcct == fromAcct) original.toAcctId else "",
                         name       = name,
                         type       = type,
                         amount     = amount.toDoubleOrNull() ?: 0.0,

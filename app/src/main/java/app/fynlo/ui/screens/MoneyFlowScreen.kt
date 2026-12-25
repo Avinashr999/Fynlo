@@ -40,7 +40,7 @@ import app.fynlo.ui.theme.*
 fun MoneyFlowScreen(viewModel: FinanceViewModel) {
     val privacy by viewModel.isPrivacyMode.collectAsState()
     if (privacy) {
-        PremiumScreenHeader("Money Flow", subtitle = "Turn off privacy mode to view or export cash movements.")
+        Text("Turn off privacy mode to view or export cash movements.", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     val transactions by viewModel.transactions.collectAsState()
@@ -77,7 +77,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PremiumScreenHeader("Money Flow", subtitle = "Recorded cash movements · All time")
+        Text("Recorded cash movements · All time", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         // C15e (3.2.34) fix — was `Column(Modifier.fillMaxSize()...)` which
         // gobbled all remaining vertical space in the outer Column and left

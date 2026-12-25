@@ -70,6 +70,7 @@ internal fun SyncConflictDialog(
     onRetry: () -> Unit,
     conflicts: List<app.fynlo.data.model.SyncConflict>,
     onResolve: (String, String) -> Unit,
+    onSample: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     FormDialog(
@@ -77,6 +78,10 @@ internal fun SyncConflictDialog(
         subtitle = if (conflicts.isEmpty()) "No open conflicts" else "${conflicts.size} item${if (conflicts.size == 1) "" else "s"} need a choice",
         onDismiss = onDismiss,
     ) {
+        if (onSample != null) {
+            Text("Offline preview · Sample records stay on this device. No cloud account is connected.")
+            if (conflicts.isEmpty() && !privacy) OutlinedButton(onClick = onSample) { Text("Open sample conflict") }
+        } else {
         val last = if (lastSuccess > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastSuccess)) else "Unavailable"
         Text("Last successful sync · $last")
         Text(when (status) {
@@ -90,10 +95,11 @@ internal fun SyncConflictDialog(
         Text("Corrections awaiting verification · ${pending.size}")
         if (!privacy) pending.forEach { Text("Pending · $it", style = MaterialTheme.typography.bodySmall) }
         OutlinedButton(onClick = onRetry) { Text("Check again") }
+        }
         if (privacy) Text("Turn off privacy mode to compare records.")
         else if (conflicts.isEmpty()) {
             Text(
-                "No open edit conflicts. Pending changes still need confirmation.",
+                if (onSample != null) "No differences waiting for review." else "No open edit conflicts. Pending changes still need confirmation.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -154,6 +160,7 @@ internal fun SyncConflictDialog(
                                 Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                if (!conflict.id.startsWith("preview-review-")) {
                                 OutlinedButton(
                                     onClick = { onResolve(conflict.id, "KeepPhone") },
                                     shape = RoundedCornerShape(12.dp),
@@ -165,6 +172,7 @@ internal fun SyncConflictDialog(
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
                                     Text("Keep cloud")
+                                }
                                 }
                                 TextButton(
                                     onClick = { onResolve(conflict.id, "Reviewed") },

@@ -85,6 +85,35 @@ internal fun LedgerHealthDialog(
         onDismiss = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            var tab by remember { mutableIntStateOf(0) }
+            app.fynlo.ui.components.LoanFilterTabs(options = listOf("To review", "Verified"),
+                selectedIndex = tab, onSelected = { tab = it })
+            if (tab == 1) {
+                if (privacy) Text("Show balances to read decisions.")
+                else {
+                    val verified = decisions.filterNot { it.action.contains("later", true) }
+                    if (verified.isEmpty()) Text("No verified decisions yet.", Modifier.padding(vertical = 24.dp))
+                    verified.sortedByDescending { it.timestamp }.forEach { review ->
+                        Surface(color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(review.title, style = MaterialTheme.typography.titleMedium)
+                                Text(review.action, color = MaterialTheme.colorScheme.primary)
+                                if (review.reason.isNotBlank()) Text(review.reason)
+                            }
+                        }
+                    }
+                }
+            } else {
+            if (report.issues.isEmpty() && report.duplicates.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(androidx.compose.material.icons.Icons.Default.CheckCircle, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("You’re all caught up", style = MaterialTheme.typography.titleLarge)
+                    Text("No entries need your attention.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton({ tab = 1 }) { Text("Review history") }
+                }
+            }
             LedgerHealthSummary(report)
             LedgerSafeRepairCard(
                 inFlight = repairInFlight,
@@ -165,6 +194,7 @@ internal fun LedgerHealthDialog(
                         accent = Green,
                     )
                 }
+            }
             }
             Button(
                 onClick = onDismiss,

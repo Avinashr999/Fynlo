@@ -120,24 +120,10 @@ fun InterestIncomeScreen(
     val barColor  = Emerald500
     val lineColor = SemanticAmber
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Interest Income") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .padding(padding)
+                .padding(top = 8.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),

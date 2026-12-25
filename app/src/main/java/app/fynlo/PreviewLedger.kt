@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 /** Only for the isolated offline testing package. Never import or restore an existing book. */
 internal suspend fun FynloApplication.preparePreview() = withContext(Dispatchers.IO) {
-    check(packageName == "app.fynlo.preview.light2")
+    check(packageName == "app.fynlo.preview.light3")
     val prefs = getSharedPreferences("preview", 0)
     if (prefs.getBoolean("initialized", false)) return@withContext
     val today = LocalDate.now()
@@ -38,6 +38,7 @@ internal suspend fun FynloApplication.preparePreview() = withContext(Dispatchers
                 fromAcctId = "demo-cash", category = "Food", desc = "Sample lunch"))
         }
     }
+    UserPreferences.setDefaultCurrency(this@preparePreview, "INR")
     UserPreferences.setDarkMode(this@preparePreview, "light")
     UserPreferences.setSetupDone(this@preparePreview, true)
     UserPreferences.setOnboardingDone(this@preparePreview, true)
