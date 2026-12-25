@@ -1,0 +1,6 @@
+proof;Proof attached;Sample borrower>Attach>:1350>@picker>?Show roots|Show navigation drawer>?Downloads>@list>!PreviewProof.txt
+proof-delete;Proof removed;start>Sample borrower>+~text/plain>@file>!*#-1
+csv;2 imported;start>Menu>Settings>Backup & Export>Import Bank Statement (CSV)>:1200>@picker>?Show roots|Show navigation drawer>?Downloads>Demo.csv>:900>@mapping>!~Import 2 rows
+book-review;;start>Menu>Settings>Review & safety>Book check>@review>down
+expense;Expense saved;fresh>Expense>$=850>Select expense type>Food>!Save expense
+duplicate;;Expense>$=850>?Select expense type>?Food>down>@duplicate>down

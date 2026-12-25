@@ -70,7 +70,7 @@ public class Taps extends Instrumentation {
     say("swipe "+bounds+" "+reverse);
     long t=uptimeMillis();emit(t,0,x,a);
     for(int i=1;i<=11;i++){sleep(17);emit(t,2,x,a-2*span*i/11);}
-    sleep(95);emit(t,1,x,a-2*span);sleep(430);
+    sleep(95);emit(t,1,x,a-2*span);sleep(605);
   }
   Node match(String target){
     int index=0;
@@ -96,7 +96,7 @@ public class Taps extends Instrumentation {
         if(k==0 && j==1 && match("Wait")!=null&&pkg.equals("android")){tap(match("Wait"));sleep(800);}
         sleep(130);
       }
-      if(k==tries||prev.equals(nodes.toString()))break;
+      if(k==tries||(k>=2&&prev.equals(nodes.toString())))break;
       prev=nodes.toString();dump("seek "+q);swipe(false);
     }
     if(tries==0)return null;
@@ -113,8 +113,13 @@ public class Taps extends Instrumentation {
   }
   void enter(String target,String value)throws Exception{
     Node f=find(target,5);tap(f);sleep(320);
-    read();Node focused=null;for(Node n:nodes)if(n.edit&&n.obj.isFocused())focused=n;
+    read();Node focused=null;
+    if(f.edit) {
+      if(f.obj.refresh()) focused=f;
+      if(focused==null)focused=match(target);
+    }else for(Node n:nodes)if(n.edit&&n.obj.isFocused())focused=n;
     if(focused==null)focused=f;
+    if(focused.edit && !focused.obj.isFocused() && !focused.click){tap(focused);sleep(430);focused.obj.refresh();}
     Bundle a=new Bundle();a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
     if(!focused.obj.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,a))throw new Exception("text refused "+target);
     say("input "+value);sleep(260);
@@ -191,7 +196,7 @@ public class Taps extends Instrumentation {
       String target=(save||opt||assertion)?token.substring(1):token;
       Node n=find(target,opt?0:7); if(n==null)continue;
       if(!APP.equals(pkg) && !pkg.equals("com.google.android.documentsui") && !pkg.equals("com.android.documentsui"))throw new Exception("unexpected window "+pkg);
-      if(save)confirm(n,a[1]);else if(!assertion){tap(n);sleep(525);}
+      if(save)confirm(n,a[1]);else if(!assertion){tap(n);sleep(810);}
     }
     read();dump("END "+test);if(a[1].isEmpty())shot("end");
   }

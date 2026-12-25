@@ -52,6 +52,14 @@ adb shell wm size
 adb shell wm density
 adb install delivery/Fynlo-Preview-2.apk
 adb install probe.apk
+if [[ "$1" == files* ]]; then
+  printf 'Demo proof for UI testing' > PreviewProof.txt
+  printf 'Date,Description,Amount,Category\n2026-12-22,Taxi,-85,Transport\n2026-12-23,Fee,1700,Salary\n' > Demo.csv
+  for f in PreviewProof.txt Demo.csv; do
+    adb push "$f" /sdcard/Download/
+    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f"
+  done
+fi
 adb shell am start -W -n app.fynlo.preview.light2/app.fynlo.MainActivity
 sleep 5
 dir=/sdcard/Android/data/qa.fynlo.probe/files

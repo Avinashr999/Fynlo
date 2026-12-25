@@ -1,0 +1,10 @@
+interest;;Reports>:700>down>Interest Income
+month-close;Month closed;start>Menu>Settings>Review & safety>@open>Monthly close>@close>Earlier month>!Close Month
+month-reopen;Month reopened;start>Menu>Settings>Review & safety>Monthly close>Earlier month>$=Check receipt>!Reopen Month
+direct;Income recorded;start>Expense>Income>$=754>Select income type>Salary>!Save income
+undo;Last action undone;Menu>Settings>Review & safety>!Undo last money action
+source;Income recorded;start>Add>I earned>$=1234>~income type|Salary>Other Income|Other>!Save income
+source-review;Source checked;start>Reports>Financial review>Trace money>~Receipts to check>@receipts>!Mark source checked
+source-reopen;Returned to review;start>Reports>Financial review>Trace money>$=1234>!Return to review
+availability;Availability saved;start>Reports>Financial review>Financial health>~Set availability>~Sample index fund>!Locked#-1
+renewal;Changes saved and checked;start>Reports>Financial review>Loans and debts>Renewal>@choices>=~Agreed date:25-12-2026>=~Evidence:Renewed>Preview history note>!Back up and apply

@@ -1,0 +1,10 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>@rate>!Save changes
+loan-waiver;Interest waived;start>Sample borrower>More actions>Waive interest>@waive>$=1>!Waive Interest
+waiver-check;;start>Reports>Financial review>~item to review|Book checks|~items to review
+collect-principal;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Principal only>$#1=50>!~Record ₹
+collect-interest;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>!~Record ₹
+collect-both;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest and principal>$#1=50>!~Record ₹
+period;Collection period saved;start>Sample borrower>Change collection period>Today>!Apply period
+collect-settlement;Payment recorded;start>Sample borrower>Collect payment>Full settlement>!~Record ₹
+person;Contact saved;start>Menu>Contact Book>Add Contact>$=Sara>!Save contact
+lend;Loan added;start>Loans>~Add loan>$=2100>Borrower#-1>Sara>@choice>!Add loan
