@@ -1,0 +1,4 @@
+debt-rate;Debt updated;start>Loans>Owed>Sample lender>Edit>@rate>$#4=60>@changed>!Save changes
+olderRepayment;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>~interest (settled)>:400>@chosen>!~Pay ₹
+extraRepayment;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>Extra interest>:400>@chosen>!~Pay ₹
+advanceRepayment;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Interest only>$#1=1>Current interest>@options>Paid in advance>:400>@chosen>!~Pay ₹

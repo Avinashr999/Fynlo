@@ -1,0 +1,4 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>@rate>!Save changes
+olderReceipt;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>Current interest>@options>~interest (settled)>:400>@chosen>!~Record ₹
+extraReceipt;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>Current interest>@options>Extra interest>:400>@chosen>!~Record ₹
+advanceReceipt;Payment recorded;start>Sample borrower>:700>Collect payment>Select>Interest only>$#1=1>Current interest>@options>Paid in advance>:400>@chosen>!~Record ₹
