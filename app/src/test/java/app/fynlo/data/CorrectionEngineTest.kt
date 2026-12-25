@@ -211,9 +211,16 @@ class CorrectionEngineTest {
         }
         repeat(2) { repo.dao.mergeHistory(rows) }
         assertEquals(rows.reversed(), repo.dao.getAllNetWorthSnapshotsList())
-        val conflict = rows.last().copy(projectId = "parents")
+        // Two incompatible rows for one ledger and timestamp must roll back the entire batch.
+        val conflict = rows.last().copy(netWorth = 101.01, totalAssets = 111.01)
         assertTrue(runCatching { repo.dao.mergeHistory(listOf(rows.first().copy(createdAt = 2), conflict)) }.isFailure)
         assertEquals(rows.reversed(), repo.dao.getAllNetWorthSnapshotsList())
+        // A different ledger can legitimately have a different total on the same date.
+        val other = conflict.copy(projectId = "parents")
+        repeat(2) { repo.dao.mergeHistory(listOf(other)) }
+        assertEquals(other, repo.dao.getNetWorthSnapshotForDate(other.date, other.projectId))
+        assertEquals(rows.last(), repo.dao.getNetWorthSnapshotForDate(other.date, "personal"))
+        assertEquals(rows.size + 1, repo.dao.getAllNetWorthSnapshotsList().size)
         assertEquals(listOf(item), repo.dao.getAllTransactionsList())
         assertEquals(listOf(account), repo.dao.getAllAccountsList())
     }
