@@ -158,3 +158,44 @@ internal fun ProofPicker(label: String?, onSelected: (Triple<String, String, Str
         }
     }
 }
+
+/** Read-only choices keep the whole value accessible, including long account names. */
+@Composable
+internal fun LightChoiceRow(label: String, value: String, modifier: Modifier,
+    expanded: Boolean = false, date: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val symbol = when {
+        date -> Icons.Default.CalendarMonth
+        label.contains("account", true) || label.contains("bank", true) ||
+            label.contains("from", true) || label.contains("deposit", true) -> Icons.Default.AccountBalanceWallet
+        label.contains("borrower", true) || label.contains("lender", true) -> Icons.Default.Person
+        label.contains("interest", true) -> Icons.Default.Percent
+        else -> Icons.Default.Category
+    }
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.surface) {
+        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(symbol, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val stack = maxWidth < 224.dp || label.length + value.length > 31 ||
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f
+                if (stack) {
+                    Column {
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                        Text(value, Modifier.weight(1.1f), textAlign = TextAlign.End,
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                if (date) "Pick date" else null, Modifier.size(20.dp), tint = colors.primary)
+        }
+    }
+}

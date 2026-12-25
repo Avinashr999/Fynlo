@@ -14,6 +14,12 @@ import kotlinx.coroutines.withContext
 import app.fynlo.logic.monthEffects
 import app.fynlo.delegate.CorrectionState
 import app.fynlo.logic.CurrencyFormatter
+import app.fynlo.data.InterestChoice
+import app.fynlo.ui.components.LightGroup
+import app.fynlo.ui.components.LightPair
+import app.fynlo.ui.components.FormDialog
+import app.fynlo.ui.components.FormPrimaryButton
+import app.fynlo.logic.DateUtils
 
 @Composable
 internal fun CorrectionDialog(viewModel: FinanceViewModel) {
@@ -66,6 +72,48 @@ internal fun CorrectionDialog(viewModel: FinanceViewModel) {
                 return
             }
             val (rows, matches, summaries) = review.getOrThrow()
+            val choice = InterestChoice.values().firstOrNull { it.label == plan.title }
+            if (choice != null && matches.isEmpty() && rows.size == 1) {
+                val id = rows.keys.single()
+                val (a, b, periods) = summaries.getValue(id)
+                val code = plan.before.projects.find { it.id == id }?.currency ?: "INR"
+                val loan = plan.after.payments.singleOrNull { it !in plan.before.payments }
+                val debt = plan.after.debtPayments.singleOrNull { it !in plan.before.debtPayments }
+                if ((loan == null) != (debt == null) && periods.isEmpty() && id == ledger) {
+                    val name = loan?.name ?: requireNotNull(debt).name
+                    val amount = loan?.amount ?: requireNotNull(debt).amount
+                    val date = loan?.date ?: requireNotNull(debt).date
+                    val since = loan?.interestPeriodStartDate ?: requireNotNull(debt).interestPeriodStartDate
+                    val until = loan?.interestPeriodEndDate ?: requireNotNull(debt).interestPeriodEndDate
+                    fun money(x: Double) = CurrencyFormatter.exact(x, code)
+                    fun compare(x: Double, y: Double) = if (x == y) money(x) else money(x) + " → " + money(y)
+                    FormDialog("Confirm classification", delegate::dismiss,
+                        footer = {
+                            if (!privacy) FormPrimaryButton("Back up and apply", { delegate.approve(current) })
+                        }) {
+                        if (privacy) Text("Show balances to review this payment.") else {
+                            LightGroup {
+                                LightPair("Name", name)
+                                LightPair("Original payment", money(amount))
+                                LightPair("Payment date", DateUtils.formatToDisplay(date))
+                                LightPair("Interest", choice.label)
+                                if (since.isNotBlank()) LightPair("Period starts", DateUtils.formatToDisplay(since))
+                                if (until.isNotBlank()) LightPair("Period ends", DateUtils.formatToDisplay(until))
+                            }
+                            Text("Before and after", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.titleMedium)
+                            LightGroup {
+                                if (loan != null) LightPair("Loans receivable", compare(a.totalReceivables, b.totalReceivables))
+                                else LightPair("Debt payable", compare(a.totalDebtPrincipal + a.totalDebtInterest, b.totalDebtPrincipal + b.totalDebtInterest))
+                                LightPair("Net worth", compare(a.netWorth, b.netWorth))
+                                LightPair("Cash", compare(a.totalCash, b.totalCash))
+                            }
+                            Text("Fynlo will verify a local backup before saving. You can recover the original classification before your next edit.",
+                                Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    return
+                }
+            }
             var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
             val scroll = rememberScrollState()
             AlertDialog(

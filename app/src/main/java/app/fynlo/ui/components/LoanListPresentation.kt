@@ -10,7 +10,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -47,9 +50,9 @@ fun LoanLedgerRow(
     principal: String, interest: String, overdue: Boolean, onClick: () -> Unit,
     collectionsLabel: String = "",
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
-        .background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        .background(MaterialTheme.colorScheme.surface).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(name, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -70,5 +73,27 @@ fun LoanLedgerRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (accountLabel.isNotBlank()) Text(accountLabel, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun LoanListTools(filters: List<Pair<String, Int>>, selected: String, select: (String) -> Unit,
+    query: String, clear: () -> Unit, description: String, search: @Composable () -> Unit) {
+    var open by remember { mutableStateOf(query.isNotBlank()) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LoanFilterTabs(filters.map { (label, count) -> "$label  $count" },
+                filters.indexOfFirst { it.first == selected }.coerceAtLeast(0),
+                { select(filters[it].first) }, Modifier.weight(1f))
+            FilledTonalIconButton(onClick = {
+                if (open) clear()
+                open = !open
+            }, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(16.dp)) {
+                Icon(if (open) Icons.Default.Close else Icons.Default.Search,
+                    if (open) "Clear and close search" else description)
+            }
+        }
+        if (open) search()
     }
 }

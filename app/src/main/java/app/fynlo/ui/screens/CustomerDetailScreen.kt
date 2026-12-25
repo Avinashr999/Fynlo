@@ -528,21 +528,16 @@ val borrowers by viewModel.borrowers.collectAsState()
                         payable = false, settled = totalOutstanding <= 0.0,
                     )
                     val hiddenReview by viewModel.isPrivacyMode.collectAsState()
+                    val reviewStart = app.fynlo.logic.InterestPolicy.borrowerCurrentInterestStartDate(borrower, loanPayments)
                     if (!hiddenReview) loanPayments.forEach { payment ->
                         val part = app.fynlo.logic.InterestPolicy.paymentInterestAmount(payment)
                         if (app.fynlo.logic.InterestPolicy.isUnclearInterestPayment(payment.interestAllocationType, part) ||
                             app.fynlo.logic.InterestPolicy.isStaleCurrentPeriodInterest(payment.interestAllocationType,
-                                part, payment.interestPeriodStartDate, borrower.date)) {
-                            app.fynlo.ui.components.LightDisclosure("Review interest · " + DateUtils.formatToDisplay(payment.date)) {
-                                app.fynlo.ui.components.LightPair("Payment", CurrencyFormatter.exact(payment.amount, currencyCode, locale))
-                                app.fynlo.ui.components.LightPair("Interest", CurrencyFormatter.exact(part, currencyCode, locale))
-                                app.fynlo.ui.components.LightPair("Period starts", payment.interestPeriodStartDate
-                                    .takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "Unconfirmed")
-                                app.fynlo.ui.components.LightPair("Period ends", payment.interestPeriodEndDate
-                                    .takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "Unconfirmed")
-                                Text("Check the receipt against the loan dates. You can record a decision in Book Check without changing this payment.",
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                part, payment.interestPeriodStartDate, reviewStart)) {
+                            androidx.compose.runtime.key(payment.id) {
+                                app.fynlo.ui.components.HistoricalInterest(viewModel, currencyCode, reviewStart, loan = payment)
                             }
+
                         }
                     }
             if (totalOutstanding > 0) {

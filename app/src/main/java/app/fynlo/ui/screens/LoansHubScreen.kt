@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -145,7 +147,7 @@ fun LoansHubScreen(
     val hubTopContent: @Composable () -> Unit = {
         app.fynlo.ui.components.LoanFilterTabs(
             options = listOf("Lent", "Owed"), selectedIndex = tab, onSelected = { tab = it },
-            modifier = Modifier.padding(bottom = 12.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         LoansReadableSummary(
             countLabel = if (tab == 0) "borrowers" else "debts",
@@ -158,13 +160,17 @@ fun LoansHubScreen(
             interestValue = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(interestAmount, currencyCode, locale),
             interestColor = MaterialTheme.colorScheme.onSurface,
         )
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { if (tab == 0) showAddLoanDialog = true else showAddDebtDialog = true },
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                shape = RoundedCornerShape(16.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(if (tab == 0) "+ Add loan" else "+ Add debt")
             }
             FilledTonalButton(onClick = if (tab == 0) onCalculator else onNavigateToPayoffPlan, shape = RoundedCornerShape(16.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(if (tab == 0) "EMI calculator" else "Payoff plan") }
+            IconButton(onClick = onNavigateToCalendar) {
+                Icon(Icons.Default.CalendarMonth, "Collection calendar", tint = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 
@@ -209,7 +215,7 @@ private fun LoansReadableSummary(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -233,7 +239,7 @@ private fun LoansReadableSummary(
                 }
             }
             Text(total, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LoanMoneyStat(
                     label = principalLabel,
@@ -260,12 +266,12 @@ private fun LoanMoneyStat(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 64.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 label,

@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 /** Only for the isolated offline testing package. Never import or restore an existing book. */
 internal suspend fun FynloApplication.preparePreview() = withContext(Dispatchers.IO) {
-    check(packageName == "app.fynlo.preview.light4")
+    check(packageName == "app.fynlo.preview.light5")
     val prefs = getSharedPreferences("preview", 0)
     if (prefs.getBoolean("initialized", false)) return@withContext
     val today = LocalDate.now()
@@ -36,6 +36,26 @@ internal suspend fun FynloApplication.preparePreview() = withContext(Dispatchers
                 invested = 15000.0, currentVal = 15000.0, date = prior), "Demo Bank", accountId = "demo-bank")
             repository.insertTransaction(Transaction("demo-food", day, "Expense", 240.0, fromAcct = "Demo Cash",
                 fromAcctId = "demo-cash", category = "Food", desc = "Sample lunch"))
+
+            // Isolated examples of older receipts with no period metadata. The normal Demo
+            // project and all its balances remain independent of these transactions.
+            val lab = "period-samples"
+            val bank = "Sample bank"
+            val start = today.minusDays(14).toString()
+            val paid = today.minusDays(3).toString()
+            repository.insertProject(Project(lab, "Interest review", createdAt = day, updatedAt = now,
+                description = "Sample payments for Book Check"))
+            repository.upsertAccount(Account("sample-account", bank, "Bank", 0.0, projectId = lab, updatedAt = now, createdAt = now))
+            repository.insertTransaction(Transaction("sample-funds", start, "Income", 30000.0, toAcct = bank,
+                toAcctId = "sample-account", category = "Salary", desc = "Sample income", projectId = lab))
+            repository.insertBorrowerWithSource(Borrower("sample-receivable", "Mira", amount = 20000.0, rate = 12.0,
+                date = start, projectId = lab), bank)
+            repository.insertDebtWithDestination(Debt("sample-payable", "Ravi", amount = 12000.0, rate = 12.0,
+                date = start, projectId = lab), bank)
+            repository.insertPaymentWithDest(Payment("old-collection", "sample-receivable", "Mira", paid,
+                "Interest Only", 50.0, interest = 50.0, projectId = lab), bank)
+            repository.insertDebtPaymentWithSource(DebtPayment("old-repayment", "sample-payable", "Ravi", paid,
+                "Interest Only", 240.0, interest = 240.0, projectId = lab), bank)
         }
     }
     UserPreferences.setDefaultCurrency(this@preparePreview, "INR")

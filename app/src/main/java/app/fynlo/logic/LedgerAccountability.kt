@@ -183,10 +183,11 @@ object LedgerAccountability {
             if (abs(paymentTotal - borrower.paid) > 0.01) {
                 addIssue(LedgerIssueSeverity.CRITICAL, "Loan payment total mismatch", "${borrower.name} paid total does not match payment rows.", "loan", borrower.id)
             }
+            val borrowerPeriod = InterestPolicy.borrowerCurrentInterestStartDate(borrower, borrowerPayments)
             val unclearBorrowerInterestPayments = borrowerPayments.filter {
                 val interest = borrowerInterestForPaidTotal(it)
                 InterestPolicy.isUnclearInterestPayment(it.interestAllocationType, interest) ||
-                    InterestPolicy.isStaleCurrentPeriodInterest(it.interestAllocationType, interest, it.interestPeriodStartDate, borrower.date)
+                    InterestPolicy.isStaleCurrentPeriodInterest(it.interestAllocationType, interest, it.interestPeriodStartDate, borrowerPeriod)
             }
             if (unclearBorrowerInterestPayments.isNotEmpty()) {
                 addIssue(
@@ -283,10 +284,11 @@ object LedgerAccountability {
                         )
                     }
                 }
+            val debtPeriod = InterestPolicy.debtCurrentInterestStartDate(debt, debtRows)
             val unclearDebtInterestPayments = debtRows.filter {
                 val interest = debtInterestForPaidTotal(it)
                 InterestPolicy.isUnclearInterestPayment(it.interestAllocationType, interest) ||
-                    InterestPolicy.isStaleCurrentPeriodInterest(it.interestAllocationType, interest, it.interestPeriodStartDate, debt.date)
+                    InterestPolicy.isStaleCurrentPeriodInterest(it.interestAllocationType, interest, it.interestPeriodStartDate, debtPeriod)
             }
             if (unclearDebtInterestPayments.isNotEmpty()) {
                 addIssue(

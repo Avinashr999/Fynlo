@@ -1,6 +1,6 @@
 ﻿package app.fynlo.ui.components
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,17 +34,6 @@ fun DatePickerField(
 ) {
     var showPicker by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
-    val interactionSource = remember { MutableInteractionSource() }
-
-    LaunchedEffect(interactionSource) {
-        interactionSource.interactions.collect { interaction ->
-            if (interaction is PressInteraction.Release) {
-                focusManager.clearFocus(force = true)
-                showPicker = true
-            }
-        }
-    }
-
     // Parse current value to populate the picker
     val initialMillis = remember(value) {
         runCatching {
@@ -68,6 +57,8 @@ fun DatePickerField(
         }
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
+            shape = RoundedCornerShape(24.dp),
+            colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { millis ->
@@ -90,53 +81,24 @@ fun DatePickerField(
                 }
             }
         ) {
-            DatePicker(state = state)
+            DatePicker(state = state, colors = DatePickerDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                selectedDayContainerColor = MaterialTheme.colorScheme.primary,
+                selectedDayContentColor = MaterialTheme.colorScheme.onPrimary))
         }
     }
 
-    OutlinedTextField(
-        value         = value,
-        onValueChange = {},
-        label         = { Text(if (optional) "$label (optional)" else label) },
-        trailingIcon  = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                if (optional && value.isNotBlank()) {
-                    IconButton(onClick = { onValueChange("") }) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear date",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                IconButton(onClick = { showPicker = true }) {
-                    Icon(
-                        Icons.Default.CalendarMonth,
-                        contentDescription = "Pick date",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        LightChoiceRow(if (optional) "$label (optional)" else label,
+            value.ifBlank { if (optional) "None" else "Select date" },
+            Modifier.weight(1f).clickable {
+                focusManager.clearFocus(force = true)
+                showPicker = true
+            }, date = true)
+        if (optional && value.isNotBlank()) {
+            IconButton(onClick = { onValueChange("") }) {
+                Icon(Icons.Default.Close, "Clear date", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        readOnly      = true,
-        singleLine    = true,
-        interactionSource = interactionSource,
-        modifier      = modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        colors        = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor   = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            focusedBorderColor      = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-            focusedLabelColor       = MaterialTheme.colorScheme.primary,
-            unfocusedLabelColor     = MaterialTheme.colorScheme.onSurfaceVariant,
-            cursorColor             = MaterialTheme.colorScheme.primary
-        ),
-        placeholder   = { Text("DD-MM-YYYY") }
-    )
+        }
+    }
 }

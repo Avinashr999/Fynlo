@@ -1522,7 +1522,7 @@ fun SettingsScreen(
         if (showResetWarning) {
             FynloConfirmDialog(
                 title = "Reset preview data?",
-                message = "This permanently clears transactions, loans, debts, investments, accounts, budgets and goals in Fynlo Preview 4. Your main Fynlo app stays unchanged.",
+                message = "This permanently clears transactions, loans, debts, investments, accounts, budgets and goals in Fynlo Preview 5. Your main Fynlo app stays unchanged.",
                 confirmText = "Reset preview",
                 destructive = true,
                 onDismiss = { showResetWarning = false },

@@ -53,7 +53,7 @@ fun AddTransactionDialog(
     rememberLastCategory: suspend (Boolean) -> String?= { null },
     onRecordCategory: (Boolean, String) -> Unit = { _, _ -> },
     // 3.2.59 - orphan-account bug fix. Before this, the Bank / Investment /
-    // Debts source chip surfaced a free-text "Which bank?" input. Users
+    // Debts source chip surfaced a free-text "Bank account" input. Users
     // could type "hdfc" while their account was named "HDFC Bank"; the
     // transaction saved fine, but `dao.updateAccountBalance(name=hdfc, ...)`
     // matched zero rows so the balance never changed. The transaction
@@ -234,7 +234,7 @@ fun AddTransactionDialog(
                 }
                 LightGroup {
                 FynloChoiceDropdown(
-                    label = "Choose category",
+                    label = "Category",
                     options = categories,
                     selected = selectedCategory,
                     onPick = { selectedCategory = it },
@@ -256,10 +256,10 @@ fun AddTransactionDialog(
                     },
                 )
                 val sourceLabel = when (selectedSrc) {
-                    "Cash" -> "Which cash account?"
-                    "Bank" -> "Which bank?"
-                    "Investment" -> "Which investment?"
-                    "Debts" -> "Which debt / loan?"
+                    "Cash" -> "Cash account"
+                    "Bank" -> "Bank account"
+                    "Investment" -> "Investment account"
+                    "Debts" -> "Loan or debt"
                     "Custom" -> "Custom source name"
                     else -> ""
                 }
@@ -490,26 +490,8 @@ private fun SourceDropdown(
             expanded = expanded,
             onExpandedChange = { expanded = !expanded },
         ) {
-            OutlinedTextField(
-                value         = selected.ifBlank { options.firstOrNull().orEmpty() },
-                onValueChange = {},
-                readOnly      = true,
-                label         = { Text(label) },
-                trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                singleLine    = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                modifier      = Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                    .fillMaxWidth(),
-                colors        = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor   = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor      = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor    = androidx.compose.ui.graphics.Color.Transparent,
-                    focusedLabelColor       = MaterialTheme.colorScheme.primary,
-                    cursorColor             = MaterialTheme.colorScheme.primary
-                )
-            )
+            LightChoiceRow(label, selected.ifBlank { options.firstOrNull().orEmpty() },
+                Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true), expanded)
             ExposedDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
