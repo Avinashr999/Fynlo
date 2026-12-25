@@ -1511,9 +1511,9 @@ fun SettingsScreen(
         // Confirmation warning - shown after the PIN gate (if any).
         if (showResetWarning) {
             FynloConfirmDialog(
-                title = "Reset All Data-",
-                message = "This will permanently delete ALL your data - transactions, loans, debts, investments, accounts, budgets and goals. This cannot be undone.",
-                confirmText = "Yes, Reset Everything",
+                title = "Reset preview data?",
+                message = "This permanently clears transactions, loans, debts, investments, accounts, budgets and goals in Fynlo Preview 2. Your main Fynlo app stays unchanged.",
+                confirmText = "Reset preview",
                 destructive = true,
                 onDismiss = { showResetWarning = false },
                 onConfirm = {

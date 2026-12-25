@@ -48,7 +48,7 @@ import app.fynlo.ui.theme.*
  *   Replaces the prior 6M Income / 6M Expense / Net Saved 3-chip row.
  * - **#5** Projection - 3 ghost bars at lower opacity at the right of the
  *   chart, sized via linear regression of the historical 12 months. Months
- *   labelled with a leading "?" so they're visually distinct.
+ *   grouped in threes with a lighter forecast section.
  * - **#6** CSV export button (top-right of the hero block) - shares a CSV
  *   of `Month,Income,Expense,Net` for the 12 historical months.
  */
@@ -106,7 +106,7 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
         (1..3).map { off ->
             val d = today.plusMonths(off.toLong())
             Triple(
-                "?${d.format(DateTimeFormatter.ofPattern("MMM"))}",
+                d.format(DateTimeFormatter.ofPattern("MMM")),
                 incProj[off - 1],
                 expProj[off - 1]
             )
@@ -269,7 +269,7 @@ fun MonthlySummaryScreen(viewModel: FinanceViewModel) {
 
             Spacer(Modifier.height(20.dp))
             Text(
-                "Month?by-Month Breakdown",
+                "Monthly breakdown",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
             Spacer(Modifier.height(8.dp))
@@ -379,12 +379,13 @@ private fun MonthlyBarChart(
         Row(
             Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp),
         ) {
-            series.forEachIndexed { i, (label, _, _) ->
-                val isProj = i >= historicalN
+            // Centre one date below each group so narrow phones retain complete names.
+            series.chunked(3).forEachIndexed { group, entries ->
+                val isProj = group * 3 >= historicalN
                 Text(
-                    label,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                    color = if (isProj) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    entries[entries.size / 2].first,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isProj) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center,

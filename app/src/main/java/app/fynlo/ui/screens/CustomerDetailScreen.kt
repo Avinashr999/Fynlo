@@ -550,10 +550,11 @@ val borrowers by viewModel.borrowers.collectAsState()
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    }
-                    app.fynlo.ui.theme.LedgerPanel {
-                        DetailHeading("Collections")
-                        Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                app.fynlo.ui.theme.LedgerPanel {
+                    DetailHeading("Collections")
+                    Spacer(Modifier.height(8.dp))
                     StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
                     StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
                     if (!hideCollections) {
@@ -565,8 +566,8 @@ val borrowers by viewModel.borrowers.collectAsState()
                     }
                     Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
                 }
+                Spacer(Modifier.height(16.dp))
                 app.fynlo.ui.theme.LedgerPanel {
                     DetailHeading("Loan details")
                     Spacer(Modifier.height(8.dp))

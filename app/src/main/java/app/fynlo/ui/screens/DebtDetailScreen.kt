@@ -232,10 +232,11 @@ fun DebtDetailScreen(
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    }
-                    app.fynlo.ui.theme.LedgerPanel {
-                        DetailHeading("Debt details")
-                        Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                app.fynlo.ui.theme.LedgerPanel {
+                    DetailHeading("Debt details")
+                    Spacer(Modifier.height(8.dp))
                     if (receivedInto.isNotBlank()) StatementLine("Received into", receivedInto)
                     if (debt.notes.isNotBlank()) StatementLine("Purpose", debt.notes)
                     StatementLine("Taken date", DateUtils.formatToDisplay(debt.date))

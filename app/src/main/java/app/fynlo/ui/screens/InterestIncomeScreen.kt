@@ -293,7 +293,7 @@ fun InterestIncomeScreen(
 
             // ── Monthly breakdown table ──────────────────────────────────────
             Text(
-                "Month?by-Month Breakdown",
+                "Monthly breakdown",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
 

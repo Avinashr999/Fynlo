@@ -81,7 +81,10 @@ jobs:
         with:
           cache-read-only: true
       - name: Run ledger and UI regression suite
-        run: bash gradlew :app:testProdDebugUnitTest --no-daemon --build-cache
+        run: |
+          # Use the Central mirror for the large Robolectric test runtime in this job only.
+          sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
+          bash gradlew :app:testProdDebugUnitTest --no-daemon --build-cache
       - name: Check test totals
         run: |
           python3 - <<'PY'

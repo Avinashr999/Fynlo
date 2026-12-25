@@ -854,7 +854,7 @@ private fun PrepaymentWhatIfSection(
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("What if I prepay-",
+                    Text("What if I prepay?",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text("Months saved + interest saved at a faster pace",
                         style = MaterialTheme.typography.labelSmall,

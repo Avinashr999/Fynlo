@@ -68,7 +68,7 @@ fun AboutScreen() {
         Spacer(Modifier.height(20.dp))
 
         // ── Feature highlights ───────────────────────────────────────────────
-        Text("What Fynlo Ledger Does",
+        Text("In this preview",
             style    = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(bottom = 10.dp))
 
@@ -78,8 +78,8 @@ fun AboutScreen() {
             Icons.Default.CreditCard        to "Track debts you owe to others",
             Icons.AutoMirrored.Filled.TrendingUp to "Monitor investments and growth",
             Icons.Default.PieChart          to "Set budgets and track spending",
-            Icons.Default.Assessment        to "Reports: Profit & Loss, net worth, cash flow",
-            Icons.Default.CloudDone         to "Auto-backup with Google cloud sync",
+            Icons.Default.Assessment        to "Profit and loss, net worth and cash flow reports",
+            Icons.Default.CloudOff          to "Offline demo · Cloud sync disabled",
             Icons.Default.Lock              to "PIN + biometric app lock"
         )
 
