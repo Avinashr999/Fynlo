@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 
 /** Only for the isolated offline testing package. Never import or restore an existing book. */
 internal suspend fun FynloApplication.preparePreview() = withContext(Dispatchers.IO) {
-    check(packageName == "app.fynlo.preview.light6round")
+    check(packageName == "app.fynlo.preview.light6paisa")
     val prefs = getSharedPreferences("preview", 0)
     if (prefs.getBoolean("initialized", false)) return@withContext
     val today = LocalDate.now()

@@ -163,19 +163,44 @@ class InterestReviewTest {
         }
     }
 
-    @Test fun onePaiseCanBeClassifiedAndAppliedToBothBooks() = runBlocking {
+    @Test fun originalInterestThresholdAppliesToEachReceiptOnBothBooks() = runBlocking {
         seed()
-        val p = repo.dao.getPaymentById(received.id)!!.copy(amount=.01,interest=.01)
-        val q = repo.dao.getDebtPaymentById(repaid.id)!!.copy(amount=.01,interest=.01)
-        assertTrue(P.isUnclearInterestPayment(P.UNKNOWN_REVIEW,.01))
-        assertTrue(P.isStaleCurrentPeriodInterest(P.CURRENT_PERIOD_INTEREST,.01,first.toString(),start))
-        assertFalse(P.isUnclearInterestPayment(P.UNKNOWN_REVIEW,0.0))
-        assertEquals(.01,P.borrowerSnapshot(loan,listOf(p)).interestBreakdown.unclearInterest,.0001)
-        assertEquals(.01,P.debtSnapshot(debt,listOf(q)).interestBreakdown.unclearInterest,.0001)
-        val pc=p.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST,interestPeriodStartDate=start)
-        val qc=q.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST,interestPeriodStartDate=start)
-        assertEquals(P.borrowerSnapshot(loan,emptyList()).interestDue-.01,P.borrowerSnapshot(loan,listOf(pc)).interestDue,.0001)
-        assertEquals(P.debtSnapshot(debt,emptyList()).interestDue-.01,P.debtSnapshot(debt,listOf(qc)).interestDue,.0001)
+        val p = repo.dao.getPaymentById(received.id)!!
+        val q = repo.dao.getDebtPaymentById(repaid.id)!!
+        val baseLoan = P.borrowerSnapshot(loan, emptyList()).interestDue
+        val baseDebt = P.debtSnapshot(debt, emptyList()).interestDue
+        for (amount in listOf(0.0, 0.01, 0.02, 1.0)) {
+            val recognised = amount > 0.01
+            val applied = if (recognised) amount else 0.0
+            assertEquals(recognised, P.isUnclearInterestPayment(P.UNKNOWN_REVIEW, amount))
+            assertEquals(recognised, P.isUnclearInterestPayment("", amount))
+            assertEquals(recognised, P.isStaleCurrentPeriodInterest(P.CURRENT_PERIOD_INTEREST, amount, first.toString(), start))
+            assertEquals(recognised, P.isCurrentPeriodInterestPayment(P.ADVANCE_INTEREST, amount, start, start))
+            val a = p.copy(amount=amount, interest=amount)
+            val b = q.copy(amount=amount, interest=amount)
+            assertEquals(applied, P.borrowerSnapshot(loan, listOf(a)).interestBreakdown.unclearInterest, .0001)
+            assertEquals(applied, P.debtSnapshot(debt, listOf(b)).interestBreakdown.unclearInterest, .0001)
+            val pc = a.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST, interestPeriodStartDate=start)
+            val qc = b.copy(interestAllocationType=P.CURRENT_PERIOD_INTEREST, interestPeriodStartDate=start)
+            val collection = P.borrowerSnapshot(loan, listOf(pc))
+            val repayment = P.debtSnapshot(debt, listOf(qc))
+            assertEquals(baseLoan - applied, collection.interestDue, .0001)
+            assertEquals(baseDebt - applied, repayment.interestDue, .0001)
+            assertEquals(amount, collection.interestBreakdown.totalInterestPaid, .0001)
+            assertEquals(amount, repayment.interestBreakdown.totalInterestPaid, .0001)
+        }
+    }
+
+    @Test fun onePaisaDoesNotMoveTheHistoricalInterestCutoffOnEitherSide() {
+        val after = LocalDate.parse(date).plusDays(1).toString()
+        for ((amount, expected) in listOf(0.01 to start, 0.02 to after)) {
+            val p = received.copy(amount=amount, interest=amount, interestAllocationType=P.OLD_PERIOD_INTEREST,
+                interestPeriodStartDate=start, interestPeriodEndDate=date)
+            val q = repaid.copy(amount=amount, interest=amount, interestAllocationType=P.OLD_PERIOD_INTEREST,
+                interestPeriodStartDate=start, interestPeriodEndDate=date)
+            assertEquals(expected, P.borrowerCurrentInterestStartDate(loan, listOf(p)))
+            assertEquals(expected, P.debtCurrentInterestStartDate(debt, listOf(q)))
+        }
     }
 
     @Test fun historicalPeriodDatesAndLimits() {
