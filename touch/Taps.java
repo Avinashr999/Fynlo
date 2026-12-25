@@ -230,6 +230,24 @@ public class Taps extends Instrumentation {
       }
       if(token.equals("start")||token.equals("fresh")){launch(token.equals("fresh"));continue;}
       if(token.equals("back")){back();continue;}
+      if(token.equals("pageUp")) {
+        read();
+        if(!APP.equals(pkg))throw new Exception("Unexpected window "+pkg);
+        for(Node v:nodes)if(v.scroll&&v.box.height()>h/7){
+          say("Previous page: "+v.obj.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD));
+          break;
+        }
+        sleep(790);continue;
+      }
+      if(token.equals("acceptExcess")){
+        read();
+        Node label=match("I checked the amount and allocation");
+        Node target=null;
+        if(label!=null && APP.equals(pkg))for(Node v:nodes)
+          if(v.click && v.box.centerX()<label.box.centerX() && Math.abs(v.box.centerY()-label.box.centerY())<30)target=v;
+        if(target==null)throw new Exception("Excess review control missing");
+        tap(target);sleep(810);continue;
+      }
       if(token.equals("down")||token.equals("up")){read();swipe(token.equals("up"));continue;}
       if(token.startsWith(":")){sleep(Integer.parseInt(token.substring(1)));continue;}
       if(token.startsWith("@")){sleep(180);read();dump("VIEW "+token);shot("view"+(++pic)+token.substring(1));continue;}

@@ -11,7 +11,8 @@ apksigner verify delivery/Fynlo-Preview-6.apk
 api=35
 if [[ "$1" == android17* ]]; then
   sdkmanager --list > "$out/images.txt"
-  if grep -q 'system-images;android-37;google_apis;x86_64' "$out/images.txt"; then api=37
+  if grep -q "system-images;android-37.0;google_apis;x86_64" "$out/images.txt"; then api=37.0
+  elif grep -q "system-images;android-37;google_apis;x86_64" "$out/images.txt"; then api=37
   elif grep -q 'system-images;android-36;google_apis;x86_64' "$out/images.txt"; then api=36; fi
 fi
 image="system-images;android-$api;google_apis;x86_64"
