@@ -327,10 +327,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
     // guarding both the dock and any foreground sheet against stale amounts.
     val visibleReceipt = currentReceipt?.takeIf { it.visibleIn(visibleLedger, privacy.value) }
     val receipt = if (layers.isEmpty()) visibleReceipt else null
-    val entryDatePattern by remember(context) { app.fynlo.data.UserPreferences.dateFormat(context) }
-        .collectAsState(initial = app.fynlo.logic.DateUtils.DEFAULT_COMPACT_PATTERN)
+    val entryDatePattern by remember(context) { UserPreferences.dateFormat(context) }
+        .collectAsState(initial = "dd-MM-yyyy")
     androidx.compose.runtime.CompositionLocalProvider(
-        app.fynlo.ui.components.LocalEntryDatePattern provides entryDatePattern,
+        LocalEntryDatePattern provides entryDatePattern,
         LocalReceiptLayer provides ReceiptLayer(layers, visibleReceipt, navCurrencyCode)
     ) {
     // Dialog Triggering
