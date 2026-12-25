@@ -1,0 +1,40 @@
+name: Recheck signed preview and companion
+on:
+  push:
+    branches: [codex/fynlo-preview-4]
+    paths: ['.github/workflows/verify-shipped.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Fynlo-Preview-4
+          run-id: 51805036219
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-companion
+          path: app/build/outputs/apk/androidTest/prod/debug/
+          run-id: 51805036219
+          github-token: ${{ github.token }}
+      - name: Verify the same APK and retest on a fresh device
+        run: |
+          (cd delivery && sha256sum -c ../checks/SHA256SUMS)
+          python3 preview/verify.py
+          bash preview/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-check
+          path: |
+            phone-check/
+            checks/SHA256SUMS
+          retention-days: 2
