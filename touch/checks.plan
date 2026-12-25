@@ -1,0 +1,5 @@
+loan-edit;Loan updated;Sample borrower>Edit>$#3=48>!Save changes
+loan-waiver;Interest waived;start>Sample borrower>More actions>Waive interest>$=20>!Waive Interest#-1
+reduce;Loan updated;start>Sample borrower>Edit>$#3=1>!Save changes
+waiver-check;Waiver verified;start>Reports>Financial review>~item to review|Book checks|~items to review>~Intentional waiver>!~Verify waiver
+direct;Income recorded;start>Add>~Type an entry>$=Received 850 salary>~Received in>Demo Cash>@entry>?~Category · Choose>?Salary>Preview impact>!Save income

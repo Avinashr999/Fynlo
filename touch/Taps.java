@@ -63,7 +63,20 @@ public class Taps extends Instrumentation {
   }
   void tap(Node n){
     int x=n.box.centerX(),y=n.box.centerY(); long t=uptimeMillis();
-    say("tap "+n);emit(t,0,x,y);sleep(45);emit(t,1,x,y);
+    say("tap "+n);
+    if(pkg.endsWith(".documentsui")&&(n.text.equals("Demo.csv")||n.text.equals("PreviewProof.txt"))){
+      try{
+        shell("input tap "+x+" "+y);
+        sleep(420);
+        if(n.obj.refresh() && n.obj.isVisibleToUser()){
+          AccessibilityNodeInfo row=n.obj;
+          while(row!=null&&!row.isClickable())row=row.getParent();
+          if(row!=null) say("picker row "+row.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+        }
+        return;
+      } catch(Exception failure){say(failure.toString());}
+    }
+    emit(t,0,x,y);sleep(45);emit(t,1,x,y);
   }
   void swipe(boolean reverse){
     Rect bounds=new Rect(0,h/6,w,h*5/6);
