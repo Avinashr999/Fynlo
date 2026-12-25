@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [planA, planB, design]
+        plan: [loan, debt, asset]
     steps:
       - uses: actions/checkout@v4
         with:

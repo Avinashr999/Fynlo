@@ -1,0 +1,12 @@
+loan-edit;Loan updated;Sample borrower>@statement>Edit>@edit>$#-1=36>@value>!Save changes
+period;Collection period saved;start>Sample borrower>Change collection period>Today>!Apply period
+collect-principal;Payment recorded;start>Sample borrower>Collect payment>@form>Select|Payment for>Principal only>$=50>!~Record ₹
+collect-interest;Payment recorded;start>Sample borrower>Collect payment>Select|Payment for>Interest only>$=1>!~Record ₹
+collect-both;Payment recorded;start>Sample borrower>Collect payment>Select|Payment for>Interest and principal>$=50>!~Record ₹
+collect-settlement;Payment recorded;start>Sample borrower>Collect payment>Full settlement>!~Record ₹
+default;Loan status updated;fresh>Sample borrower>More actions>@menu>Mark NPA>!Mark NPA
+restore;Loan restored;start>Loans>Sample borrower>More actions>Restore active>!Restore
+writeoff;Loan written off;start>Sample borrower>More actions>Write off>!Write off
+loan-delete;Loan deleted;fresh>Sample borrower>More actions>Delete>!Delete
+person;Contact saved;fresh>Menu>Contact Book>Add Contact>$=Riya>!Save contact
+lend;Loan added;start>Loans>~Add loan>@new>$=2500>Select from contacts>Riya>@more>!Add loan

@@ -1,0 +1,8 @@
+debt-edit;Debt updated;Loans>Owed>@hub>Sample lender>@statement>Edit>@edit>$#-1=36>@value>!Save changes
+debt-principal;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>@form>Select|Payment for>Principal only>$=50>!~Pay ₹
+debt-interest;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select|Payment for>Interest only>$=1>!~Pay ₹
+debt-both;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select|Payment for>Interest and principal>$=50>!~Pay ₹
+external;;start>Loans>Owed>Sample lender>External payment or waiver
+debt-settlement;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Full settlement>!~Pay ₹
+debt-delete;Debt deleted;fresh>Loans>Owed>Sample lender>More actions>Delete>!Delete
+borrow;Debt added;start>Loans>Owed>~Add debt>@new>$=4500>?Type lender name manually instead>$#1=Rohit>@more>!Add debt

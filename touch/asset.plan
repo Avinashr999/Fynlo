@@ -1,0 +1,9 @@
+valuation;Valuation saved;Invest>@portfolio>Actions for Sample index fund>@menu>Update value>$=15800>!Save valuation
+valuehistory;;start>Invest>Actions for Sample index fund>Valuation history
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>@withdraw>$=1200>~Credit to>Demo Bank>Preview impact>!Back up and apply
+asset-edit;Investment updated;start>Invest>Actions for Sample index fund>Edit>@edit>$=Demo fund>!Update
+asset;Investment added;start>Invest>~Add investment>@add>$=My Fund>$#1=1000>@filled>!Save investment
+asset-existing-debt;Investment added;start>Invest>~Add investment>$=FundB>$#1=1200>From account>Existing loan>~Which loan funded this>~Sample lender>!Save investment
+asset-debt;;start>Invest>~Add investment>$=New Fund>$#1=1000>From account>@sources>Existing loan
+split;;start>Invest>Split funding>@form>down
+delete;;start>Invest>~Actions for>Delete mistaken entry
