@@ -44,8 +44,6 @@ jobs:
             mkdir -p "$name/app/src/androidTest/java/app/fynlo/qa"
             cp candidate/qa-upgrade/InstallUpgradeTest.kt "$name/app/src/androidTest/java/app/fynlo/qa/"
           done
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          (sdkmanager 'system-images;android-35;google_apis;x86_64' emulator platform-tools >/tmp/avd.log 2>&1) </dev/null >/dev/null 2>&1 &
       - name: Build original app and test companion
         working-directory: original
         run: bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache

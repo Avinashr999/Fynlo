@@ -8,6 +8,7 @@ if [ -e /dev/kvm ] && [ ! -w /dev/kvm ]; then
     sudo setfacl -m "u:$(id -un):rw" /dev/kvm || sudo chown "$(id -u)" /dev/kvm
 fi
 sdkmanager "platform-tools" "emulator" "$image" >phone-check/sdk.log
+test -s "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/kernel-ranchu"
 export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
