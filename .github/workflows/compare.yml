@@ -1,0 +1,63 @@
+name: Matched ledger comparison
+on:
+  push:
+    branches: [codex/fynlo-preview-6]
+    paths: ['comparison/**', '.github/workflows/compare.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: original, rev: ee929e6abbb8962e849ee90786de21492f6be15f }
+          - { label: preview6, rev: c55017639af2b88276043f3a26a0030694b84d31 }
+          - { label: revised, rev: d51b6eb66b9cb481254145e5d0a2b32ab680588b }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.rev }}
+          path: subject
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Verify checkout and run the shared local database and calculation cases
+        working-directory: subject
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+          COMPARISON_OUT: ${{ github.workspace }}/results/metrics.tsv
+        run: |
+          set -eu
+          mkdir -p ../results
+          git rev-parse HEAD | tee ../results/revision.txt
+          test "$(git rev-parse HEAD)" = "${{ matrix.rev }}"
+          sha256sum ../harness/comparison/SideBySideTest.kt >../results/test-sha.txt
+          screen=app/src/main/java/app/fynlo/ui/components/PaymentDialog.kt
+          call=$(grep -oE 'CurrencyFormatter\.(paymentInput|wholeRupeesInput)\(interestOutstanding\)' "$screen" | cut -d. -f2 | cut -d'(' -f1 | sort -u)
+          case "$call" in paymentInput|wholeRupeesInput) echo "$call" | tee ../results/input-call.txt ;; *) exit 1 ;; esac
+          sed "s/AMOUNT_CALL/$call/g" ../harness/comparison/SideBySideTest.kt >app/src/test/java/app/fynlo/data/SideBySideTest.kt
+          sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
+          bash gradlew :app:testProdDebugUnitTest --tests 'app.fynlo.data.SideBySideTest' --no-daemon --build-cache
+          test -s "$COMPARISON_OUT"
+          wc -l "$COMPARISON_OUT"
+      - if: failure()
+        run: |
+          grep -hE 'failure message|Caused by:|at app.fynlo' subject/app/build/test-results/*/TEST-*SideBySideTest*.xml |head -20 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: matched-${{ matrix.label }}
+          path: results/
+          retention-days: 3
