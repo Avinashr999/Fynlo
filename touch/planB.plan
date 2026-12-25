@@ -1,0 +1,13 @@
+expense;Expense saved;Expense>$=640>Select expense type>Fuel>!Save expense
+income;Income recorded;start>Expense>Income>$=2500>Select income type>Salary>!Save income
+transfer;Transfer recorded;start>Transfer>$#-1=90>!Transfer balance
+cash;;start>Demo Cash>@statement>Edit account
+account;Account added;start>Add Account>$=Testing>!Save Account
+editacc;;start>Accounts>@accounts>Testing
+bank;;start>Demo Bank>@statement>Reconcile account
+history;;start>Menu>Transaction history>@history>~Fuel
+expenses;;start>Expenses
+reports;;start>Reports>@reports>down
+calendar;;start>Collection Calendar
+global;;start>Search
+worth;;start>Net worth history>Explain this balance and change

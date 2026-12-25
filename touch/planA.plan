@@ -1,0 +1,14 @@
+budget;Budget saved;Menu>Budgeting>@list>Add Budget|Add First Budget>@budget>Select expense type|Choose category>Food>$=2500>!Save budget
+budget-edit;Budget saved;start>Menu>Budgeting>Add Budget>?Select expense type>?Food>$=2800>!Save budget
+budget-delete;Budget deleted;start>Menu>Budgeting>Delete budget>!Delete
+goal;Goal saved;start>Menu>Savings goals>@goals>Add Goal|Add First Goal>@target>$=Holiday>$#1=9000>!Save goal
+goal-edit;;Holiday
+goal-delete;Goal deleted;start>Menu>Savings Goals>Delete goal>!Delete
+person;Contact saved;start>Menu>Contact book>@list>Add contact>@contact>$=Pavan>!Save contact
+person-edit;Contact updated;start>Menu>Contact Book>More>Edit>$=Pavan Kumar>!Update contact
+person-delete;Contact deleted;start>Menu>Contact Book>More>Delete>!Delete
+recurring;Recurring entry saved;start>Menu>Recurring Transactions>@list>Add Recurring|~first recurring>@entry>$=Food bill>$#1=199>Select expense type|Choose category>Food>?Select account>?Demo Cash>Daily>!Save recurring entry
+recurring-post;1 recurring entry posted;start>Menu>Recurring transactions>!Run Now
+recurring-delete;Recurring entry deleted;start>Menu>Recurring transactions>Delete recurring entry>!Delete
+project;Project saved;start>Menu>Manage Projects>@list>New Project>$=Testing>!Create Project
+project-delete;Project deleted;start>Menu>Manage Projects>Delete project>!Delete
