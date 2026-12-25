@@ -54,7 +54,7 @@ class LedgerHistorySyncTest {
     }
 
     @Test fun logicalAliasesWithAmbiguousAmountsOrOriginalsFailClosed() {
-        for (bad in listOf(b.copy(netWorth=1.0),b.copy(originalSnapshotJson="conflict"))) {
+        for (bad in listOf(b.copy(netWorth=1.0,totalAssets=51.0),b.copy(originalSnapshotJson="conflict"))) {
             val duplicate = mapOf(b.date to bad,b.historyKey() to b)
             assertThrows(IllegalStateException::class.java) { historyChanges(duplicate,listOf(p)) }
             assertThrows(IllegalStateException::class.java) { historyWrites(duplicate,listOf(b)) }
