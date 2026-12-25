@@ -117,12 +117,7 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showAddDialog = false },
-            onConfirm = { borrower, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addBorrowerWithSource(borrower, source)
-                viewModel.showFeedback("Loan added")
-                showAddDialog = false
-            },
+            onConfirm = viewModel::addBorrowerWithSource,
             initialBorrower = null
         )
     }
@@ -147,47 +142,13 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
             }
 
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (isPrivacy) "Yield hidden" else "Yield ${String.format(locale, "%.1f", summary.lendingYield)}%",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!summary.lendingXirr.isNaN()) Text(
-                            if (isPrivacy) "XIRR hidden" else "XIRR ${app.fynlo.logic.XirrCalculator.format(summary.lendingXirr)}",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    TextButton(onClick = { showEmiCalc = true }) { Text("EMI") }
-                    IconButton(onClick = onNavigateToCalendar) {
-                        Icon(Icons.Default.CalendarMonth, "Collection calendar", tint = MaterialTheme.colorScheme.primary)
-                    }
+                app.fynlo.ui.components.LoanListTools(
+                    listOf("Active" to activeLoans.size, "Overdue" to overdueLoans.size, "Closed" to closedLoans.size),
+                    statusFilter, { statusFilter = it }, searchQuery, { searchQuery = "" }, "Search borrowers"
+                ) {
+                    PremiumSearchField(value = searchQuery, onValueChange = { searchQuery = it },
+                        placeholder = "Search borrowers")
                 }
-            }
-
-            // Search bar
-            item {
-                PremiumSearchField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = "Search borrowers",
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-
-            // C12 Stage 2 - Active/Overdue/Closed segmented filter. Replaces the
-            // Interest/Hand TabRow (which sorted by loan-type, not status - less
-            // useful for daily UX), the sort dropdown (audit #4), and the
-            // collapsible Settled section (now exposed via "Closed" filter).
-            item {
-                val filters = listOf(
-                    "Active"  to activeLoans.size,
-                    "Overdue" to overdueLoans.size,
-                    "Closed"  to closedLoans.size,
-                )
-                app.fynlo.ui.components.LoanFilterTabs(
-                    options = filters.map { (label, count) -> "$label  $count" },
-                    selectedIndex = filters.indexOfFirst { it.first == statusFilter }.coerceAtLeast(0),
-                    onSelected = { idx -> statusFilter = filters[idx].first },
-                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                )
             }
 
             // List of borrowers for the current filter. Filter-specific empty
@@ -232,6 +193,22 @@ fun LendingScreen(viewModel: FinanceViewModel, onNavigateToDetail: (String) -> U
                         isPrivacy    = isPrivacy,
                         onClick      = { onNavigateToDetail(borrower.id) }
                     )
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (isPrivacy) "Yield hidden" else "Yield ${String.format(locale, "%.1f", summary.lendingYield)}%",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!summary.lendingXirr.isNaN()) Text(
+                        if (isPrivacy) "XIRR hidden" else "XIRR ${app.fynlo.logic.XirrCalculator.format(summary.lendingXirr)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (showHeader) {
+                        TextButton(onClick = { showEmiCalc = true }) { Text("EMI") }
+                        IconButton(onClick = onNavigateToCalendar) {
+                            Icon(Icons.Default.CalendarMonth, "Collection calendar")
+                        }
+                    }
                 }
             }
         }

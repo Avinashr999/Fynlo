@@ -13,8 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +78,7 @@ fun LoansHubScreen(
     // DebtScreen (Owed tab) silently fell back to the no-op default and
     // ignored taps. Surfaces here, plumbed at the call site in Navigation.kt.
     onNavigateToPayoffPlan: () -> Unit = {},
+    onCalculator: () -> Unit = {},
     initialTab: Int = 0
 ) {
     val haptic = LocalHapticFeedback.current
@@ -125,12 +130,7 @@ fun LoansHubScreen(
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showAddLoanDialog = false },
-            onConfirm = { borrower, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addBorrowerWithSource(borrower, source)
-                viewModel.showFeedback("Loan added")
-                showAddLoanDialog = false
-            },
+            onConfirm = viewModel::addBorrowerWithSource,
             initialBorrower = null,
         )
     }
@@ -139,32 +139,20 @@ fun LoansHubScreen(
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showAddDebtDialog = false },
-            onConfirm = { debt, destination ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addDebtWithDestination(debt, destination)
-                viewModel.showFeedback("Debt added")
-                showAddDebtDialog = false
-            },
+            onConfirm = viewModel::addDebtWithDestination,
             initialDebt = null,
         )
     }
 
     val hubTopContent: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            app.fynlo.ui.components.LoanFilterTabs(
-                options = listOf("Lent", "Owed"), selectedIndex = tab, onSelected = { tab = it },
-                modifier = Modifier.weight(1f),
-            )
-            FilledIconButton(
-                onClick = { if (tab == 0) showAddLoanDialog = true else showAddDebtDialog = true },
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp),
-            ) { Icon(Icons.Default.Add, if (tab == 0) "Add Loan" else "Add Debt") }
-        }
+        app.fynlo.ui.components.LoanFilterTabs(
+            options = listOf("Lent", "Owed"), selectedIndex = tab, onSelected = { tab = it },
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         LoansReadableSummary(
             countLabel = if (tab == 0) "borrowers" else "debts",
             count = heroCount,
+            total = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(principalAmount + interestAmount, currencyCode, locale),
             principalLabel = "Principal remaining",
             principalValue = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(principalAmount, currencyCode, locale),
             principalColor = MaterialTheme.colorScheme.onSurface,
@@ -172,6 +160,18 @@ fun LoansHubScreen(
             interestValue = if (isPrivacy) "Hidden" else CurrencyFormatter.exact(interestAmount, currencyCode, locale),
             interestColor = MaterialTheme.colorScheme.onSurface,
         )
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { if (tab == 0) showAddLoanDialog = true else showAddDebtDialog = true },
+                shape = RoundedCornerShape(16.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text(if (tab == 0) "+ Add loan" else "+ Add debt")
+            }
+            FilledTonalButton(onClick = if (tab == 0) onCalculator else onNavigateToPayoffPlan, shape = RoundedCornerShape(16.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(if (tab == 0) "EMI calculator" else "Payoff plan") }
+            IconButton(onClick = onNavigateToCalendar) {
+                Icon(Icons.Default.CalendarMonth, "Collection calendar", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -201,6 +201,7 @@ fun LoansHubScreen(
 private fun LoansReadableSummary(
     countLabel: String,
     count: Int,
+    total: String,
     principalLabel: String,
     principalValue: String,
     principalColor: Color,
@@ -211,22 +212,43 @@ private fun LoansReadableSummary(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The dock and the two top navigation rows leave less room on short displays.
+        // Keep the same three amounts visible without a second full-width summary row.
+        val size = androidx.compose.ui.platform.LocalConfiguration.current
+        if (size.screenHeightDp < 834 && size.screenWidthDp >= 340 &&
+            androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1.04f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (countLabel == "borrowers") "Total receivable" else "Total payable",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(total, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 25.sp),
+                        maxLines = 1, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("$count ${if (count == 1) countLabel.removeSuffix("s") else countLabel}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Column(Modifier.weight(1f)) {
+                    LoanMoneyStat(principalLabel, principalValue, principalColor)
+                    LoanMoneyStat(interestLabel, interestValue, interestColor)
+                }
+            }
+        } else Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (countLabel == "borrowers") "Money to collect" else "Money to repay",
+                    if (countLabel == "borrowers") "Total receivable" else "Total payable",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.background,
                 ) {
                     Text(
                         "$count ${if (count == 1) countLabel.removeSuffix("s") else countLabel}",
@@ -236,6 +258,8 @@ private fun LoansReadableSummary(
                     )
                 }
             }
+            Text(total, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            HorizontalDivider(Modifier.padding(vertical = 2.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LoanMoneyStat(
                     label = principalLabel,
@@ -262,12 +286,12 @@ private fun LoanMoneyStat(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 64.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 label,

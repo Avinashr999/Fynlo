@@ -3,52 +3,50 @@ package app.fynlo.delegate
 import app.fynlo.data.model.Investment
 import app.fynlo.data.model.InvestmentValuation
 import app.fynlo.data.model.Debt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 class InvestmentDelegate(private val ctx: ViewModelContext) {
 
     fun withdrawFromInvestment(investment: Investment, amount: Double, toAccount: String, accountId: String) {
-        ctx.runMoneyAction {
+        ctx.record("Withdrawal recorded", amount) {
             ctx.repository.withdrawFromInvestment(investment, amount, toAccount, accountId)
-            ctx.showFeedback("Withdrawal recorded")
+
         }
     }
     
-    fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") {
-        ctx.runMoneyAction { ctx.repository.insertInvestmentFundedByAccount(investment.copy(projectId = ctx.currentProjectId()), accountName, ctx.currentProjectId(), accountId) }
+    fun addInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "", completed: EntryResult? = null) {
+        ctx.record("Investment added", investment.invested, completed = completed) { ctx.repository.insertInvestmentFundedByAccount(investment.copy(projectId = ctx.currentProjectId()), accountName, ctx.currentProjectId(), accountId) }
     }
     
-    fun addInvestmentFundedByExistingDebt(investment: Investment, debt: Debt) {
-        ctx.runMoneyAction { ctx.repository.insertInvestmentFundedByExistingDebt(investment.copy(projectId = ctx.currentProjectId()), debt, ctx.currentProjectId()) }
+    fun addInvestmentFundedByExistingDebt(investment: Investment, debt: Debt, completed: EntryResult? = null) {
+        ctx.record("Investment added", investment.invested, completed = completed) { ctx.repository.insertInvestmentFundedByExistingDebt(investment.copy(projectId = ctx.currentProjectId()), debt, ctx.currentProjectId()) }
     }
     
-    fun addInvestmentFundedByNewLoan(investment: Investment, newDebt: Debt) {
-        ctx.runMoneyAction { ctx.repository.insertInvestmentFundedByNewLoan(investment.copy(projectId = ctx.currentProjectId()), newDebt.copy(projectId = ctx.currentProjectId()), ctx.currentProjectId()) }
+    fun addInvestmentFundedByNewLoan(investment: Investment, newDebt: Debt, completed: EntryResult? = null) {
+        ctx.record("Investment added", investment.invested, completed = completed) { ctx.repository.insertInvestmentFundedByNewLoan(investment.copy(projectId = ctx.currentProjectId()), newDebt.copy(projectId = ctx.currentProjectId()), ctx.currentProjectId()) }
     }
     
-    fun addInvestmentWithSource(investment: Investment, source: String) {
-        ctx.runMoneyAction { ctx.repository.insertInvestmentWithSource(investment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
+    fun addInvestmentWithSource(investment: Investment, source: String, completed: EntryResult? = null) {
+        ctx.record("Investment added", investment.invested, completed = completed) { ctx.repository.insertInvestmentWithSource(investment.copy(projectId = ctx.currentProjectId()), source, ctx.currentProjectId()) }
     }
 
     fun updateInvestmentValue(investment: Investment, newCurrentVal: Double) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Valuation saved", newCurrentVal) {
             ctx.repository.updateInvestmentValue(investment, newCurrentVal)
         }
     }
 
-    fun updateInvestment(investment: Investment) {
-        ctx.scope.launch(Dispatchers.IO) {
+    fun updateInvestment(investment: Investment, completed: EntryResult? = null) {
+        ctx.record("Investment updated", completed = completed) {
             ctx.repository.updateInvestment(investment.copy(projectId = ctx.currentProjectId()))
         }
     }
 
-    fun updateInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "") {
-        ctx.runMoneyAction { ctx.repository.updateInvestmentFundedByAccount(investment.copy(projectId = ctx.currentProjectId()), accountName, ctx.currentProjectId(), accountId) }
+    fun updateInvestmentFundedByAccount(investment: Investment, accountName: String, accountId: String = "", completed: EntryResult? = null) {
+        ctx.record("Investment updated", completed = completed) { ctx.repository.updateInvestmentFundedByAccount(investment.copy(projectId = ctx.currentProjectId()), accountName, ctx.currentProjectId(), accountId) }
     }
 
-    fun updateInvestmentFundedByExistingDebt(investment: Investment, debt: Debt) {
-        ctx.runMoneyAction { ctx.repository.updateInvestmentFundedByExistingDebt(investment.copy(projectId = ctx.currentProjectId()), debt.copy(projectId = ctx.currentProjectId()), ctx.currentProjectId()) }
+    fun updateInvestmentFundedByExistingDebt(investment: Investment, debt: Debt, completed: EntryResult? = null) {
+        ctx.record("Investment updated", completed = completed) { ctx.repository.updateInvestmentFundedByExistingDebt(investment.copy(projectId = ctx.currentProjectId()), debt.copy(projectId = ctx.currentProjectId()), ctx.currentProjectId()) }
     }
 
     fun executeLinkedInvestment(
@@ -57,7 +55,7 @@ class InvestmentDelegate(private val ctx: ViewModelContext) {
         sourceName: String,
         debtDetails: Debt?= null
     ) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.record("Investment added", investment.invested) {
             ctx.repository.executeLinkedInvestment(
                 investment.copy(projectId = ctx.currentProjectId()),
                 fundingSourceType,
@@ -67,33 +65,34 @@ class InvestmentDelegate(private val ctx: ViewModelContext) {
         }
     }
 
-    fun addValuation(v: InvestmentValuation) {
-        ctx.runMoneyAction {
+    fun addValuation(v: InvestmentValuation, completed: EntryResult? = null) {
+        ctx.record("Valuation saved", v.value, completed = completed) {
             ctx.repository.addValuation(v)
-            ctx.showFeedback("Valuation saved")
+
         }
     }
 
     fun getValuationsForInvestment(invId: String) = ctx.repository.getValuationsForInvestment(invId)
 
     fun deleteInvestment(investment: Investment) {
-        ctx.runMoneyAction {
+        ctx.record("Investment deleted") {
             ctx.repository.deleteInvestmentOnly(investment)
-            ctx.showFeedback("Investment deleted")
+
         }
     }
     
     fun deleteInvestmentAndReverseAccount(investment: Investment) {
-        ctx.runMoneyAction {
+        ctx.record("Investment removed") {
             ctx.repository.deleteInvestmentAndReverseAccount(investment)
-            ctx.showFeedback("Investment removed. Check the account statement for the return.")
+            ctx.showFeedback("Check the account statement for the return.")
+
         }
     }
     
     fun deleteInvestmentAndLinkedLoan(investment: Investment) {
-        ctx.runMoneyAction {
+        ctx.record("Investment and linked loan deleted") {
             ctx.repository.deleteInvestmentAndLinkedLoan(investment)
-            ctx.showFeedback("Investment and linked loan deleted")
+
         }
     }
 }

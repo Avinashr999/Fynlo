@@ -54,7 +54,7 @@ fun AddInvestmentDialog(
     debts: List<Debt> = emptyList(),
     currencyCode: String = "INR",
     onDismiss: () -> Unit,
-    onConfirm: (InvestmentSaveRequest) -> Unit,
+    onConfirm: (InvestmentSaveRequest, app.fynlo.delegate.EntryResult) -> Unit,
     onSplit: (() -> Unit)? = null,
     initialInvestment: Investment?= null
 ) {
@@ -66,7 +66,9 @@ fun AddInvestmentDialog(
     var date     by remember { mutableStateOf(initialInvestment?.date?.let { DateUtils.formatToDisplay(it) } ?: java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var type     by remember { mutableStateOf(initialInvestment?.type     ?: "Stocks") }
     var notes    by remember { mutableStateOf(initialInvestment?.notes    ?: "") }
-    var submitting by remember(initialInvestment?.id) { mutableStateOf(false) }
+    val submission = remember(initialInvestment?.id) { EntrySubmission() }
+    val submitting = submission.saving
+    fun save(request: InvestmentSaveRequest) = submission.submit(onDismiss) { done -> onConfirm(request, done) }
 
     val investTypes = listOf("Stocks", "Mutual Funds", "Gold", "Fixed Deposit", "Business", "Real Estate", "Crypto", "Other")
     var typeExpanded by remember { mutableStateOf(false) }
@@ -139,19 +141,114 @@ fun AddInvestmentDialog(
     FormDialog(
         title = if (isNew) "Add Investment" else "Edit Investment",
         onDismiss = onDismiss,
+        saving = submitting,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    FormPrimaryButton(
+                        review = if (!isNew) null else EntryReview("Review investment",
+                            app.fynlo.logic.CurrencyFormatter.exact(amountDouble, currencyCode),
+                            listOf("Asset" to name.trim(), "Type" to type, "Date" to date,
+                                "Funding" to sourceLabel(sourceType), "Source" to when (sourceType) {
+                                    SOURCE_ACCOUNT -> selectedAccount?.name.orEmpty()
+                                    SOURCE_EXISTING_DEBT -> selectedDebt?.name.orEmpty()
+                                    SOURCE_NEW_LOAN -> lenderName
+                                    else -> ""
+                                }), "Confirm investment",
+                            if (sourceType == SOURCE_NEW_LOAN) "This also creates a loan for the invested amount." else ""),
+                        saving = submitting,
+                        text = if (submitting) "Saving…" else if (isNew) "Save investment" else "Update",
+                        onClick = {
+                            if (!submitting) {
+                                val now = System.currentTimeMillis()
+                                val parsedDate = DateUtils.parseInput(date)
+                                val finalId = initialInvestment?.id?.takeIf { it.isNotBlank() } ?: app.fynlo.logic.Ids.newId()
+                                val investment = (initialInvestment ?: Investment(
+                                    id = finalId,
+                                    name = name.trim(),
+                                    type = type,
+                                    invested = 0.0,
+                                    currentVal = amountDouble,
+                                    date = parsedDate,
+                                )).copy(
+                                    id = finalId,
+                                    name = name.trim(),
+                                    type = type,
+                                    invested = amountDouble,
+                                    currentVal = if (isNew) amountDouble else initialInvestment.currentVal,
+                                    date = parsedDate,
+                                    notes = notes.trim(),
+                                    sourceType = if (isNew) "" else sourceType,
+                                    fundingSource = when {
+                                        !isNew && sourceType == SOURCE_ACCOUNT -> selectedAccount?.name.orEmpty()
+                                        !isNew && sourceType == SOURCE_EXISTING_DEBT -> selectedDebt?.name.orEmpty()
+                                        else -> initialInvestment?.fundingSource.orEmpty()
+                                    },
+                                    linkedDebtId = when {
+                                        !isNew && sourceType == SOURCE_EXISTING_DEBT -> selectedDebt?.id.orEmpty()
+                                        !isNew && sourceType == SOURCE_ACCOUNT -> ""
+                                        else -> initialInvestment?.linkedDebtId.orEmpty()
+                                    },
+                                    updatedAt = now,
+                                    createdAt = initialInvestment?.createdAt ?: now,
+                                )
+
+                                if (!isNew) {
+                                    save(
+                                        InvestmentSaveRequest(
+                                            investment = investment,
+                                            sourceType = sourceType,
+                                            sourceAccountName = selectedAccount?.name.orEmpty(),
+                                            sourceAccountId = selectedAccount?.id.orEmpty(),
+                                            sourceDebt = selectedDebt,
+                                        )
+                                    )
+                                } else {
+                                    val req = when (sourceType) {
+                                        SOURCE_ACCOUNT -> InvestmentSaveRequest(
+                                            investment = investment,
+                                            sourceType = SOURCE_ACCOUNT,
+                                            sourceAccountName = selectedAccount?.name ?: "Cash",
+                                            sourceAccountId = selectedAccount?.id ?: ""
+                                        )
+                                        SOURCE_EXISTING_DEBT -> InvestmentSaveRequest(
+                                            investment = investment,
+                                            sourceType = SOURCE_EXISTING_DEBT,
+                                            sourceDebt = selectedDebt
+                                        )
+                                        SOURCE_NEW_LOAN -> {
+                                            val loanAmt = loanAmount.toDoubleOrNull() ?: amountDouble
+                                            val newDebt = Debt(
+                                                id      = app.fynlo.logic.Ids.newId(),
+                                                name    = lenderName.trim(),
+                                                type    = "Bank / NBFC Loan",
+                                                amount  = loanAmt,
+                                                rate    = loanRate.toDoubleOrNull() ?: 0.0,
+                                                intType = loanIntType,
+                                                date    = parsedDate,
+                                                due     = DateUtils.parseInput(loanDue).takeIf { loanDue.isNotBlank() } ?: "",
+                                                notes   = "Auto-created: funded investment in ${name.trim()}"
+                                            )
+                                            InvestmentSaveRequest(investment = investment, sourceType = SOURCE_NEW_LOAN, newLoan = newDebt)
+                                        }
+                                        else -> InvestmentSaveRequest(investment, sourceType = "")
+                                    }
+                                    save(req)
+                                }
+                            }
+                        },
+                        enabled = canSave && !submitting,
+                    )
+                DisabledButtonHint(disabledReason)
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-                Text(
-                    if (isNew) "Choose the asset and funding source. The selected account is linked to the investment."
-                    else "Update the tracked details for this investment.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (isNew && onSplit != null) OutlinedButton(onSplit) { Text("Split across funding sources") }
+                FormSectionLabel("Investment")
+                LightGroup {
 
                 // Asset name
                 OutlinedTextField(
@@ -159,7 +256,9 @@ fun AddInvestmentDialog(
                     onValueChange = { name = it },
                     label = { Text("Asset Name") },
                     placeholder = { Text("e.g. HDFC Nifty ETF, SGB 2025…") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 )
 
                 // Asset type
@@ -168,7 +267,9 @@ fun AddInvestmentDialog(
                         value = type, onValueChange = {}, readOnly = true,
                         label = { Text("Asset Type") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                     )
                     ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
                         investTypes.forEach { t ->
@@ -177,34 +278,25 @@ fun AddInvestmentDialog(
                     }
                 }
 
-                // Invested amount
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount Invested ($currencySymbol)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Date
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Investment Date")
-
-                // Notes
+                }
+                LightGroup {
+                    LightAmount(amount, currencyCode, "Amount invested") {
+                        amount = it.filter { ch -> ch.isDigit() || ch == '.' }
+                    }
+                }
+                DatePickerField(value = date, onValueChange = { date = it }, label = "Investment date")
+                LightDisclosure("Add a note", notes.isNotBlank()) {
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it },
                     label = { Text("Notes (optional)") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 )
-
-                // Funding source stays editable so a mistaken source tap can
-                // be corrected without leaving the ledger route unclear.
+                }
                 run {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                    Text(
-                        "Where did this money come from?",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                    )
+                    FormSectionLabel("Funding source")
+                if (isNew && onSplit != null) OutlinedButton(onSplit) { Text("Split across funding sources") }
 
                     ExposedDropdownMenuBox(
                         expanded = sourceExpanded,
@@ -219,6 +311,8 @@ fun AddInvestmentDialog(
                             modifier = Modifier
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                                 .fillMaxWidth(),
+                            colors = app.fynlo.ui.components.lightFieldColors(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                         )
                         ExposedDropdownMenu(
                             expanded = sourceExpanded,
@@ -261,7 +355,9 @@ fun AddInvestmentDialog(
                                         { Text("${acct.type}  •  Balance: ${CurrencyFormatter.exact(acct.balance, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
                                     },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountExpanded) },
-                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                 )
                                 ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
                                     activeAccounts.forEach { acct ->
@@ -314,7 +410,9 @@ fun AddInvestmentDialog(
                                         { Text("${d.date} | Principal ${CurrencyFormatter.detail(d.amount, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
                                     },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = debtExpanded) },
-                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                 )
                                 ExposedDropdownMenu(expanded = debtExpanded, onDismissRequest = { debtExpanded = false }) {
                                     activeDebts.forEach { d ->
@@ -350,20 +448,26 @@ fun AddInvestmentDialog(
                                 OutlinedTextField(
                                     value = lenderName, onValueChange = { lenderName = it },
                                     label = { Text("Lender / Bank name") },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                 )
                                 OutlinedTextField(
                                     value = loanAmount, onValueChange = { loanAmount = it; customLoanAmount = true },
                                     label = { Text("Loan Amount ($currencySymbol)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(
                                         value = loanRate, onValueChange = { loanRate = it },
                                         label = { Text("Interest Rate %") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f),
+                                        colors = app.fynlo.ui.components.lightFieldColors(),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                     )
                                     ExposedDropdownMenuBox(
                                         expanded = loanTypeExpanded,
@@ -374,7 +478,9 @@ fun AddInvestmentDialog(
                                             value = loanIntType, onValueChange = {}, readOnly = true,
                                             label = { Text("Type") },
                                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = loanTypeExpanded) },
-                                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
+                                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                            colors = app.fynlo.ui.components.lightFieldColors(),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                                         )
                                         ExposedDropdownMenu(expanded = loanTypeExpanded, onDismissRequest = { loanTypeExpanded = false }) {
                                             listOf("Simple Interest", "Compound Interest").forEach { t ->
@@ -412,100 +518,6 @@ fun AddInvestmentDialog(
                     )
                 }
 
-                // ── Buttons ───────────────────────────────────────────────────
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TemplateSecondaryButton(
-                        text = "Cancel",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TemplatePrimaryButton(
-                        text = if (isNew) "Save Investment" else "Update",
-                        onClick = {
-                            if (!submitting) {
-                                submitting = true
-                                val now = System.currentTimeMillis()
-                                val parsedDate = DateUtils.parseInput(date)
-                                val finalId = initialInvestment?.id?.takeIf { it.isNotBlank() } ?: app.fynlo.logic.Ids.newId()
-                                val investment = (initialInvestment ?: Investment(
-                                    id = finalId,
-                                    name = name.trim(),
-                                    type = type,
-                                    invested = 0.0,
-                                    currentVal = amountDouble,
-                                    date = parsedDate,
-                                )).copy(
-                                    id = finalId,
-                                    name = name.trim(),
-                                    type = type,
-                                    invested = amountDouble,
-                                    currentVal = if (isNew) amountDouble else initialInvestment.currentVal,
-                                    date = parsedDate,
-                                    notes = notes.trim(),
-                                    sourceType = if (isNew) "" else sourceType,
-                                    fundingSource = when {
-                                        !isNew && sourceType == SOURCE_ACCOUNT -> selectedAccount?.name.orEmpty()
-                                        !isNew && sourceType == SOURCE_EXISTING_DEBT -> selectedDebt?.name.orEmpty()
-                                        else -> initialInvestment?.fundingSource.orEmpty()
-                                    },
-                                    linkedDebtId = when {
-                                        !isNew && sourceType == SOURCE_EXISTING_DEBT -> selectedDebt?.id.orEmpty()
-                                        !isNew && sourceType == SOURCE_ACCOUNT -> ""
-                                        else -> initialInvestment?.linkedDebtId.orEmpty()
-                                    },
-                                    updatedAt = now,
-                                    createdAt = initialInvestment?.createdAt ?: now,
-                                )
-
-                                if (!isNew) {
-                                    onConfirm(
-                                        InvestmentSaveRequest(
-                                            investment = investment,
-                                            sourceType = sourceType,
-                                            sourceAccountName = selectedAccount?.name.orEmpty(),
-                                            sourceAccountId = selectedAccount?.id.orEmpty(),
-                                            sourceDebt = selectedDebt,
-                                        )
-                                    )
-                                } else {
-                                    val req = when (sourceType) {
-                                        SOURCE_ACCOUNT -> InvestmentSaveRequest(
-                                            investment = investment,
-                                            sourceType = SOURCE_ACCOUNT,
-                                            sourceAccountName = selectedAccount?.name ?: "Cash",
-                                            sourceAccountId = selectedAccount?.id ?: ""
-                                        )
-                                        SOURCE_EXISTING_DEBT -> InvestmentSaveRequest(
-                                            investment = investment,
-                                            sourceType = SOURCE_EXISTING_DEBT,
-                                            sourceDebt = selectedDebt
-                                        )
-                                        SOURCE_NEW_LOAN -> {
-                                            val loanAmt = loanAmount.toDoubleOrNull() ?: amountDouble
-                                            val newDebt = Debt(
-                                                id      = app.fynlo.logic.Ids.newId(),
-                                                name    = lenderName.trim(),
-                                                type    = "Bank / NBFC Loan",
-                                                amount  = loanAmt,
-                                                rate    = loanRate.toDoubleOrNull() ?: 0.0,
-                                                intType = loanIntType,
-                                                date    = parsedDate,
-                                                due     = DateUtils.parseInput(loanDue).takeIf { loanDue.isNotBlank() } ?: "",
-                                                notes   = "Auto-created: funded investment in ${name.trim()}"
-                                            )
-                                            InvestmentSaveRequest(investment = investment, sourceType = SOURCE_NEW_LOAN, newLoan = newDebt)
-                                        }
-                                        else -> InvestmentSaveRequest(investment, sourceType = "")
-                                    }
-                                    onConfirm(req)
-                                }
-                            }
-                        },
-                        enabled = canSave && !submitting,
-                        modifier = Modifier.weight(1.25f),
-                    )
-                }
-                DisabledButtonHint(disabledReason)
         }
     }
 }
@@ -569,6 +581,32 @@ private fun InvestmentMoneyMovementPreview(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+/** Home and Portfolio must route the exact same funding request. */
+internal fun app.fynlo.FinanceViewModel.saveHolding(
+    request: InvestmentSaveRequest, editing: Boolean, completed: app.fynlo.delegate.EntryResult,
+) {
+    val item = request.investment
+    val account = request.sourceAccountName
+    val id = request.sourceAccountId
+    if (editing) {
+        when (request.sourceType) {
+            SOURCE_ACCOUNT -> updateInvestmentFundedByAccount(item, account, id, completed)
+            SOURCE_EXISTING_DEBT -> request.sourceDebt?.let { updateInvestmentFundedByExistingDebt(item, it, completed) }
+                ?: updateInvestment(item, completed)
+            else -> updateInvestment(item, completed)
+        }
+    } else {
+        when (request.sourceType) {
+            SOURCE_ACCOUNT -> addInvestmentFundedByAccount(item, account, id, completed)
+            SOURCE_EXISTING_DEBT -> request.sourceDebt?.let { addInvestmentFundedByExistingDebt(item, it, completed) }
+                ?: completed("Choose the debt that funded this investment.")
+            SOURCE_NEW_LOAN -> request.newLoan?.let { addInvestmentFundedByNewLoan(item, it, completed) }
+                ?: completed("Check the loan details and try again.")
+            else -> addInvestmentWithSource(item, account, completed)
         }
     }
 }

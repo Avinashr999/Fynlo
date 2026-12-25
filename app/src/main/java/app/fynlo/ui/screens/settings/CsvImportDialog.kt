@@ -139,6 +139,38 @@ internal fun CsvImportDialog(
     app.fynlo.ui.components.FormDialog(
         title = "Map CSV columns",
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                val canConfirm = !privacy && targetAccount.isNotBlank() && selected.isNotEmpty()
+                Button(
+                    onClick = { onConfirm(selected, previewOk.size - selected.size, previewSkipped) },
+                    enabled = canConfirm,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Text(
+                        "Import ${selected.size} rows into $targetAccount",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+                if (!canConfirm) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        when {
+                            targetAccount.isBlank() -> "Pick a target account."
+                            privacy -> "Preview hidden."
+                            preview.isEmpty() -> "Checking rows…"
+                            previewOk.isEmpty() -> "Check the date and amount columns."
+                            duplicates.isNotEmpty() -> "No rows selected for import."
+                            else                    -> "No data rows to import."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+        },
     ) {
         if (initialSummary != null) {
             Text(initialSummary, style = MaterialTheme.typography.bodySmall,
@@ -147,12 +179,14 @@ internal fun CsvImportDialog(
             Spacer(Modifier.height(12.dp))
         }
 
-        Text(
-            "$dataRowCount data rows detected. Pick which column holds each piece of information.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(14.dp))
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Statement rows", dataRowCount.toString())
+            if (!privacy) {
+                app.fynlo.ui.components.LightPair("Selected", selected.size.toString())
+                app.fynlo.ui.components.LightPair("Possible duplicates", duplicates.size.toString())
+            }
+        }
+        Spacer(Modifier.height(16.dp))
 
         // Header preview chips so the user sees their actual column names.
         if (header.isNotEmpty()) {
@@ -194,7 +228,8 @@ internal fun CsvImportDialog(
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                     .fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(expanded = acctExpanded, onDismissRequest = { acctExpanded = false }) {
                 accounts.forEach { acct ->
@@ -260,34 +295,6 @@ internal fun CsvImportDialog(
             }
             Text("${previewOk.size - selected.size} possible duplicates will be skipped.")
         }
-        val canConfirm = !privacy && targetAccount.isNotBlank() && selected.isNotEmpty()
-        Button(
-            onClick = { onConfirm(selected, previewOk.size - selected.size, previewSkipped) },
-            enabled = canConfirm,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text(
-                "Import ${selected.size} rows into $targetAccount",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            )
-        }
-        if (!canConfirm) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when {
-                    targetAccount.isBlank() -> "Pick a target account."
-                    privacy -> "Preview hidden."
-                    preview.isEmpty() -> "Checking rows…"
-                    previewOk.isEmpty() -> "Check the date and amount columns."
-                    duplicates.isNotEmpty() -> "No rows selected for import."
-                    else                    -> "No data rows to import."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-        }
     }
 }
 
@@ -318,7 +325,8 @@ internal fun CsvColumnPicker(
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                     .fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 if (allowNone) {

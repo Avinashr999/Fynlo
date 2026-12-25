@@ -1,4 +1,5 @@
 ﻿package app.fynlo.ui.screens
+import androidx.compose.foundation.background
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -173,16 +174,10 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
         AddPersonDialog(
             initial   = editingPerson,
             onDismiss = { showAddDialog = false; editingPerson = null },
-            onConfirm = { person ->
-                if (editingPerson != null) {
-                    viewModel.updatePerson(person)
-                    viewModel.showFeedback("Contact updated")
-                } else {
-                    viewModel.addPerson(person)
-                    viewModel.showFeedback("Contact added")
-                }
-                showAddDialog = false; editingPerson = null
-            }
+            onConfirm = { person, completed ->
+                if (editingPerson != null) viewModel.updatePerson(person, completed)
+                else viewModel.addPerson(person, completed)
+            },
         )
     }
 
@@ -241,7 +236,8 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
             trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Clear, "Clear search") } },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-            singleLine = true
+            singleLine = true,
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         // C22 (3.2.71) — import from system Contacts. Permission requested
@@ -284,7 +280,7 @@ fun PeopleScreen(viewModel: FinanceViewModel) {
                         onEdit   = { editingPerson = person },
                         onDelete = {
                             viewModel.deletePerson(person)
-                            viewModel.showFeedback("Contact deleted")
+
                         }
                     )
                     if (index < filteredPeople.lastIndex) {
@@ -337,9 +333,11 @@ fun PersonCard(person: Person, onOpenHistory: () -> Unit, onEdit: () -> Unit, on
         Row(
             modifier              = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
                 .clickable(onClick = onOpenHistory)
-                .padding(vertical = 14.dp),
+                .padding(16.dp),
             verticalAlignment     = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -560,7 +558,7 @@ private fun PersonHistoryMetric(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -615,7 +613,8 @@ private fun PersonHistoryRow(entry: PersonMoneyEntry) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (Person) -> Unit) {
+fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (Person, app.fynlo.delegate.EntryResult) -> Unit) {
+    val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     val isEdit = initial != null
     var name  by remember { mutableStateOf(initial?.name ?: "") }
     val id = remember(initial?.id) { initial?.id ?: app.fynlo.logic.Ids.newId() }
@@ -632,9 +631,34 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
 
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     app.fynlo.ui.components.FormDialog(
-        title = if (isEdit) "Edit Contact" else "Add New Contact",
+        title = if (isEdit) "Edit contact" else "Add contact",
+        saving = submission.saving,
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else if (isEdit) "Update contact" else "Save contact",
+                    enabled = name.isNotBlank(),
+                    saving = submission.saving,
+                    onClick = {
+                        submission.submit(onDismiss) { done ->
+                            onConfirm(Person(id = id, name = name.trim(), phone = fullPhone.trim()), done)
+                        }
+                    },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (name.isBlank()) "Enter a name to continue" else null
+                )
+            }
+        },
     ) {
+        app.fynlo.ui.components.LightGroup {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center) {
+                Text(name.trim().split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "＋" },
+                    style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            }
         app.fynlo.ui.components.FormSectionLabel("Full name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -642,7 +666,8 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
             placeholder = { Text("e.g. Priya Sharma") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -664,10 +689,11 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
                     readOnly = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = codeExpanded) },
                     singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                        .width(120.dp)
+                        .width(120.dp),
+                    colors = app.fynlo.ui.components.lightFieldColors()
                 )
                 ExposedDropdownMenu(
                     expanded = codeExpanded,
@@ -693,8 +719,9 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
                 placeholder = { Text("9876543210") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f)
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -726,43 +753,15 @@ fun AddPersonDialog(initial: Person? = null, onDismiss: () -> Unit, onConfirm: (
             }
         }
 
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Contact ID")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = displayId,
-            onValueChange = {},
-            readOnly = true,
-            supportingText = { Text("Generated automatically") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
-        )
-
-        Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                if (name.isNotBlank()) onConfirm(
-                    Person(
-                        id    = id,
-                        name  = name.trim(),
-                        phone = fullPhone.trim()
-                    )
-                )
-            },
-            enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text(
-                if (isEdit) "Update Contact" else "Save Contact",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-            )
         }
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (name.isBlank()) "Enter a name to continue" else null
-        )
+        Spacer(Modifier.height(16.dp))
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Contact ID", displayId)
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Saving this contact won’t send a message.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -878,7 +877,8 @@ private fun ImportContactsDialog(
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
 
             Spacer(Modifier.height(8.dp))

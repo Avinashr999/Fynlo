@@ -75,14 +75,14 @@ internal fun SettingsSectionLabel(title: String) {
 internal fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = null,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             content = content
         )
     }
@@ -101,7 +101,7 @@ internal fun SettingsExpandableCard(
     val haptic = LocalHapticFeedback.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -115,19 +115,19 @@ internal fun SettingsExpandableCard(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onToggle()
                     }
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SettingsIconBubble(icon, color)
-                Column(Modifier.weight(1f)) {
+                SettingsIconBubble(icon, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         title,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Text(
                         subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -144,7 +144,7 @@ internal fun SettingsExpandableCard(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     content = content,
                 )
             }
@@ -155,7 +155,7 @@ internal fun SettingsExpandableCard(
 @Composable
 internal fun SettingsDivider() {
     HorizontalDivider(
-        modifier  = Modifier.padding(start = 54.dp, top = 6.dp, bottom = 6.dp),
+        modifier  = Modifier.padding(start = 48.dp, top = 4.dp, bottom = 4.dp),
         thickness = 0.5.dp,
         color     = MaterialTheme.colorScheme.outlineVariant
     )
@@ -261,10 +261,10 @@ internal fun SettingsStatusPill(
 @Composable
 internal fun SettingsIconBubble(icon: ImageVector, color: Color) {
     Box(
-        Modifier.size(32.dp),
+        Modifier.size(36.dp).background(color.copy(alpha = .09f), RoundedCornerShape(12.dp)),
         Alignment.Center,
     ) {
-        Icon(icon, null, Modifier.size(21.dp), tint = if (color == MaterialTheme.colorScheme.error) color else MaterialTheme.colorScheme.primary)
+        Icon(icon, null, Modifier.size(20.dp), tint = color)
     }
 }
 
@@ -290,14 +290,14 @@ internal fun SettingsActionRow(
         ) {
             Icon(icon, null, Modifier.size(21.dp), tint = if (color == MaterialTheme.colorScheme.error) color else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
             Text(subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, null,
-            Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
+        Icon(Icons.Default.ChevronRight, null,
+            Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f))
     }
 }

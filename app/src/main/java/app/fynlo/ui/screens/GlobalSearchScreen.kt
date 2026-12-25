@@ -54,7 +54,8 @@ data class SearchResult(
 fun GlobalSearchScreen(
     viewModel: FinanceViewModel,
     onNavigateBack: () -> Unit = {},
-    onNavigateToBorrower: (String) -> Unit = {},
+    onNavigateToDebt: (String) -> Unit = {},
+    onBookCheck: () -> Unit = {},
     onNavigateToCustomerDetail: (String) -> Unit = {}
 ) {
     val context      = LocalContext.current
@@ -69,6 +70,29 @@ fun GlobalSearchScreen(
     val syncStatus by viewModel.syncStatus.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
     val focusManager = LocalFocusManager.current
+    var selected by remember(currentProject?.id) { mutableStateOf<SearchResult?>(null) }
+    selected?.let { result ->
+        if (result.type == "Investment") {
+            investments.find { it.id == result.id }?.let { holding ->
+                val values by remember(holding.id) { viewModel.getValuationsForInvestment(holding.id) }
+                    .collectAsState(initial = emptyList())
+                ValuationHistoryDialog(holding, currencyCode, values) { selected = null }
+            }
+        } else {
+            transactions.find { it.id == result.id }?.let { entry ->
+                app.fynlo.ui.components.FormDialog("Entry details", { selected = null }, entry.date) {
+                    Text(entry.desc.ifBlank { entry.category }, style = MaterialTheme.typography.titleMedium)
+                    Text(CurrencyFormatter.exact(entry.amount, currencyCode, LocalLocale.current.platformLocale),
+                        style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(vertical = 12.dp))
+                    StatementLine("Type", entry.type)
+                    StatementLine("Category", entry.category)
+                    if (entry.fromAcct.isNotBlank()) StatementLine("From", entry.fromAcct)
+                    if (entry.toAcct.isNotBlank()) StatementLine("To", entry.toAcct)
+                    if (entry.notes.isNotBlank()) StatementLine("Notes", entry.notes)
+                }
+            }
+        }
+    }
 
     val recentSearches by UserPreferences.recentSearches(context).collectAsState(initial = emptyList())
 
@@ -92,6 +116,8 @@ fun GlobalSearchScreen(
 
     val paymentsByLoan = remember(payments) { payments.groupBy { it.loanId } }
     val paymentsByDebt = remember(debtPayments) { debtPayments.groupBy { it.debtId } }
+    val report by viewModel.ledgerAccountabilityReport.collectAsState()
+    val hidden by viewModel.isPrivacyMode.collectAsState()
     val results = remember(query, typeFilter, borrowers, debts, paymentsByLoan, paymentsByDebt, transactions, investments) {
         if (query.length < 2) return@remember emptyList()
         buildList {
@@ -337,20 +363,37 @@ fun GlobalSearchScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    itemsIndexed(results, key = { _, it -> it.type + it.id }) { idx, result ->
-                        if (idx > 0) HorizontalDivider(thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                    val related = if (hidden) 0 else report.issues.count { issue ->
+                        issue.recordId.isNotBlank() && results.any { it.id == issue.recordId }
+                    }
+                    if (related > 0) item {
+                        TextButton(onClick = onBookCheck) { Text("Book Check · " + app.fynlo.logic.pluralize(related, "related item")) }
+                    }
+                    val grouped = results.groupBy { it.type }.values.flatten()
+                    itemsIndexed(grouped, key = { _, it -> it.type + it.id }) { idx, result ->
+                        if (idx == 0 || grouped[idx-1].type != result.type) {
+                            Text(when (result.type) {
+                                "Loan" -> "Borrowers"
+                                "Debt" -> "Lenders"
+                                "Transaction" -> "Transactions"
+                                "Investment" -> "Investments"
+                                else -> result.type
+                            }, Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
+                        } else Spacer(Modifier.height(8.dp))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surface)
                                 .clickable {
+                                    focusManager.clearFocus()
                                     when (result.type) {
                                         "Loan" -> onNavigateToCustomerDetail(result.id)
-                                        else   -> { /* Debt/Transaction/Investment — back for now */ }
+                                        "Debt" -> onNavigateToDebt(result.id)
+                                        else -> selected = result
                                     }
                                 }
-                                .padding(vertical = 14.dp, horizontal = 4.dp),
+                                .padding(16.dp),
                             verticalAlignment     = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
@@ -368,7 +411,7 @@ fun GlobalSearchScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(CurrencyFormatter.detail(result.amount, currencyCode, locale),
+                            Text(if (hidden) "••••" else CurrencyFormatter.detail(result.amount, currencyCode, locale),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                 color = result.color)
                         }

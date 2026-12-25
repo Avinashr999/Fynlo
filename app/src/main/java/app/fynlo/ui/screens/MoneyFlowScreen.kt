@@ -40,7 +40,7 @@ import app.fynlo.ui.theme.*
 fun MoneyFlowScreen(viewModel: FinanceViewModel) {
     val privacy by viewModel.isPrivacyMode.collectAsState()
     if (privacy) {
-        PremiumScreenHeader("Money Flow", subtitle = "Turn off privacy mode to view or export cash movements.")
+        Text("Turn off privacy mode to view or export cash movements.", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     val transactions by viewModel.transactions.collectAsState()
@@ -77,7 +77,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PremiumScreenHeader("Money Flow", subtitle = "Recorded cash movements · All time")
+        Text("Recorded cash movements · All time", modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         // C15e (3.2.34) fix — was `Column(Modifier.fillMaxSize()...)` which
         // gobbled all remaining vertical space in the outer Column and left
@@ -185,13 +185,15 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
             }
 
             item {
-                Text("Account Flows", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+                    DetailHeading("Account flows")
                 Spacer(Modifier.height(8.dp))
                 report.accounts.forEachIndexed { index, (name, incoming, outgoing) ->
                     if (index > 0) {
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                     }
                     AccountFlowCard(name, incoming, outgoing, currencyCode, locale)
+                }
                 }
             }
 
@@ -203,7 +205,7 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                 Column(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -289,9 +291,6 @@ fun MoneyFlowScreen(viewModel: FinanceViewModel) {
                     filteredFlows,
                     key = { index, flow -> "flow_${index}_${flow.date}_${flow.flowType}_${flow.label}_${flow.amount}" },
                 ) { index, flow ->
-                    if (index > 0) {
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
-                    }
                     FlowEntryCard(flow, currencyCode, locale)
                 }
             }
@@ -334,7 +333,7 @@ private fun FlowEntryCard(flow: FlowEntry, currencyCode: String, locale: Locale)
         FlowType.INVESTMENT    -> Pair(SemanticTeal, Icons.AutoMirrored.Filled.TrendingUp)
     }
 
-    Row(Modifier.padding(vertical = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(36.dp), RoundedCornerShape(8.dp), color = arrowColor.copy(0.15f)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(18.dp), tint = arrowColor)
@@ -379,7 +378,7 @@ private fun FlowSummaryRow(label: String, value: String, color: Color, bold: Boo
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Text(label, style = if (bold) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
             else MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = if (bold) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold)
+        Text(value, style = if (bold) MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
             else MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = color)
     }
 }
@@ -407,7 +406,7 @@ private fun MoneyFlowVisualization(
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .background(MaterialTheme.colorScheme.surface)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {

@@ -1,5 +1,9 @@
 package app.fynlo.ui.screens
 
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import app.fynlo.ui.components.LightGroup
+import app.fynlo.ui.components.LightPair
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -47,7 +51,7 @@ import app.fynlo.ui.components.AddInvestmentDialog
 import app.fynlo.ui.components.FormDialog
 import app.fynlo.ui.components.ProofAttachmentSection
 
-import app.fynlo.ui.components.InvestmentSaveRequest
+import app.fynlo.ui.components.saveHolding
 import java.util.Locale
 import java.util.*
 import app.fynlo.ui.theme.*
@@ -99,7 +103,9 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     if (!isPrivacy) Text(CurrencyFormatter.exact(lines.sumOf { it.currentVal }, currencyCode),
                         style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(label, { label = it.take(100) }, label = { Text("New account name") },
-                        singleLine = true, isError = !available)
+                        singleLine = true, isError = !available,
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     if (!available) Text("Choose a new account name.")
                     Text("Funding and withdrawals stay in the investment archive. Record only future gains as income.")
                 }
@@ -116,20 +122,48 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             dismissButton = { TextButton({ profitSource = null }) { Text("Cancel") } }
         )
     }
-    val visibleInvestments = investments.filter { it.archived == archive && (isPrivacy || query.isBlank() ||
+    var selectedType by rememberSaveable(project, archive) { mutableStateOf<String?>(null) }
+    fun closeType() { selectedType = null; query = "" }
+    androidx.activity.compose.BackHandler(selectedType != null) { closeType() }
+    val inGroup = selectedType != null
+    val byType = investmentHeadings(investments.filter { it.archived == archive }).groupBy { heading ->
+        heading.entries.map { it.type.trim().ifBlank { "Other" } }.distinct().singleOrNull() ?: "Mixed holdings"
+    }
+    val visibleInvestments = (if (!inGroup) investments else byType[selectedType.orEmpty()].orEmpty().flatMap { it.entries })
+        .filter { it.archived == archive && (isPrivacy || query.isBlank() ||
         it.name.contains(query, true) || transactions.any { t -> t.isReturnFor(it) &&
             listOf(t.desc, t.id, t.toAcct, t.date, t.amount.toString(), t.notes).any { text -> text.contains(query, true) } }) }
-    val groups = remember(visibleInvestments) { investmentHeadings(visibleInvestments) }
+    val groups = remember(visibleInvestments) {
+        investmentHeadings(visibleInvestments).groupBy { heading ->
+            heading.entries.map { it.type.trim().ifBlank { "Other" } }.distinct().singleOrNull() ?: "Mixed holdings"
+        }
+    }
+    var collapsed by remember(project, archive) { mutableStateOf(emptySet<String>()) }
     var expandedHolding by rememberSaveable(project, archive) { mutableStateOf<String?>(null) }
     if (funding) FundingDialog(viewModel, project.ifBlank { "personal" }, accounts, debts, investments, transactions, currencyCode) { funding = false }
     routing?.let { RepaymentRouteDialog(viewModel, it, transactions, currencyCode) { routing = null } }
     val controls: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (inGroup) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { closeType() }) { Icon(Icons.Default.ChevronLeft, "Back to portfolio") }
+            Text(selectedType.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            if (!isPrivacy) Text(CurrencyFormatter.exact(byType[selectedType.orEmpty()].orEmpty().sumOf { it.value }, currencyCode),
+                style = MaterialTheme.typography.titleMedium)
+        } else app.fynlo.ui.components.LoanFilterTabs(
+            options = listOf("Active", "Archived (" + (investments.size - active.size) + ")"),
+            selectedIndex = if (archive) 1 else 0, onSelected = { archive = it == 1 },
+        )
+        if (!inGroup && !archive) Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = {
+                editingInvest = Investment(id = "", name = "", type = "", invested = 0.0, currentVal = 0.0, date = "", notes = "", projectId = "")
+            }, shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                Text("+ Add investment")
+            }
             TextButton({ funding = true }) { Text("Split funding") }
-            TextButton({ archive = !archive }) { Text(if (archive) "Active holdings" else "Archive (${investments.size - active.size})") }
         }
-        if (archive && !isPrivacy) OutlinedTextField(query, { query = it }, label = { Text("Search holdings or return receipts") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
+        if ((inGroup || (archive && investments.any { it.archived })) && !isPrivacy) OutlinedTextField(query, { query = it }, label = { Text(if (archive) "Search holdings or return receipts" else "Search holdings") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            colors = app.fynlo.ui.components.lightFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
     }
     val localDataReady by viewModel.localDataReady.collectAsState()
     val isInitialLoading = !localDataReady &&
@@ -143,32 +177,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             debts    = debts,
             currencyCode = currencyCode,
             onDismiss = { editingInvest = null },
-            onConfirm = { req: InvestmentSaveRequest ->
-                if (editingInvest?.id?.isNotBlank() == true) {
-                    when (req.sourceType) {
-                        "account" -> {
-                            viewModel.updateInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId)
-                        }
-                        "existing_debt" -> {
-                            req.sourceDebt?.let {
-                                viewModel.updateInvestmentFundedByExistingDebt(req.investment, it)
-                            } ?: viewModel.updateInvestment(req.investment)
-                        }
-                        else -> {
-                            viewModel.updateInvestment(req.investment)
-                        }
-                    }
-                    viewModel.showFeedback("Investment updated")
-                } else {
-                    when (req.sourceType) {
-                        "account"       -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId) }
-                        "existing_debt" -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); req.sourceDebt?.let { viewModel.addInvestmentFundedByExistingDebt(req.investment, it) } }
-                        "new_loan"      -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); req.newLoan?.let { viewModel.addInvestmentFundedByNewLoan(req.investment, it) } }
-                        else            -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); viewModel.addInvestmentWithSource(req.investment, req.sourceAccountName) }
-                    }
-                    viewModel.showFeedback("Investment added")
-                }
-                editingInvest = null
+            onConfirm = { request, completed ->
+                viewModel.saveHolding(request, !editingInvest?.id.isNullOrBlank(), completed)
             },
             initialInvestment = editingInvest
         )
@@ -181,7 +191,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             currencySymbol = currencySymbol,
             currencyCode = currencyCode,
             onDismiss  = { updatingInvest = null },
-            onConfirm  = { newVal, date, notes ->
+            onConfirm  = { newVal, date, notes, completed ->
                 viewModel.addValuation(
                     app.fynlo.data.model.InvestmentValuation(
                         id = app.fynlo.logic.Ids.newId(),
@@ -189,9 +199,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                         date = DateUtils.parseInput(date),
                         value = newVal,
                         notes = notes
-                    )
+                    ), completed
                 )
-                updatingInvest = null
             }
         )
     }
@@ -303,6 +312,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             investment = invest,
             currencyCode = currencyCode,
             valuations = viewModel.getValuationsForInvestment(invest.id).collectAsState(initial = emptyList()).value,
+            update = if (isPrivacy || invest.archived) null else ({ viewingHistory = null; updatingInvest = invest }),
             onDismiss = { viewingHistory = null }
         )
     }
@@ -330,29 +340,24 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = FabBottomPadding)
             ) {
-                item {
-                    PremiumScreenHeader(
-                        title = "Portfolio",
-                        horizontalPadding = 0.dp,
-                        action = {
-                            FilledIconButton(
-                                onClick = {
-                                    editingInvest = Investment(id = "", name = "", type = "", invested = 0.0, currentVal = 0.0, date = "", notes = "", projectId = "")
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Add Investment")
-                            }
-                        }
-                    )
-                }
                 item { controls() }
-                if (archive) {
-                    item { Text("No matching archived holdings") }
+                    if (inGroup) {
+                        item {
+                            Text("No matching holdings", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                            TextButton({ closeType() }) { Text("Back to portfolio") }
+                        }
+                    } else if (archive) {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 40.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Default.History, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(if (query.isEmpty()) "No archived holdings" else "No matching holdings",
+                                style = MaterialTheme.typography.titleLarge)
+                            Text(if (query.isEmpty()) "When you close an investment, its history and receipts will stay here."
+                                else "Try a different name or receipt.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton({ query = ""; archive = false }) { Text("View active holdings") }
+                        }
+                    }
                 } else if (isInitialLoading) {
                     item {
                         PremiumSkeletonBlock(
@@ -384,33 +389,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = FabBottomPadding)
             ) {
-                item {
-                    PremiumScreenHeader(
-                        title = "Portfolio",
-                        horizontalPadding = 0.dp,
-                        action = {
-                            FilledIconButton(
-                                onClick = {
-                                    editingInvest = Investment(id = "", name = "", type = "", invested = 0.0, currentVal = 0.0, date = "", notes = "", projectId = "")
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                ),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Add Investment")
-                            }
-                        }
-                    )
-                }
-                // C14 hero (audit #1): Portfolio Value + growth ₹ + growth %.
-                // The growth amount + percent share the colour semantic
-                // (Emerald = profit, Red = loss). Currently-Invested subtitle
-                // gives context for the growth denominator so the percentage
-                // isn't ambiguous about "of what."
-                item { controls() }
-                if (!archive) item {
+                    if (!archive && !inGroup) item {
                     CompactPortfolioSummary(
                         portfolioValue = portfolioValue,
                         netInvested = netInvested,
@@ -427,7 +406,8 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     )
                 }
 
-            if (!archive && allocation.size >= 2 && portfolioValue > 0) {
+            item { controls() }
+            if (!archive && !inGroup && allocation.size >= 2 && portfolioValue > 0) {
                 item {
                     TextButton(onClick = { showAllocation = !showAllocation }, modifier = Modifier.fillMaxWidth()) {
                         Text("By investment type", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
@@ -443,7 +423,35 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                 }
             }
 
-                groups.forEach { heading ->
+                groups.forEach { (type, holdings) ->
+                        if (!inGroup) item(key = "type-$type") {
+                            Surface(onClick = { selectedType = type; query = "" },
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(20.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(type, style = MaterialTheme.typography.titleMedium)
+                                    Text(if (holdings.size == 1) "1 holding" else "${holdings.size} holdings",
+                                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                    if (!isPrivacy) Column(horizontalAlignment = Alignment.End) {
+                                        val gain = holdings.sumOf { it.entries.sumOf { lot -> lot.totalGain } }
+                                        Text(CurrencyFormatter.exact(holdings.sumOf { it.value }, currencyCode),
+                                            style = MaterialTheme.typography.titleMedium)
+                                        Text((if (gain > 0) "+" else "") + CurrencyFormatter.exact(gain, currencyCode),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (gain < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                    }
+                                    IconButton(onClick = { collapsed = if (type in collapsed) collapsed - type else collapsed + type }) {
+                                        Icon(if (type in collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                                            if (type in collapsed) "Show holdings" else "Hide holdings")
+                                    }
+                                    Icon(Icons.Default.ChevronRight, "Open $type")
+                            }
+                        }
+                    }
+                    if (inGroup || type !in collapsed) holdings.forEach { heading ->
                     val id = heading.key
                     val lots = heading.entries
                     val expanded = expandedHolding == id
@@ -505,6 +513,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
         }
         }
     }
+    }
 }
 
 @Composable
@@ -527,42 +536,34 @@ private fun CompactPortfolioSummary(
     var showPerformance by rememberSaveable { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp,
         tonalElevation = 0.dp,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 12.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Portfolio value", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(app.fynlo.logic.pluralize(holdings, "holding"), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Portfolio", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (isPrivacy) "••••" else CurrencyFormatter.exact(portfolioValue, currencyCode, locale),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(app.fynlo.logic.pluralize(holdings, "holding"), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!isPrivacy) Text("Invested " + CurrencyFormatter.exact(netInvested, currencyCode, locale),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (!isPrivacy) Text((if (portfolioGrowth > 0) "+" else "") +
+                    CurrencyFormatter.exact(portfolioGrowth, currencyCode, locale) + "  " +
+                    String.format(locale, "%.1f%%", growthPct), style = MaterialTheme.typography.titleSmall,
+                    color = if (isPortfolioUp) positiveColor else negativeColor)
                 if (!cagr.isNaN() || !xirr.isNaN()) IconButton(onClick = { showPerformance = !showPerformance }) {
                     Icon(if (showPerformance) Icons.Default.ExpandLess else Icons.Default.ExpandMore, "Performance details")
                 }
-            }
-            Text(if (isPrivacy) "Hidden" else CurrencyFormatter.exact(portfolioValue, currencyCode, locale),
-                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Text(if (isPrivacy) "Invested amount hidden" else "Invested ${CurrencyFormatter.exact(netInvested, currencyCode, locale)}",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PortfolioMiniMetric(
-                    label = "Gain / loss",
-                    value = if (isPrivacy) "Hidden" else (if (portfolioGrowth > 0) "+" else "") + CurrencyFormatter.exact(portfolioGrowth, currencyCode, locale),
-                    valueColor = if (isPrivacy || isPortfolioUp) positiveColor else negativeColor,
-                    modifier = Modifier.weight(1f),
-                )
-                PortfolioMiniMetric(
-                    label = "Return",
-                    value = if (isPrivacy) "Hidden" else "${if (portfolioGrowth > 0) "+" else ""}${String.format(locale, "%.1f", growthPct)}%",
-                    valueColor = if (isPrivacy || isPortfolioUp) positiveColor else negativeColor,
-                    modifier = Modifier.weight(1f),
-                )
             }
             val hasCagr = !cagr.isNaN()
             val hasXirr = !xirr.isNaN()
@@ -675,12 +676,12 @@ fun InvestmentCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
                     Column(Modifier.weight(1f)) {
@@ -704,7 +705,11 @@ fun InvestmentCard(
                     IconButton(onClick = { menuOpen = true }, Modifier.size(48.dp)) {
                         Icon(Icons.Default.MoreVert, "Actions for ${invest.name}", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (menuOpen) FormDialog("Holding actions", { menuOpen = false }, invest.name) {
+                        LightGroup {
+                            LightPair(invest.type, if (isPrivacy) "••••" else CurrencyFormatter.exact(invest.currentVal, currencyCode))
+                        }
+                        Spacer(Modifier.height(16.dp))
                         if (!invest.archived) DropdownMenuItem(text = { Text("Update value") }, onClick = { menuOpen = false; onUpdate() })
                         if (onProfit != null) DropdownMenuItem(text = { Text("Move to profit account") },
                             onClick = { menuOpen = false; onProfit() })
@@ -718,6 +723,7 @@ fun InvestmentCard(
                         if (invest.canArchive)
                             DropdownMenuItem(text = { Text("Close and archive") }, onClick = { menuOpen = false; onArchive() })
                         if (!invest.archived) DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        HorizontalDivider(Modifier.padding(vertical = 12.dp))
                         if (!invest.archived) DropdownMenuItem(text = { Text("Delete mistaken entry", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
@@ -737,7 +743,38 @@ fun InvestmentCard(
                     else -> negativeColor
                 })
 
-            if (!isPrivacy && (showReturnDetails || invest.archived)) {
+            if (!isPrivacy && invest.archived && !showReturnDetails) {
+                transactions.filter { it.isReturnFor(invest) }.forEach { receipt ->
+                    StatementLine(receipt.date + " · " + receipt.toAcct, CurrencyFormatter.exact(receipt.amount, currencyCode))
+                }
+            }
+            if (showReturnDetails) FormDialog("Holding", { showReturnDetails = false }, invest.type, footer = {
+                if (!isPrivacy) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!invest.archived) Button({ showReturnDetails = false; onUpdate() }, Modifier.weight(1f)) { Text("Update value") }
+                        if (invest.currentVal > 0) FilledTonalButton({ showReturnDetails = false; onWithdraw() }, Modifier.weight(1f)) { Text("Withdraw") }
+                    }
+                }
+            }) {
+                Text(invest.name, style = MaterialTheme.typography.headlineSmall)
+                Spacer(Modifier.height(12.dp))
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Current value", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DetailAmount(if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.currentVal, currencyCode))
+                    if (!isPrivacy) Text("Return  $growthPctText%", style = MaterialTheme.typography.titleMedium,
+                        color = if (isProfit) positiveColor else negativeColor)
+                    StatementLine("Invested", if (isPrivacy) "Hidden" else CurrencyFormatter.exact(invest.invested, currencyCode))
+                    StatementLine(if (isPrivacy) "Gain / loss" else "Gain / loss ($growthPctText%)", gainLossText,
+                        if (isPrivacy || growth == 0.0) MaterialTheme.colorScheme.onSurface else if (isProfit) positiveColor else negativeColor)
+                    StatementLine("Investment date", DateUtils.formatToDisplay(invest.date))
+                    val heldDays = runCatching { java.time.temporal.ChronoUnit.DAYS.between(
+                        java.time.LocalDate.parse(invest.date), java.time.LocalDate.now()) }.getOrNull()
+                    if (heldDays != null && heldDays >= 0) StatementLine("Holding period", app.fynlo.logic.pluralize(heldDays.toInt(), "day"))
+                }
+                if (!isPrivacy) {
+                    TextButton({ showReturnDetails = false; onViewHistory() }) { Text("Valuation history") }
+                }
+            if (!isPrivacy) {
                 transactions.filter { it.isReturnFor(invest) }.forEach { receipt ->
                     Text("Return · ${receipt.date} · ${receipt.toAcct} · ${CurrencyFormatter.exact(receipt.amount, currencyCode)} #${receipt.id.takeLast(6)}",
                         style = MaterialTheme.typography.bodySmall)
@@ -755,17 +792,13 @@ fun InvestmentCard(
                     }
                 }
             }
-            if (showReturnDetails) {
+            run {
                 val today = java.time.LocalDate.now().toString()
                 val moneyTrail = remember(invest, debts, transactions, accountIdToName, debtPayments, today) {
                     MoneyTrail.investment(invest, debts, transactions, accountIdToName, debtPayments, today)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    if (isPrivacy) "Funding source hidden" else moneyTrail.fundedFrom.ifBlank { fundingLabel },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Spacer(Modifier.height(8.dp))
+                if (!isPrivacy) LightGroup { LightPair("Funding source", moneyTrail.fundedFrom.ifBlank { fundingLabel }) }
                 if (!isPrivacy && invest.sourceType in setOf("existing_debt", "new_loan")) {
                     val debt = moneyTrail.fundingDebt
                     Spacer(Modifier.height(2.dp))
@@ -789,7 +822,8 @@ fun InvestmentCard(
 
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!cagr.isNaN()) {
+                    val fullYear = runCatching { !java.time.LocalDate.parse(invest.date).plusYears(1).isAfter(java.time.LocalDate.now()) }.getOrDefault(false)
+                    if (!cagr.isNaN() && fullYear && invest.withdrawn == 0.0) {
                         Text(
                             if (isPrivacy) "CAGR hidden" else "CAGR ${app.fynlo.logic.CagrCalculator.format(cagr)}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -817,6 +851,7 @@ fun InvestmentCard(
                         onDeleteProof = onDeleteProof,
                     )
                 }
+            }
             }
     }
 }
@@ -958,8 +993,9 @@ fun UpdateInvestmentValueDialog(
     currencySymbol: String = "₹",
     currencyCode: String = "INR",
     onDismiss: () -> Unit,
-    onConfirm: (Double, String, String) -> Unit
+    onConfirm: (Double, String, String, app.fynlo.delegate.EntryResult) -> Unit
 ) {
+    val submission = remember(investment.id) { app.fynlo.ui.components.EntrySubmission() }
     var newValue by remember { mutableStateOf(investment.currentVal.toBigDecimal().stripTrailingZeros().toPlainString()) }
     var date by remember { mutableStateOf(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy"))) }
     var notes by remember { mutableStateOf("") }
@@ -971,35 +1007,35 @@ fun UpdateInvestmentValueDialog(
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     app.fynlo.ui.components.FormDialog(
         title = "Update value",
+        saving = submission.saving,
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save valuation",
+                    saving = submission.saving,
+                    enabled = parsed != null,
+                    onClick = { parsed?.let { value ->
+                        submission.submit(onDismiss) { done -> onConfirm(value, date, notes, done) }
+                    } },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (parsed == null) "Enter a valid market value to continue" else null
+                )
+            }
+        },
     ) {
         Text(investment.name, style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("New market value ($currencySymbol)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = newValue, onValueChange = { newValue = it },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Valuation date")
-        Spacer(Modifier.height(6.dp))
-        app.fynlo.ui.components.DatePickerField(value = date, onValueChange = { date = it }, label = "")
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Notes (optional)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = notes, onValueChange = { notes = it },
-            placeholder = { Text("Why did the value change?") },
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
-        )
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightAmount(newValue, currencyCode, "New market value") {
+                newValue = it.filter { ch -> ch.isDigit() || ch == '.' }
+            }
+            app.fynlo.ui.components.LightPair("Previous value", CurrencyFormatter.exact(investment.currentVal, currencyCode))
+        }
 
         if (growth != null) {
             // C14 #7 (3.2.82) — celebration line: delta vs the PREVIOUS
@@ -1053,17 +1089,18 @@ fun UpdateInvestmentValueDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = { parsed?.let { onConfirm(it, date, notes) } },
-            enabled = parsed != null,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Log Valuation", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (parsed == null) "Enter a valid market value to continue" else null
+        app.fynlo.ui.components.FormSectionLabel("Valuation date")
+        Spacer(Modifier.height(6.dp))
+        app.fynlo.ui.components.DatePickerField(value = date, onValueChange = { date = it }, label = "")
+
+        Spacer(Modifier.height(14.dp))
+        app.fynlo.ui.components.FormSectionLabel("Notes (optional)")
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = notes, onValueChange = { notes = it },
+            placeholder = { Text("Why did the value change?") },
+            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
     }
 }
@@ -1073,11 +1110,15 @@ fun ValuationHistoryDialog(
     investment: Investment,
     currencyCode: String = "INR",
     valuations: List<app.fynlo.data.model.InvestmentValuation>,
+    update: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     FormDialog(
         title = "Valuation history",
-        subtitle = "Track market value changes over time",
+        subtitle = "Market value over time",
+        footer = if (update == null) null else ({
+            app.fynlo.ui.components.FormPrimaryButton("Update value", update)
+        }),
         onDismiss = onDismiss,
     ) {
             Column(Modifier.fillMaxWidth()) {
@@ -1089,6 +1130,9 @@ fun ValuationHistoryDialog(
                 )
                 Spacer(Modifier.height(12.dp))
 
+                Text("Current value", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DetailAmount(CurrencyFormatter.exact(investment.currentVal, currencyCode))
+                Spacer(Modifier.height(16.dp))
                 if (valuations.isEmpty()) {
                     // C19 (3.2.43) — was "No records found" plain text; the
                     // audit called out Valuation History as having no
@@ -1136,19 +1180,26 @@ fun ValuationHistoryDialog(
                     }
 
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        valuations.forEach { v ->
+                        val ordered = valuations.sortedByDescending { it.date }
+                        ordered.forEachIndexed { index, v ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
+                                Column(Modifier.weight(1f)) {
                                     Text(
                                         DateUtils.formatToDisplay(v.date),
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
+                                    val prior = ordered.getOrNull(index + 1)
+                                    val delta = v.value - (prior?.value ?: v.value)
+                                    Text(if (prior == null) "First recorded value" else "Change  " +
+                                        (if (delta > 0) "+" else "") + CurrencyFormatter.exact(delta, currencyCode),
+                                        color = if (delta < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodySmall)
                                     if (v.notes.isNotBlank()) {
                                         Text(v.notes, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }

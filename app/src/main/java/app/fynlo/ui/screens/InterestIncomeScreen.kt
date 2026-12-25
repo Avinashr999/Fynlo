@@ -120,24 +120,10 @@ fun InterestIncomeScreen(
     val barColor  = Emerald500
     val lineColor = SemanticAmber
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Interest Income") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .padding(padding)
+                .padding(top = 8.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
@@ -184,7 +170,7 @@ fun InterestIncomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(16.dp)
             ) {
                     // Legend
@@ -284,7 +270,7 @@ fun InterestIncomeScreen(
                         Text(
                             "$currencySymbol${String.format(locale, "%,.0f", peakMonth.interestEarned)}",
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = barColor
                             )
                         )
@@ -293,7 +279,7 @@ fun InterestIncomeScreen(
 
             // ── Monthly breakdown table ──────────────────────────────────────
             Text(
-                "Month?by-Month Breakdown",
+                "Monthly breakdown",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
 
@@ -381,29 +367,7 @@ private fun DrawScope.drawInterestChart(
 
 @Composable
 private fun InterestStatCard(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(
-        modifier = modifier.padding(vertical = 6.dp, horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Text(
-            value,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.ExtraBold,
-                color      = color
-            )
-        )
-    }
+    CompactFigure(label, value, color, modifier)
 }
 
 @Composable
@@ -434,7 +398,7 @@ private fun MonthRow(
 ) {
     val progress = if (maxInterest > 0) (month.interestEarned / maxInterest).toFloat() else 0f
 
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+    Column(modifier = Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -487,5 +451,5 @@ private fun MonthRow(
                 )
             }
     }
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+    Spacer(Modifier.height(8.dp))
 }

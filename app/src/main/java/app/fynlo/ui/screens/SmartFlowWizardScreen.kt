@@ -79,13 +79,13 @@ fun SmartFlowWizardScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(16.dp))
             WizardStepIndicator(currentStep = currentStep, totalSteps = 3)
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(16.dp))
 
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().detailTile().padding(16.dp)) {
                 AnimatedContent(
                     targetState = currentStep,
                     transitionSpec = {
@@ -234,7 +234,7 @@ fun StepAssetDetails(
     var expanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("What did you acquire-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("What did you acquire?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         
         OutlinedTextField(
             value = name, onValueChange = onNameChange,
@@ -287,7 +287,7 @@ fun StepFundingSource(
     onTenureChange: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("How was this funded-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("How was this funded?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         
         sources.forEach { src ->
             Row(
@@ -384,7 +384,7 @@ fun StepVerification(
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -417,6 +417,6 @@ private fun EntryRow(side: String, label: String, valStr: String, color: Color) 
             Text(side, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         }
-        Text(valStr, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.ExtraBold, color = color)
+        Text(valStr, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = color)
     }
 }

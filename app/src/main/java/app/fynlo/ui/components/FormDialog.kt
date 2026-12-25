@@ -7,6 +7,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,8 +25,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+
+// Do not pass leftover downward motion from the fields into the sheet.
+// A page-up accessibility action must land at the first field and leave Save visible.
+// Dragging the header, Back and the explicit close button still dismiss the sheet.
+private object FormScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(0f, available.y.coerceAtLeast(0f))
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(0f, available.y.coerceAtLeast(0f))
+}
 
 /** Shared, keyboard-safe form sheet. The header stays visible while fields scroll. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,14 +52,19 @@ fun FormDialog(
     onDismiss: () -> Unit,
     subtitle: String = "",
     footer: (@Composable () -> Unit)? = null,
+    saving: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val pending by androidx.compose.runtime.rememberUpdatedState(saving)
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (!pending) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
+            confirmValueChange = { value -> !pending || value != androidx.compose.material3.SheetValue.Hidden }),
         sheetMaxWidth = 640.dp,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+        modifier = Modifier.fillMaxHeight(),
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         val scroll = rememberScrollState()
         val dragging by scroll.interactionSource.collectIsDraggedAsState()
@@ -52,14 +75,16 @@ fun FormDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp),
+                .padding(horizontal = 8.dp).heightIn(min = 64.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(48.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (subtitle.isNotBlank()) {
@@ -71,17 +96,19 @@ fun FormDialog(
                     )
                 }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Default.Close, "Close", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(10.dp))
+        app.fynlo.ui.SheetReceipt()
+        Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f, fill = true)
                 .fillMaxWidth()
+                .nestedScroll(FormScrollBoundary)
                 .verticalScroll(scroll)
-                .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 22.dp else 8.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 24.dp else 8.dp),
         ) {
             content()
         }
@@ -134,7 +161,7 @@ fun FormActionRow(
             onClick = onPrimary,
             enabled = primaryEnabled,
             modifier = Modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = formButtonColors(destructive),
         ) {
             Text(
@@ -152,18 +179,35 @@ fun FormPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
+    saving: Boolean = false,
+    review: EntryReview? = null,
 ) {
+    var showing by androidx.compose.runtime.remember(review) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    if (showing && review != null && !saving && enabled) {
+        ReviewPage(review, cancel = { showing = false }, accept = {
+            if (showing && enabled && !saving) { showing = false; onClick() }
+        })
+    }
     Button(
-        onClick = onClick,
-        enabled = enabled,
+        onClick = { focus.clearFocus(); if (review == null) onClick() else showing = true },
+        enabled = enabled && !saving,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = formButtonColors(destructive),
+        shape = RoundedCornerShape(16.dp),
+        colors = if (!saving) formButtonColors(destructive) else ButtonDefaults.buttonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.primary,
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
+        if (saving) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp),
+                color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+        }
         Text(
-            text,
+            if (saving) text else review?.title ?: text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         )
     }
@@ -175,3 +219,23 @@ private fun formButtonColors(destructive: Boolean) = ButtonDefaults.buttonColors
     disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
 )
+
+/** Form state is transient. On failure the entered fields and the action stay available. */
+internal class EntrySubmission {
+    var saving by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun submit(dismiss: () -> Unit, launch: (app.fynlo.delegate.EntryResult) -> Unit) {
+        if (saving) return
+        saving = true
+        error = null
+        launch { failure ->
+            if (failure == null) dismiss() else {
+                saving = false
+                error = failure
+            }
+        }
+    }
+}

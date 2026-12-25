@@ -35,6 +35,7 @@ import java.time.temporal.ChronoUnit
 fun RecurringScreen(viewModel: FinanceViewModel) {
     val haptic = LocalHapticFeedback.current
     val recurringList by viewModel.recurringTransactions.collectAsState()
+    var editing by remember { mutableStateOf<RecurringTransaction?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val today = LocalDate.now()
     val accounts by viewModel.accounts.collectAsState()
@@ -42,17 +43,15 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
 
     if (showAddDialog) {
         AddRecurringDialog(
+            original = editing,
             accountNames = accounts.map { it.name },
-            onDismiss = { showAddDialog = false },
-            onConfirm = { r ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                // C04 Stage 3: record recency BEFORE handing the txn over to
-                // the VM so the next dialog open prefills with this category.
-                // Records the FINAL resolved category (custom string when
-                // "Custom" was picked, else the chip label).
-                viewModel.recordRecurringCategory(r.type == "Income", r.category)
-                viewModel.addRecurringTransaction(r)
-                showAddDialog = false
+            code = project?.currency ?: "INR",
+            onDismiss = { showAddDialog = false; editing = null },
+            onConfirm = { r, done ->
+                viewModel.addRecurringTransaction(r) { error ->
+                    if (error == null) viewModel.recordRecurringCategory(r.type == "Income", r.category)
+                    done(error)
+                }
             },
             rememberLastCategory = { isIncome -> viewModel.rememberLastRecurringCategory(isIncome) },
         )
@@ -117,10 +116,10 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                     val nd = RecurringSchedule.next(r, today)
                     val isDue = RecurringSchedule.due(r, today)
                     val daysUntil = ChronoUnit.DAYS.between(today, nd)
-                    RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil,
+                    RecurringCard(r, project?.currency ?: "INR", isDue = isDue, daysUntil = daysUntil, onEdit = { editing = r; showAddDialog = true },
                         onDelete = {
                             viewModel.deleteRecurringTransaction(r)
-                            viewModel.showFeedback("Recurring entry deleted")
+
                         })
                     if (index < recurringList.lastIndex) {
                         HorizontalDivider(thickness = 0.5.dp,
@@ -141,7 +140,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
                     showAddDialog = true
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).size(54.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(14.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             ) {
@@ -153,7 +152,7 @@ fun RecurringScreen(viewModel: FinanceViewModel) {
 }
 
 @Composable
-private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Boolean = false, daysUntil: Long = 0, onDelete: () -> Unit) {
+private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Boolean = false, daysUntil: Long = 0, onEdit: () -> Unit, onDelete: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     if (showDeleteConfirm) {
@@ -170,7 +169,8 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
             },
         )
     }
-        Row(Modifier.fillMaxWidth().animateContentSize().padding(vertical = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).animateContentSize()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp)).padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(Modifier.size(44.dp), RoundedCornerShape(8.dp),
                     color = if (r.type == "Income") Emerald500.copy(0.1f) else SemanticRed.copy(0.1f)) {
@@ -198,6 +198,9 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
                         color = if (isDue) SemanticRed else Emerald500)
                 }
             }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, "Edit recurring entry", Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+            }
             IconButton(onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); showDeleteConfirm = true }) {
                 // 3.2.65 — was Color.Red; theme-aware error token.
                 Icon(Icons.Default.Delete, "Delete recurring entry", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
@@ -208,22 +211,24 @@ private fun RecurringCard(r: RecurringTransaction, currency: String, isDue: Bool
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddRecurringDialog(
+    original: RecurringTransaction?,
     accountNames: List<String>,
+    code: String,
     onDismiss: () -> Unit,
-    onConfirm: (RecurringTransaction) -> Unit,
+    onConfirm: (RecurringTransaction, app.fynlo.delegate.EntryResult) -> Unit,
     // C04 Stage 3: optional recency hook. Default no-op keeps the dialog
     // testable / previewable in isolation; the production call site wires
     // `viewModel::rememberLastRecurringCategory`. Boolean arg mirrors the
     // AddTransactionDialog contract so the tracker scopes recency by type.
     rememberLastCategory: suspend (Boolean) -> String? = { null },
 ) {
-    var name       by remember { mutableStateOf("") }
-    var type       by remember { mutableStateOf("Expense") }
-    var amount     by remember { mutableStateOf("") }
+    var name       by remember { mutableStateOf(original?.name ?: "") }
+    var type       by remember { mutableStateOf(original?.type ?: "Expense") }
+    var amount     by remember { mutableStateOf(original?.amount?.takeIf { it > 0.0 }?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "") }
     var customCategory by remember { mutableStateOf("") }
-    var fromAcct   by remember { mutableStateOf("") }
-    var frequency  by remember { mutableStateOf("Monthly") }
-    var dayOfMonth by remember { mutableStateOf("1") }
+    var fromAcct   by remember { mutableStateOf(original?.let { if (it.type == "Income") it.toAcct else it.fromAcct } ?: "") }
+    var frequency  by remember { mutableStateOf(original?.frequency ?: "Monthly") }
+    var dayOfMonth by remember { mutableStateOf(original?.dayOfMonth?.toString() ?: "1") }
 
     // C04 Stage 3: chip-picker category list, driven by the Income/Expense
     // toggle. Mirrors AddTransactionDialog: curated list from `Categories`
@@ -246,7 +251,7 @@ private fun AddRecurringDialog(
     //      restore the typed value into `customCategory` so it re-renders in
     //      the text input below the chip row.
     LaunchedEffect(isIncome) {
-        val recent = rememberLastCategory(isIncome)
+        val recent = if (original?.type == type) original.category.takeIf { it.isNotBlank() } else rememberLastCategory(isIncome)
         when {
             recent == null -> {
                 selectedCategory = ""
@@ -266,42 +271,67 @@ private fun AddRecurringDialog(
     // C22 dialog universalization (3.2.55) — migrated to canonical FormDialog.
     // This is the most complex form (10 fields across conditional branches),
     // so the bold section labels are especially important for scannability.
+    val submission = remember { app.fynlo.ui.components.EntrySubmission() }
+    fun save(item: RecurringTransaction) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
     app.fynlo.ui.components.FormDialog(
-        title = "Add Recurring Transaction",
+        title = if (original == null) "Add recurring entry" else "Edit recurring entry",
         onDismiss = onDismiss,
+        saving = submission.saving,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save recurring entry",
+                    saving = submission.saving,
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            val finalCategory =
+                                if (selectedCategory == "Custom") customCategory else selectedCategory
+                            save((original ?: RecurringTransaction()).copy(
+                                fromAcctId = if (type == "Expense" && original?.fromAcct == fromAcct) original.fromAcctId else "",
+                                toAcctId = if (type == "Income" && original?.toAcct == fromAcct) original.toAcctId else "",
+                                name       = name,
+                                type       = type,
+                                amount     = amount.toDoubleOrNull() ?: 0.0,
+                                category   = finalCategory,
+                                fromAcct   = if (type == "Expense") fromAcct else "",
+                                toAcct     = if (type == "Income") fromAcct else "",
+                                frequency  = frequency,
+                                dayOfMonth = dayOfMonth.toIntOrNull()?.coerceIn(1, 31) ?: 1
+                            ))
+                        }
+                    },
+                    enabled = name.isNotBlank() && (amount.isBlank() ||
+                        (amount.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true && fromAcct in accountNames)),
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (name.isBlank()) "Enter a name to continue" else null
+                )
+            }
+        },
     ) {
-        app.fynlo.ui.components.FormSectionLabel("Name")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = name, onValueChange = { name = it },
-            placeholder = { Text("e.g. Monthly Rent") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Type")
-        Spacer(Modifier.height(6.dp))
         val typeOptions = listOf("Income", "Expense")
         TemplateSegmentedSelector(
             options = typeOptions,
             selectedIndex = typeOptions.indexOf(type).coerceAtLeast(0),
             onSelected = { idx -> type = typeOptions[idx] },
         )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Amount")
+        app.fynlo.ui.components.LightAmount(amount, code, "Recurring amount") {
+            amount = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        if (amount.isBlank()) Text("Leave blank to enter the amount each time.", style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(8.dp))
+        app.fynlo.ui.components.LightGroup {
+        app.fynlo.ui.components.FormSectionLabel("Name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
-            value = amount, onValueChange = { amount = it },
-            placeholder = { Text("Leave blank to enter each time") },
+            value = name, onValueChange = { name = it },
+            placeholder = { Text("e.g. Monthly Rent") },
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)
+            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Category")
         Spacer(Modifier.height(8.dp))
         app.fynlo.ui.components.FynloChoiceDropdown(
             label = "Choose category",
@@ -315,7 +345,8 @@ private fun AddRecurringDialog(
             OutlinedTextField(
                 value = customCategory, onValueChange = { customCategory = it },
                 placeholder = { Text("Custom category name") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)
+                modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -326,7 +357,8 @@ private fun AddRecurringDialog(
         )
         if (accountNames.isEmpty()) Text("Add an account before scheduling a payment.")
 
-        Spacer(Modifier.height(14.dp))
+        }
+        Spacer(Modifier.height(16.dp))
         app.fynlo.ui.components.FormSectionLabel("Frequency")
         Spacer(Modifier.height(6.dp))
         val freqOptions = listOf("Daily", "Weekly", "Monthly", "Yearly")
@@ -370,8 +402,9 @@ private fun AddRecurringDialog(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 enabled = !isLastDay,
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -385,7 +418,7 @@ private fun AddRecurringDialog(
         }
         if (previewDates.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy")
+            val fmt = java.time.format.DateTimeFormatter.ofPattern(app.fynlo.ui.components.LocalEntryDatePattern.current)
             Text(
                 "Next occurrences: " + previewDates.joinToString(" · ") { it.format(fmt) },
                 style = MaterialTheme.typography.labelSmall,
@@ -394,33 +427,5 @@ private fun AddRecurringDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                if (name.isNotBlank()) {
-                    val finalCategory =
-                        if (selectedCategory == "Custom") customCategory else selectedCategory
-                    onConfirm(RecurringTransaction(
-                        name       = name,
-                        type       = type,
-                        amount     = amount.toDoubleOrNull() ?: 0.0,
-                        category   = finalCategory,
-                        fromAcct   = if (type == "Expense") fromAcct else "",
-                        toAcct     = if (type == "Income") fromAcct else "",
-                        frequency  = frequency,
-                        dayOfMonth = dayOfMonth.toIntOrNull()?.coerceIn(1, 31) ?: 1
-                    ))
-                }
-            },
-            enabled = name.isNotBlank() && (amount.isBlank() ||
-                (amount.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true && fromAcct in accountNames)),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Add Recurring", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (name.isBlank()) "Enter a name to continue" else null
-        )
     }
 }

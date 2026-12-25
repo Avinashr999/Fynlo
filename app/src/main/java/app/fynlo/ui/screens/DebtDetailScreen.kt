@@ -92,12 +92,11 @@ fun DebtDetailScreen(
         .sortedByDescending { it.date }
     val debtProofs = proofAttachments.filter { it.ownerType == "debt" && it.ownerId == debtId }
 
-    val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(debt.intType)
     val debtSnapshot = app.fynlo.logic.InterestPolicy.debtSnapshot(debt, debtPayments)
     val interestBreakdown = debtSnapshot.interestBreakdown
     val interest = interestBreakdown.accrued
     val interestOutstanding = debtSnapshot.interestDue
-    val advanceInterest = if (usePaise) 0.0 else interestBreakdown.paidAhead
+    val advanceInterest = interestBreakdown.paidAhead
     val principalOutstanding = debtSnapshot.principalOutstanding
     val totalOutstanding = debtSnapshot.totalPayable
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -124,11 +123,7 @@ fun DebtDetailScreen(
         AddDebtDialog(
             viewModel    = viewModel,
             onDismiss    = { showEditDialog = false },
-            onConfirm    = { updated, destination ->
-                viewModel.updateDebtWithDestination(updated, destination)
-                viewModel.showFeedback("Debt updated")
-                showEditDialog = false
-            },
+            onConfirm = viewModel::updateDebtWithDestination,
             initialDebt  = debt,
             initialDestinationAccountName = receivedInto,
         )
@@ -149,12 +144,7 @@ fun DebtDetailScreen(
             currencyCode = currencyCode,
             accounts  = accounts,
             onDismiss = { showPayDialog = false },
-            onConfirm = { payment, source ->
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                viewModel.payDebt(payment, source)
-                viewModel.showFeedback("Debt payment saved")
-                showPayDialog = false
-            }
+            onConfirm = viewModel::payDebt
         )
     }
     if (showDeleteConfirm) {
@@ -169,7 +159,7 @@ fun DebtDetailScreen(
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteDebt(debt)
-                    viewModel.showFeedback("Debt deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }
@@ -206,17 +196,35 @@ fun DebtDetailScreen(
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                app.fynlo.ui.theme.LedgerPanel {
                     StatementBalance(
                         total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
                         principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
                         interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
                         payable = true, settled = totalOutstanding <= 0.0,
                     )
-                    if (totalOutstanding > 0) {
-                        OutlinedButton(onClick = { settlement = SettlementMode.UNCONFIRMED }) {
-                            Text("External payment or waiver")
+                    val hiddenReview by viewModel.isPrivacyMode.collectAsState()
+                    val reviewStart = app.fynlo.logic.InterestPolicy.debtCurrentInterestStartDate(debt, debtPayments)
+                    if (!hiddenReview) debtPayments.forEach { payment ->
+                        val part = app.fynlo.logic.InterestPolicy.debtPaymentInterestAmount(payment)
+                        if (app.fynlo.logic.InterestPolicy.isUnclearInterestPayment(payment.interestAllocationType, part) ||
+                            app.fynlo.logic.InterestPolicy.isStaleCurrentPeriodInterest(payment.interestAllocationType,
+                                part, payment.interestPeriodStartDate, reviewStart)) {
+                            androidx.compose.runtime.key(payment.id) {
+                                app.fynlo.ui.components.HistoricalInterest(viewModel, currencyCode, reviewStart, debt = payment)
+                            }
+
                         }
+                    }
+                    if (totalOutstanding > 0) {
+                        Spacer(Modifier.height(16.dp))
+                    DetailActionButton(
+                        text = "Make payment",
+                        icon = Icons.Default.Payment,
+                        onClick = { showPayDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        emphasized = true,
+                    )
                     }
                     if (debt.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
@@ -233,15 +241,25 @@ fun DebtDetailScreen(
                             )
                         }
                     }
-                    if (advanceInterest > 0.01) {
+                    if (!hiddenReview && interestBreakdown.oldPeriodInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Earlier interest", CurrencyFormatter.exact(interestBreakdown.oldPeriodInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && interestBreakdown.extraInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Extra interest", CurrencyFormatter.exact(interestBreakdown.extraInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && advanceInterest > 0.0) {
                         Spacer(Modifier.height(10.dp))
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
-                            body = "Interest payable is zero for now because extra interest was already paid. Interest will continue adding from the debt date.",
+                            body = "This credit covers future interest as it accrues. Principal stays unchanged.",
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+                app.fynlo.ui.theme.LedgerPanel {
+                    DetailHeading("Debt details")
+                    Spacer(Modifier.height(8.dp))
                     if (receivedInto.isNotBlank()) StatementLine("Received into", receivedInto)
                     if (debt.notes.isNotBlank()) StatementLine("Purpose", debt.notes)
                     StatementLine("Taken date", DateUtils.formatToDisplay(debt.date))
@@ -249,6 +267,7 @@ fun DebtDetailScreen(
                     StatementLine("Interest rate", interestRateLabel(debt.rate))
                     StatementLine("Interest method", interestMethodLabel(debt.rate, debt.intType, debt.compoundFrequency))
                     Spacer(Modifier.height(8.dp))
+                    app.fynlo.ui.components.LightDisclosure("Money trail") {
                     MoneyTrailSummaryCard(
                         rows = listOf(
                             if (debt.id.startsWith("reimburse-external-")) "Reimbursement" to "No cash received"
@@ -258,18 +277,17 @@ fun DebtDetailScreen(
                             "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
                         )
                     )
+                    }
                 }
             }
 
             if (totalOutstanding > 0) {
                 item {
-                    DetailActionButton(
-                        text = "Make payment",
-                        icon = Icons.Default.Payment,
-                        onClick = { showPayDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        emphasized = true,
-                    )
+                    app.fynlo.ui.components.LightDisclosure("Other payment options") {
+                        OutlinedButton(onClick = { settlement = SettlementMode.UNCONFIRMED }) {
+                            Text("External payment or waiver")
+                        }
+                    }
                 }
 
                 // C22 (3.2.64) - extra-payment what-if scenario.
@@ -342,7 +360,7 @@ fun DebtDetailScreen(
                             )
                             Text(
                                 app.fynlo.logic.XirrCalculator.format(xirr),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = xirrColor,
                             )
                         }
@@ -441,8 +459,8 @@ private fun DebtExpandableSection(
             onToggle()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -497,11 +515,11 @@ private fun DebtPaymentItem(
         isDebt = true,
     )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).detailTile().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(SemanticRed.copy(alpha = 0.15f)),
+            Modifier.size(40.dp).clip(CircleShape).background(SemanticRed.copy(alpha = 0.09f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -541,7 +559,7 @@ private fun DebtPaymentItem(
         Text(
             "-${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = SemanticRed
             )
         )
@@ -573,8 +591,8 @@ private fun WhatIfSection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -742,8 +760,8 @@ private fun EmiPlanningSection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -813,7 +831,7 @@ private fun WhatIfStat(label: String, value: String, sub: String, color: Color, 
     Surface(modifier, RoundedCornerShape(12.dp), color = color.copy(alpha = 0.1f)) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold), color = color)
+            Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = color)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -1,14 +1,13 @@
 ﻿package app.fynlo.data.model
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 import androidx.room.ColumnInfo
 import kotlinx.serialization.Serializable
 
 @Serializable
-@Entity(tableName = "net_worth_snapshots")
+@Entity(tableName = "net_worth_snapshots", primaryKeys = ["projectId","date"])
 data class NetWorthSnapshot(
-    @PrimaryKey val date: String = "",   // yyyy-MM-dd
+    val date: String = "",   // yyyy-MM-dd
     val netWorth: Double = 0.0,
     val totalAssets: Double = 0.0,
     val totalLiabilities: Double = 0.0,

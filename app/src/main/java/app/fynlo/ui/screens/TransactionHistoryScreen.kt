@@ -222,9 +222,9 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                 Surface(
                     onClick = { showDateFilter = !showDateFilter },
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = if (datesActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(0.8.dp, TemplateBorder),
+                    border = null,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
@@ -364,10 +364,10 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                     // -- Flat month header --------------------------------------
                     item {
                         Column(
-                            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 6.dp),
+                            Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).detailTile().padding(16.dp),
                         ) {
                             Text(monthLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -390,7 +390,7 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                                 }
                             }
                         }
-                        HorizontalDivider(thickness = 0.5.dp, color = hairline)
+                        Spacer(Modifier.height(4.dp))
                     }
 
                     val byDate = monthTransactions.groupBy { it.date }
@@ -420,11 +420,11 @@ fun TransactionHistoryScreen(viewModel: FinanceViewModel) {
                                 },
                                 onEdit   = {
                                     viewModel.editTransaction(transaction, it)
-                                    viewModel.showFeedback("Transaction updated")
+
                                 },
                                 onDelete = {
                                     viewModel.deleteTransaction(transaction)
-                                    viewModel.showFeedback("Transaction deleted")
+
                                 },
                                 // 3.2.81 - accounts for the edit dialog's new Account picker.
                                 bankAccounts = allAccounts.map { it.name },
@@ -741,8 +741,8 @@ fun TransactionItem(
                     if (isManagedEntry || txn.isLinkedRepayment()) showManagedEntry = true else onLongPress()
                 }
             ),
-        shape = RoundedCornerShape(8.dp),
-        color = if (isSelected) rowColor.copy(alpha = 0.10f) else MaterialTheme.colorScheme.background,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) rowColor.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         border = if (isSelected) BorderStroke(1.dp, rowColor) else null,
@@ -750,7 +750,7 @@ fun TransactionItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = if (compact) 10.dp else 14.dp),
+            .padding(horizontal = 12.dp, vertical = if (compact) 12.dp else 16.dp),
         verticalAlignment = Alignment.Top
     ) {
         // Leading checkbox in selection mode, otherwise a neutral category icon.
@@ -853,7 +853,7 @@ fun TransactionItem(
     }
     }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

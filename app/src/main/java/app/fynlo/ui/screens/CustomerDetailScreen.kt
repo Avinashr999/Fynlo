@@ -99,12 +99,11 @@ val borrowers by viewModel.borrowers.collectAsState()
     val periodStart = DateUtils.formatToDisplay(collectionStart)
     val loanProofs = proofAttachments.filter { it.ownerType == "loan" && it.ownerId == borrowerId }
 
-    val usePaise = app.fynlo.logic.InterestPolicy.usesPaiseMethod(borrower.intType)
     val loanSnapshot = app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, loanPayments)
     val interestBreakdown = loanSnapshot.interestBreakdown
     val interest = interestBreakdown.accrued
     val interestOutstanding = loanSnapshot.interestDue
-    val advanceInterest = if (usePaise) 0.0 else interestBreakdown.paidAhead
+    val advanceInterest = interestBreakdown.paidAhead
     val principalOutstanding = loanSnapshot.principalOutstanding
     val totalOutstanding = loanSnapshot.totalReceivable
     val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -143,11 +142,7 @@ val borrowers by viewModel.borrowers.collectAsState()
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showEditDialog = false },
-            onConfirm = { updated, source ->
-                viewModel.updateBorrowerWithSource(updated, source)
-                viewModel.showFeedback("Loan updated")
-                showEditDialog = false
-            },
+            onConfirm = viewModel::updateBorrowerWithSource,
             initialBorrower = borrower
         )
     }
@@ -199,20 +194,19 @@ val borrowers by viewModel.borrowers.collectAsState()
                 currencyCode = currencyCode,
                 action = if (!split) "Record" else if (first == null) "Next with" else "Preview split",
                 onDismiss = { showCollectDialog = false },
-                onConfirm = { payment, dest ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onConfirm = { payment, dest, completed ->
                     if (split && first == null) {
                         pending = payment.copy(projectId = target.projectId) to dest
                         targetId = null
                     } else {
-                        if (first == null) viewModel.collectLoanPayment(payment, dest)
+                        if (first == null) viewModel.collectLoanPayment(payment, dest, completed)
                         else {
                             val full = total.toDouble()
                             viewModel.bookRepairDelegate.preview("Split $full into ${first.second} | #${first.first.loanId.takeLast(6)} and #${target.id.takeLast(6)}") {
                                 previewSplitReceipt(first.first, payment.copy(projectId = target.projectId), first.second, full)
                             }
+                            showCollectDialog = false
                         }
-                        showCollectDialog = false
                     }
                 }
             )
@@ -228,7 +222,7 @@ val borrowers by viewModel.borrowers.collectAsState()
             onConfirm = { amount, reason ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.waiveBorrowerInterest(borrower, amount, reason)
-                viewModel.showFeedback("Interest waived")
+
                 showWaiveInterestDialog = false
             },
             currencyCode = currencyCode,
@@ -247,7 +241,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                     deleteInProgress = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteBorrower(borrower)
-                    viewModel.showFeedback("Loan deleted")
+
                     showDeleteConfirm = false
                     onNavigateBack()
                 }
@@ -404,7 +398,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                 ) {
                     Text(
                         if (isCurrentlyDefaulted) "Restore to Performing?" else "Mark as Defaulted?",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
@@ -525,13 +519,36 @@ val borrowers by viewModel.borrowers.collectAsState()
             contentPadding = PaddingValues(vertical = 16.dp)
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                app.fynlo.ui.theme.LedgerPanel {
                     StatementBalance(
                         total = CurrencyFormatter.exact(totalOutstanding, currencyCode, locale),
                         principal = CurrencyFormatter.exact(principalOutstanding, currencyCode, locale),
                         interest = CurrencyFormatter.exact(interestOutstanding, currencyCode, locale),
                         payable = false, settled = totalOutstanding <= 0.0,
                     )
+                    val hiddenReview by viewModel.isPrivacyMode.collectAsState()
+                    val reviewStart = app.fynlo.logic.InterestPolicy.borrowerCurrentInterestStartDate(borrower, loanPayments)
+                    if (!hiddenReview) loanPayments.forEach { payment ->
+                        val part = app.fynlo.logic.InterestPolicy.paymentInterestAmount(payment)
+                        if (app.fynlo.logic.InterestPolicy.isUnclearInterestPayment(payment.interestAllocationType, part) ||
+                            app.fynlo.logic.InterestPolicy.isStaleCurrentPeriodInterest(payment.interestAllocationType,
+                                part, payment.interestPeriodStartDate, reviewStart)) {
+                            androidx.compose.runtime.key(payment.id) {
+                                app.fynlo.ui.components.HistoricalInterest(viewModel, currencyCode, reviewStart, loan = payment)
+                            }
+
+                        }
+                    }
+            if (totalOutstanding > 0) {
+                Spacer(Modifier.height(16.dp))
+                    DetailActionButton(
+                        text = "Collect payment",
+                        icon = Icons.Default.Payments,
+                        onClick = { showCollectDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        emphasized = true,
+                    )
+                }
                     if (borrower.interestWaived > 0.0) {
                         Spacer(Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -547,15 +564,49 @@ val borrowers by viewModel.borrowers.collectAsState()
                             )
                         }
                     }
-                    if (advanceInterest > 0.01) {
+                    if (!hiddenReview && interestBreakdown.oldPeriodInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Earlier interest", CurrencyFormatter.exact(interestBreakdown.oldPeriodInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && interestBreakdown.extraInterest > 0.0) {
+                        app.fynlo.ui.components.LightPair("Extra interest", CurrencyFormatter.exact(interestBreakdown.extraInterest, currencyCode, locale))
+                    }
+                    if (!hiddenReview && advanceInterest > 0.0) {
                         Spacer(Modifier.height(10.dp))
                         InterestPaidAheadNotice(
                             title = "Interest paid ahead",
-                            body = "Interest due is zero for now because extra interest was already collected. Interest will continue adding from the loan date.",
+                            body = "This credit covers future interest as it accrues. Principal stays unchanged.",
                             advance = CurrencyFormatter.exact(advanceInterest, currencyCode, locale),
                         )
                     }
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                Spacer(Modifier.height(16.dp))
+                app.fynlo.ui.theme.LedgerPanel {
+                    DetailHeading("Loan details")
+                    Spacer(Modifier.height(8.dp))
+                    StatementLine("Disbursed from", moneyTrail.disbursedFrom)
+                    StatementLine("Recorded lending date", DateUtils.formatToDisplay(borrower.date))
+                    StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
+                    if (borrower.interestStopDate.isNotBlank()) {
+                        StatementLine("Interest stops on", DateUtils.formatToDisplay(borrower.interestStopDate))
+                    }
+                    StatementLine("Interest rate", interestRateLabel(borrower.rate))
+                    StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
+                    Spacer(Modifier.height(8.dp))
+                    app.fynlo.ui.components.LightDisclosure("Money trail") {
+                    MoneyTrailSummaryCard(
+                        rows = listOf(
+                            "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
+                            "Principal applied to loan" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
+                            "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
+                            "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
+                        )
+                    )
+                    }
+                }
+            }
+
+            item {
+                app.fynlo.ui.components.LightDisclosure("Collections") {
                     StatementLine("Lifetime collections", if (hideCollections) "Hidden" else lifetimeCollected)
                     StatementLine("Collected since $periodStart", if (hideCollections) "Hidden" else currentCollected)
                     if (!hideCollections) {
@@ -567,36 +618,6 @@ val borrowers by viewModel.borrowers.collectAsState()
                     }
                     Text("Lifetime includes the current period. Receipt dates determine these totals.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                    StatementLine("Disbursed from", moneyTrail.disbursedFrom)
-                    StatementLine("Recorded lending date", DateUtils.formatToDisplay(borrower.date))
-                    StatementLine("Due date", borrower.due.takeIf { it.isNotBlank() }?.let { DateUtils.formatToDisplay(it) } ?: "No due date")
-                    if (borrower.interestStopDate.isNotBlank()) {
-                        StatementLine("Interest stops on", DateUtils.formatToDisplay(borrower.interestStopDate))
-                    }
-                    StatementLine("Interest rate", interestRateLabel(borrower.rate))
-                    StatementLine("Interest method", interestMethodLabel(borrower.rate, borrower.intType, borrower.compoundFrequency))
-                    Spacer(Modifier.height(8.dp))
-                    MoneyTrailSummaryCard(
-                        rows = listOf(
-                            "Given" to "${CurrencyFormatter.exact(moneyTrail.principalGiven, currencyCode, locale)} from ${moneyTrail.disbursedFrom}",
-                            "Principal applied to loan" to CurrencyFormatter.exact(moneyTrail.principalCollected, currencyCode, locale),
-                            "Remaining principal" to CurrencyFormatter.exact(moneyTrail.remainingPrincipal, currencyCode, locale),
-                            "Linked records" to "${moneyTrail.linkedTransactionCount} transactions, ${moneyTrail.paymentCount} payments",
-                        )
-                    )
-                }
-            }
-
-            if (totalOutstanding > 0) {
-                item {
-                    DetailActionButton(
-                        text = "Collect payment",
-                        icon = Icons.Default.Payments,
-                        onClick = { showCollectDialog = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        emphasized = true,
-                    )
                 }
             }
 
@@ -684,7 +705,7 @@ val borrowers by viewModel.borrowers.collectAsState()
                                     )
                                     Text(
                                         app.fynlo.logic.XirrCalculator.format(xirr),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = xirrColor,
                                     )
                                 }
@@ -750,8 +771,8 @@ private fun LoanExpandableSection(
             onToggle()
         },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -801,11 +822,11 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale, period: 
         isDebt = false,
     )
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).detailTile().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(Emerald500.copy(alpha = 0.15f)),
+            Modifier.size(40.dp).clip(CircleShape).background(Emerald500.copy(alpha = 0.09f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -838,7 +859,7 @@ fun PaymentItem(payment: Payment, currencyCode: String, locale: Locale, period: 
         Text(
             "+${CurrencyFormatter.exact(payment.amount, currencyCode, locale)}",
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.SemiBold,
                 color = Emerald500
             )
         )
@@ -851,9 +872,9 @@ fun paymentHistoryTitle(
     allocationType: String,
     isDebt: Boolean,
 ): String {
-    if (principal > 0.01 && interest > 0.01) return "Mixed payment"
-    if (principal > 0.01) return if (isDebt) "Principal paid" else "Principal collected"
-    if (interest <= 0.01) return ""
+    if (principal >= 0.01 && interest >= 0.01) return "Mixed payment"
+    if (principal >= 0.01) return if (isDebt) "Principal paid" else "Principal collected"
+    if (interest < 0.01) return ""
     return when (allocationType) {
         app.fynlo.logic.InterestPolicy.OLD_PERIOD_INTEREST -> "Older interest"
         app.fynlo.logic.InterestPolicy.ADVANCE_INTEREST -> "Interest paid ahead"
@@ -875,15 +896,15 @@ fun paymentHistoryDetails(
     isDebt: Boolean,
 ): List<String> = buildList {
     val parts = mutableListOf<String>()
-    if (principal > 0.01) {
+    if (principal >= 0.01) {
         parts += "${if (isDebt) "Principal paid" else "Principal collected"} ${CurrencyFormatter.exact(principal, currencyCode, locale)}"
     }
-    if (interest > 0.01) {
+    if (interest >= 0.01) {
         parts += "${if (isDebt) "Interest paid" else "Interest collected"} ${CurrencyFormatter.exact(interest, currencyCode, locale)}"
     }
     if (parts.isNotEmpty()) add(parts.joinToString(" * "))
 
-    if (interest > 0.01 && periodStart.isNotBlank()) {
+    if (interest >= 0.01 && periodStart.isNotBlank()) {
         val end = periodEnd.takeIf { it.isNotBlank() } ?: "ongoing"
         add("Interest covers ${DateUtils.formatToDisplay(periodStart)} to ${if (end == "ongoing") end else DateUtils.formatToDisplay(end)}")
     }
@@ -894,7 +915,7 @@ fun paymentHistoryDetails(
         app.fynlo.logic.InterestPolicy.EXTRA_INTEREST ->
             add("Saved as extra interest. It is not reducing interest due now.")
         app.fynlo.logic.InterestPolicy.UNKNOWN_REVIEW, "" ->
-            if (interest > 0.01) add("Choose where this interest belongs before closing the month.")
+            if (interest >= 0.01) add("Choose where this interest belongs before closing the month.")
     }
 
     if (notes.isNotBlank()) add(notes)
@@ -983,12 +1004,8 @@ fun InterestPaidAheadNotice(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f),
-        border = androidx.compose.foundation.BorderStroke(
-            0.8.dp,
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-        ),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -1000,14 +1017,14 @@ fun InterestPaidAheadNotice(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    title, modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     advance,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = Emerald500,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             Text(

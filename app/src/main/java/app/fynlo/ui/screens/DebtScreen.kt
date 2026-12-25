@@ -116,12 +116,7 @@ val debts by viewModel.debts.collectAsState()
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showAddDialog = false },
-            onConfirm = { debt, dest ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addDebtWithDestination(debt, dest)
-                viewModel.showFeedback("Debt added")
-                showAddDialog = false
-            },
+            onConfirm = viewModel::addDebtWithDestination,
             initialDebt = null
         )
     }
@@ -139,7 +134,7 @@ val debts by viewModel.debts.collectAsState()
                 if (topContent != null) topContent() else PremiumScreenHeader("My Debts", subtitle = "Loans you owe to others")
             }
         }
-        item {
+        if (showHeader) item {
         if (showHeader) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), Arrangement.End, Alignment.CenterVertically) {
                 Button(
@@ -159,7 +154,7 @@ val debts by viewModel.debts.collectAsState()
         // least one debt — no point pointing at a planner for an empty
         // debt list. Tappable Surface; full-width so the tap target
         // matches its visual prominence.
-        if (debts.any { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) > 0.01 }) {
+        if (showHeader && debts.any { app.fynlo.logic.InterestPolicy.debtPrincipalOutstanding(it, paymentsByDebt[it.id].orEmpty()) > 0.01 }) {
             TextButton(onClick = onNavigateToPayoffPlan, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.CreditCard, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
@@ -168,10 +163,12 @@ val debts by viewModel.debts.collectAsState()
             }
         }
 
-        // C12 Stage 2 — Total Outstanding card removed; LoansHubScreen's
-        // C12 Stage 1 hero (3.2.25) now owns that read for the Owed tab,
-        // making the in-screen summary redundant.
-
+        }
+        item {
+            app.fynlo.ui.components.LoanListTools(
+                listOf("Active" to activeDebts.size, "Overdue" to overdueDebts.size, "Closed" to closedDebts.size),
+                statusFilter, { statusFilter = it }, searchQuery, { searchQuery = "" }, "Search debts"
+            ) {
         val suggestions = remember(searchQuery, debts) {
             if (searchQuery.length < 1) emptyList()
             else debts.filter { it.name.contains(searchQuery, ignoreCase = true) }.map { it.name }.distinct().take(5)
@@ -180,7 +177,7 @@ val debts by viewModel.debts.collectAsState()
         ExposedDropdownMenuBox(
             expanded = expanded && suggestions.isNotEmpty(),
             onExpandedChange = {},
-            modifier = Modifier.padding(bottom = 12.dp)
+            modifier = Modifier.padding(bottom = 0.dp)
         ) {
             PremiumSearchField(
                 value = searchQuery,
@@ -201,23 +198,6 @@ val debts by viewModel.debts.collectAsState()
         }
 
         }
-        // C12 Stage 2 — Active/Overdue/Closed segmented filter, parity with
-        // LendingScreen's filter. Counts in each segment so the user sees
-        // status distribution at a glance ("Active 3 · Overdue 1 · Closed 0").
-        if (debts.isNotEmpty()) {
-            item {
-                val filters = listOf(
-                    "Active"  to activeDebts.size,
-                    "Overdue" to overdueDebts.size,
-                    "Closed"  to closedDebts.size,
-                )
-                app.fynlo.ui.components.LoanFilterTabs(
-                    options = filters.map { (label, count) -> "$label  $count" },
-                    selectedIndex = filters.indexOfFirst { it.first == statusFilter }.coerceAtLeast(0),
-                    onSelected = { idx -> statusFilter = filters[idx].first },
-                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                )
-            }
         }
         if (isInitialLoading) {
             item {

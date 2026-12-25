@@ -1,5 +1,6 @@
 package app.fynlo.ui.screens
-
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,14 +54,13 @@ import java.util.Locale
  * color. Reuses the exact data bindings and interactions of HomeScreen.
  */
 @Composable
-fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateToScreen: (String) -> Unit = {}) {
-    LaunchedEffect(Unit) { app.fynlo.data.Analytics.screenView("Home") }
+fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnly: Boolean = false, onNavigateToScreen: (String) -> Unit = {}) {
+    LaunchedEffect(accountsOnly) { app.fynlo.data.Analytics.screenView(if (accountsOnly) "Accounts" else "Home") }
     val haptic            = LocalHapticFeedback.current
     val summary           by viewModel.financialSummary.collectAsState()
     val accounts          by viewModel.accounts.collectAsState()
     val ledgerReport      by viewModel.ledgerAccountabilityReport.collectAsState()
     val syncStatus        by viewModel.syncStatus.collectAsState()
-    val projects          by viewModel.projects.collectAsState()
     val currentProjectId  by viewModel.currentProjectId.collectAsState()
     val currentProject    by viewModel.currentProject.collectAsState()
     val isSyncReady       by viewModel.isSyncReady.collectAsState()
@@ -156,11 +156,11 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             onDismiss = { showAddTxn = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showAddTxn = false
-            },
+            balances = accounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
+            onConfirm = viewModel::addReviewedTransaction,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
             currencyCode    = currencyCode,
@@ -194,7 +194,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             onConfirm = { account ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.saveAccountFromDialog(initial, account)
-                viewModel.showFeedback(if (initial == null) "Account added" else "Account updated")
+
                 showAccountDialog = false
             },
             onTransfer = initial?.let { account ->
@@ -208,7 +208,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                 { updatedAccount ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.saveAndCloseAccountFromDialog(account, updatedAccount)
-                    viewModel.showFeedback("Account closed")
+
                     showAccountDialog = false
                 }
             },
@@ -216,7 +216,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                 {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.deleteUnusedAccount(account)
-                    viewModel.showFeedback("Account deleted")
+
                     showAccountDialog = false
                 }
             },
@@ -229,14 +229,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             accounts = activeAccounts,
             currencyCode = currencyCode,
             onDismiss = { showTransferDialog = false },
-            onConfirm = { from, to, amount ->
-                if (from.id != to.id) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.transferBetweenAccounts(from, to, amount)
-                    viewModel.showFeedback("Transfer saved")
-                    showTransferDialog = false
-                }
-            },
+            onConfirm = viewModel::transferOnDate,
         )
     }
 
@@ -345,101 +338,104 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
             Spacer(Modifier.height(12.dp))
         }
 
-        if (projects.size > 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    projects.forEach { project ->
-                        val sel = project.id == currentProjectId
-                        Surface(
-                            onClick = { viewModel.switchProject(project.id) },
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            border = if (sel) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        ) {
-                            Text(project.name,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal),
-                                color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp))
-                        }
-                    }
-                }
-        Spacer(Modifier.height(10.dp))
-        }
-
-        val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
-        var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
-        var explain by remember(currentProjectId) { mutableStateOf(false) }
-        if (explain && !isPrivacy) WorthDetails(viewModel, onNavigateToScreen, { explain = false })
-        LedgerDashboardSummary(
-            netWorth = fmt(summary.netWorth),
-            assets = fmt(summary.totalAssets),
-            debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
-            freshness = lastUpdatedLabel,
-            onNetWorth = { onNavigateToScreen("net_worth_hist") },
-            onExplain = { if (!isPrivacy) explain = true },
-            onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
-            onDebts = { onNavigateToScreen("loans_hub?tab=1") },
-        )
-        if (!isPrivacy && showBalanceBreakdown) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                val profits = activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }
-                if (profits.isNotEmpty()) NeoInsightRow("Business profit accounts", fmt(profits.sumOf { it.balance }),
-                    MaterialTheme.colorScheme.onSurface) { explain = true }
-                NeoInsightRow("Bank and other accounts", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
-                NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
-                NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
-                NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
-                TextButton({ explain = true }) { Text("Explain net worth and recent changes") }
-                NeoInsightRow("Interest-free loans", fmt(summary.totalHandLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.HAND_LOANS }
+        if (!accountsOnly) {
+            val day by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
+            val history = remember(currentProjectId) { viewModel.getAllNetWorthHistory() }
+            val records by history.collectAsState(initial = emptyList())
+            val trend = remember(records, currentProjectId, day, isPrivacy) {
+                if (isPrivacy) emptyList() else app.fynlo.logic.NetWorthTimeline.from(records, day).days
+                    .filter { it.projectId == currentProjectId && it.date >= day.minusMonths(6).toString() && it.netWorth.isFinite() }
+                    .asReversed()
             }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        // -- Net-worth trend chart card (tap -> full history) -------------------
-        val bookNeedsAttention = ledgerReport.criticalCount > 0
-        if (!isPrivacy && bookNeedsAttention) {
-            DashboardConfidenceCard(
-                report = ledgerReport,
-                syncStatus = syncStatus,
-                updatedAt = latestMoneyActivityAt,
-                isFreshBook = isFreshBook,
-                onOpenBookCheck = { onNavigateToScreen("book_check") },
+            val lastUpdatedLabel = dashboardFreshnessLabel(latestMoneyActivityAt, isFreshBook, locale)
+            var showBalanceBreakdown by rememberSaveable { mutableStateOf(false) }
+            var explain by remember(currentProjectId) { mutableStateOf(false) }
+            if (explain && !isPrivacy) WorthDetails(viewModel, onNavigateToScreen, { explain = false })
+            LedgerDashboardSummary(
+                netWorth = fmt(summary.netWorth),
+                assets = fmt(summary.totalAssets),
+                debts = fmt(summary.totalDebtPrincipal + summary.totalDebtInterest),
+                freshness = lastUpdatedLabel,
+                trend = trend,
+                onNetWorth = { onNavigateToScreen("net_worth_hist") },
+                onExplain = { if (!isPrivacy) explain = true },
+                onAssets = { showBalanceBreakdown = !showBalanceBreakdown },
+                onDebts = { onNavigateToScreen("loans_hub?tab=1") },
             )
-            Spacer(Modifier.height(12.dp))
-        }
+            if (!isPrivacy && showBalanceBreakdown) {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    val profits = activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }
+                    if (profits.isNotEmpty()) NeoInsightRow("Business profit accounts", fmt(profits.sumOf { it.balance }),
+                        MaterialTheme.colorScheme.onSurface) { explain = true }
+                    NeoInsightRow("Bank and other accounts", fmt(bankCashTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.BANK_CASH }
+                    NeoInsightRow("Cash in hand", fmt(cashInHandTotal), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.CASH_IN_HAND }
+                    NeoInsightRow("Investments", fmt(summary.totalInvestments), MaterialTheme.colorScheme.onSurface) { onNavigateToScreen("invest") }
+                    NeoInsightRow("Interest-bearing loans", fmt(summary.totalInterestLoans), MaterialTheme.colorScheme.onSurface) { explain = true }
+                    TextButton({ explain = true }) { Text("Explain net worth and recent changes") }
+                    NeoInsightRow("Interest-free loans", fmt(summary.totalHandLoans), MaterialTheme.colorScheme.onSurface) { activeBreakdownType = BreakdownType.HAND_LOANS }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val bookNeedsAttention = ledgerReport.criticalCount > 0
+            if (!isPrivacy && bookNeedsAttention) {
+                DashboardConfidenceCard(
+                    report = ledgerReport,
+                    syncStatus = syncStatus,
+                    updatedAt = latestMoneyActivityAt,
+                    isFreshBook = isFreshBook,
+                    onOpenBookCheck = { onNavigateToScreen("book_check") },
+                )
+                Spacer(Modifier.height(12.dp))
+            }
 
             if (isPrivacy) {
+                app.fynlo.ui.components.LightGroup {
+                    Text("Balances are hidden", style = MaterialTheme.typography.titleMedium)
+                    Text("Show balances to add an entry or transfer money.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = { viewModel.togglePrivacyMode() }) { Text("Show balances") }
+                }
             } else {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                NeoAction("Add", Icons.Default.Add, LedgerIncome, Modifier.weight(1f)) { onAdd() }
-                NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
-                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
-                    transferFromAccount = null
-                    showTransferDialog = true
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    NeoAction("Add", Icons.Default.Add, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { onAdd() }
+                    NeoAction("Expense", Icons.Default.NorthEast, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) { addTxnIncome = false; showAddTxn = true }
+                    NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                        transferFromAccount = null
+                        showTransferDialog = true
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            if (!isPrivacy && !isFreshBook) {
+                DueToday(viewModel, day, ::fmt, onNavigateToScreen)
+                Spacer(Modifier.height(12.dp))
+            }
+        } else if (!isPrivacy) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("All accounts", style = MaterialTheme.typography.titleMedium)
+                    Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.displaySmall)
+                    Text("Cash, bank & other   " + fmt(activeAccounts.filterNot { it.type == app.fynlo.data.BUSINESS_PROFIT }.sumOf { it.balance }))
+                    Text("Business profit   " + fmt(activeAccounts.filter { it.type == app.fynlo.data.BUSINESS_PROFIT }.sumOf { it.balance }))
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-        // -- Accounts ----------------------------------------------------------
         val (profits, ordinary) = activeAccounts.partition { it.type == app.fynlo.data.BUSINESS_PROFIT }
-        Column {
+        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(if (accountsOnly) "By account" else "Accounts", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Text(fmt(activeAccounts.sumOf { it.balance }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                if (!isPrivacy) IconButton(onClick = {
+                if (!isPrivacy) TextButton(onClick = {
                     accountDialogInitial = null
                     accountDialogDefaultType = "Bank"
                     showAccountDialog = true
                 }) {
-                    Icon(Icons.Default.Add, contentDescription = "Add Account", tint = MaterialTheme.colorScheme.primary)
+                    Text(if (accountsOnly) "Add account" else "+", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { contentDescription = "Add Account" })
                 }
             }
             if (activeAccounts.isEmpty()) {
@@ -488,7 +484,48 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
                 }
             }
         }
-        FinancialReview(viewModel, currencyCode)
+        }
+        if (accountsOnly && !isPrivacy) {
+            if (activeAccounts.isNotEmpty()) TextButton(onClick = { onNavigateToScreen("statement_import") },
+                modifier = Modifier.fillMaxWidth()) { Text("Import bank statement") }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    transferFromAccount = null
+                    showTransferDialog = true
+                }
+                NeoAction("History", Icons.Default.History, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
+                    viewModel.updateSearchQuery("")
+                    onNavigateToScreen("history")
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        if (!accountsOnly && !isPrivacy && !isFreshBook) {
+            val homePayments by viewModel.payments.collectAsState()
+            val lentParts = remember(allBorrowersHome, homePayments, summary) {
+                val rows = homePayments.groupBy { it.loanId }
+                allBorrowersHome.filter { it.status !in listOf("Settled", "WrittenOff") }.map { borrower ->
+                    app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, rows[borrower.id].orEmpty())
+                }.filter { it.principalOutstanding > 0.01 }
+            }
+            val lentPrincipal = lentParts.sumOf { it.principalOutstanding }
+            val lentInterest = lentParts.sumOf { it.interestDue }
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightDisclosure("Lent   " + fmt(lentPrincipal + lentInterest)) {
+                    app.fynlo.ui.components.LightPair("Principal", fmt(lentPrincipal))
+                    app.fynlo.ui.components.LightPair("Interest due", fmt(lentInterest))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                app.fynlo.ui.components.LightDisclosure("Owed   " + fmt(summary.totalDebtPrincipal + summary.totalDebtInterest)) {
+                    app.fynlo.ui.components.LightPair("Principal", fmt(summary.totalDebtPrincipal))
+                    app.fynlo.ui.components.LightPair("Interest payable", fmt(summary.totalDebtInterest))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        if (!accountsOnly) FinancialReview(viewModel, currencyCode)
         Spacer(Modifier.height(10.dp))
 
         // -- Insights ----------------------------------------------------------
@@ -504,7 +541,7 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, onNavigateT
         }
 
         if (isPrivacy) return@Column
-            val recentTransactions = remember(allTransactionsHome) {
+        val recentTransactions = remember(allTransactionsHome) {
             dashboardRecentActivity(allTransactionsHome)
         }
         val accountIdToName = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -715,7 +752,7 @@ private fun DashboardLoadingSkeleton() {
     ) {
         Spacer(Modifier.height(8.dp))
         Text(
-            "Checking cloud backup...",
+            "Opening your ledger…",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1011,6 +1048,7 @@ private fun dashboardFreshnessLabel(
 ): String {
     if (isFreshBook) return "Ready for first entry"
     if (updatedAt <= 0L) return "Waiting for first update"
+    if (System.currentTimeMillis() - updatedAt in 0L..59999L) return "Records updated just now"
     val label = android.text.format.DateUtils
         .getRelativeTimeSpanString(
             updatedAt,
@@ -1310,28 +1348,17 @@ private fun SectionHeader(title: String) {
 
 @Composable
 private fun NeoAction(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 72.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = Color.Transparent,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = 0.10f)), Alignment.Center) {
-                Icon(icon, null, Modifier.size(22.dp), tint = color)
-            }
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+    val primary = icon == Icons.Default.Add
+    Surface(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+        shape = RoundedCornerShape(15.dp),
+        color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        contentColor = if (primary) MaterialTheme.colorScheme.onPrimary else color) {
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 15.sp))
         }
     }
 }
@@ -1483,7 +1510,36 @@ private fun AccountManageDialog(
     app.fynlo.ui.components.FormDialog(
         title = if (initial == null) "Add Account" else "Edit Account",
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                TemplatePrimaryButton(
+                    text = "Save Account",
+                    enabled = isValid,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val account = buildAccount()
+                        if (balanceChanged) {
+                            pendingSave = account
+                            showBalanceConfirm = true
+                        } else {
+                            onConfirm(account)
+                        }
+                    },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    when {
+                        name.isBlank() -> "Enter an account name to continue"
+                        amount == null -> "Enter a valid balance to continue"
+                        else -> null
+                    }
+                )
+            }
+        },
     ) {
+        app.fynlo.ui.components.LightAmount(balance, currencyCode, if (initial == null) "Opening balance" else "Balance", signed = true) {
+            balance = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' }
+        }
+        app.fynlo.ui.components.LightGroup {
         app.fynlo.ui.components.FormSectionLabel("Account details")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -1492,7 +1548,8 @@ private fun AccountManageDialog(
             placeholder = { Text("Account name") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
         Spacer(Modifier.height(12.dp))
         ExposedDropdownMenuBox(
@@ -1506,7 +1563,8 @@ private fun AccountManageDialog(
                 label = { Text("Type") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(
                 expanded = expanded,
@@ -1523,15 +1581,7 @@ private fun AccountManageDialog(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = balance,
-            onValueChange = { balance = it.filter { c -> c.isDigit() || c == '.' || c == '-' } },
-            placeholder = { Text("Balance (${app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)})") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-        )
+        }
         Text(
             if (type == app.fynlo.data.BUSINESS_PROFIT && initial == null)
                 "For profit already in Investments, use Move to profit account there to avoid counting it twice."
@@ -1601,27 +1651,6 @@ private fun AccountManageDialog(
             )
         }
         Spacer(Modifier.height(18.dp))
-        TemplatePrimaryButton(
-            text = "Save Account",
-            enabled = isValid,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val account = buildAccount()
-                if (balanceChanged) {
-                    pendingSave = account
-                    showBalanceConfirm = true
-                } else {
-                    onConfirm(account)
-                }
-            },
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            when {
-                name.isBlank() -> "Enter an account name to continue"
-                amount == null -> "Enter a valid balance to continue"
-                else -> null
-            }
-        )
     }
 }
 
@@ -1632,7 +1661,7 @@ internal fun AccountTransferDialog(
     accounts: List<Account>,
     currencyCode: String,
     onDismiss: () -> Unit,
-    onConfirm: (Account, Account, Double) -> Unit,
+    onConfirm: (Account, Account, Double, String, app.fynlo.delegate.EntryResult) -> Unit,
 ) {
     var source by remember(from, accounts) { mutableStateOf(from ?: accounts.firstOrNull()) }
     var target by remember(from, accounts) { mutableStateOf(accounts.firstOrNull { it.id != source?.id }) }
@@ -1641,10 +1670,15 @@ internal fun AccountTransferDialog(
     }
     var sourceExpanded by remember { mutableStateOf(false) }
     var targetExpanded by remember { mutableStateOf(false) }
-    var submitting by remember(source?.id) { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
     val amount = amountText.toDoubleOrNull()
+    val dateFormat = java.time.format.DateTimeFormatter.ofPattern("dd-MM-uuuu", java.util.Locale.ROOT)
+        .withResolverStyle(java.time.format.ResolverStyle.STRICT)
+    var dateText by remember { mutableStateOf(java.time.LocalDate.now().format(dateFormat)) }
+    val date = runCatching { java.time.LocalDate.parse(dateText, dateFormat) }.getOrNull()
     val transferTargets = remember(accounts, source) { accounts.filter { it.id != source?.id } }
-    val isValid = source != null && target != null && source?.id != target?.id && amount != null && amount > 0.0
+    val isValid = date != null && source != null && target != null && source?.id != target?.id && amount != null && amount.isFinite() && amount > 0.0
 
     LaunchedEffect(source?.id, accounts) {
         if (target == null || target?.id == source?.id) {
@@ -1653,11 +1687,57 @@ internal fun AccountTransferDialog(
     }
 
     app.fynlo.ui.components.FormDialog(
-        title = if (from == null) "Transfer between accounts" else "Transfer balance",
-        onDismiss = onDismiss,
+        title = "Transfer",
+        onDismiss = onDismiss, saving = submitting,
+        footer = {
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    saving = submitting,
+                    review = app.fynlo.ui.components.EntryReview("Review transfer",
+                        CurrencyFormatter.exact(amount ?: 0.0, currencyCode),
+                        listOf("From" to source?.name.orEmpty(), "To" to target?.name.orEmpty(),
+                            "Transfer date" to dateText,
+                            "From balance after" to CurrencyFormatter.exact((source?.balance ?: 0.0) - (amount ?: 0.0), currencyCode),
+                            "To balance after" to CurrencyFormatter.exact((target?.balance ?: 0.0) + (amount ?: 0.0), currencyCode)),
+                        "Confirm transfer", "Your net worth stays the same. Transfers stay out of income and expenses."),
+                    text = if (submitting) "Saving…" else "Transfer balance",
+                    enabled = isValid && !submitting,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (!submitting) {
+                            submitting = true
+                            val selectedSource = source
+                            val selectedTarget = target
+                            if (selectedSource != null && selectedTarget != null) {
+                                saveError = null
+                                onConfirm(selectedSource, selectedTarget, amount ?: 0.0, requireNotNull(date).toString()) { error ->
+                                    if (error == null) onDismiss() else {
+                                        submitting = false
+                                        saveError = error
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    when {
+                        source == null -> "Choose the account to transfer from"
+                        target == null -> "Choose an account to receive the balance"
+                        source?.id == target?.id -> "Choose two different accounts"
+                        amount == null || amount <= 0.0 -> "Enter a positive amount to continue"
+                        else -> null
+                    }
+                )
+            }
+        },
     ) {
-        app.fynlo.ui.components.FormSectionLabel("From account")
-        Spacer(Modifier.height(8.dp))
+        app.fynlo.ui.components.LightAmount(amountText, currencyCode, "Amount") {
+            amountText = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        app.fynlo.ui.components.LightGroup {
+        if (from != null) app.fynlo.ui.components.FormSectionLabel("From")
         if (from != null) {
             Text(
                 from.name,
@@ -1676,11 +1756,13 @@ internal fun AccountTransferDialog(
             ) {
                 OutlinedTextField(
                     value = source?.name ?: "",
+                    label = { Text("From") },
                     onValueChange = {},
                     readOnly = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(sourceExpanded) },
                     modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = app.fynlo.ui.components.lightFieldColors()
                 )
                 ExposedDropdownMenu(
                     expanded = sourceExpanded,
@@ -1698,20 +1780,20 @@ internal fun AccountTransferDialog(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        app.fynlo.ui.components.FormSectionLabel("To account")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         ExposedDropdownMenuBox(
             expanded = targetExpanded,
             onExpandedChange = { targetExpanded = !targetExpanded },
         ) {
             OutlinedTextField(
                 value = target?.name ?: "",
+                label = { Text("To") },
                 onValueChange = {},
                 readOnly = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(
                 expanded = targetExpanded,
@@ -1728,40 +1810,24 @@ internal fun AccountTransferDialog(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = amountText,
-            onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' } },
-            placeholder = { Text("Amount (${app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)})") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-        )
-        Spacer(Modifier.height(18.dp))
-        TemplatePrimaryButton(
-            text = "Transfer Balance",
-            enabled = isValid && !submitting,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                if (!submitting) {
-                    submitting = true
-                    val selectedSource = source
-                    val selectedTarget = target
-                    if (selectedSource != null && selectedTarget != null) {
-                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0)
-                    }
-                }
-            },
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            when {
-                source == null -> "Choose the account to transfer from"
-                target == null -> "Choose an account to receive the balance"
-                source?.id == target?.id -> "Choose two different accounts"
-                amount == null || amount <= 0.0 -> "Enter a positive amount to continue"
-                else -> null
+        Spacer(Modifier.height(4.dp))
+        app.fynlo.ui.components.DatePickerField(dateText, { dateText = it }, "Transfer date", Modifier.fillMaxWidth())
+        if (date == null) Text("Choose a valid date", color = MaterialTheme.colorScheme.error)
+        }
+        if (isValid) {
+            Spacer(Modifier.height(16.dp))
+            Column(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Balances after transfer", style = MaterialTheme.typography.titleMedium)
+                val debit = requireNotNull(source)
+                val credit = requireNotNull(target)
+                val value = requireNotNull(amount)
+                StatementLine(debit.name, CurrencyFormatter.exact(debit.balance - value, currencyCode))
+                StatementLine(credit.name, CurrencyFormatter.exact(credit.balance + value, currencyCode))
+                Text("Net worth stays the same", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        )
+        }
+        Spacer(Modifier.height(18.dp))
     }
 }
 

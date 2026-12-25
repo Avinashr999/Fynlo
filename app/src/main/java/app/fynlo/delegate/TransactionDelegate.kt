@@ -2,14 +2,12 @@ package app.fynlo.delegate
 
 import app.fynlo.data.model.Transaction
 import app.fynlo.data.model.FlowResult
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import app.fynlo.logic.Ids
 import app.fynlo.data.Categories
 
@@ -34,11 +32,11 @@ class TransactionDelegate(
     fun updateSearchQuery(query: String) { _searchQuery.value = query }
 
     fun addTransaction(transaction: Transaction) {
-        ctx.runMoneyAction { ctx.repository.insertTransaction(transaction.copy(projectId = ctx.currentProjectId())) }
+        ctx.record(entryLabel(transaction.type), transaction.amount) { ctx.repository.insertTransaction(transaction.copy(projectId = ctx.currentProjectId())) }
     }
 
     fun updateTransaction(transaction: Transaction) {
-        ctx.runMoneyAction {
+        ctx.record("Entry updated", transaction.amount) {
             val previous = requireNotNull(ctx.repository.dao.getTransactionById(transaction.id)) {
                 "This entry is no longer available."
             }
@@ -47,19 +45,21 @@ class TransactionDelegate(
     }
 
     fun editTransaction(old: Transaction, new: Transaction) {
-        ctx.runMoneyAction { ctx.repository.editTransaction(old, new) }
+        ctx.record("Entry updated", new.amount) { ctx.repository.editTransaction(old, new) }
     }
 
     fun deleteTransaction(transaction: Transaction) {
-        ctx.runMoneyAction { ctx.repository.deleteTransaction(transaction) }
+        ctx.record("Entry deleted") { ctx.repository.deleteTransaction(transaction) }
     }
 
     fun deleteTransactions(transactions: List<Transaction>) {
-        ctx.runMoneyAction { transactions.forEach { ctx.repository.deleteTransaction(it) } }
+        if (transactions.isEmpty()) return
+        ctx.record(if (transactions.size == 1) "Entry deleted" else "Entries deleted") { transactions.forEach { ctx.repository.deleteTransaction(it) } }
     }
     
     fun executeFlow(result: FlowResult) {
-        ctx.runMoneyAction {
+        ctx.record(entryLabel(result.eventType), result.amount) {
+            require(result.eventType in setOf("Received", "Spent", "Moved", "Lent", "Borrowed"))
             val id = Ids.newId()
             when (result.eventType) {
                 "Received" -> {

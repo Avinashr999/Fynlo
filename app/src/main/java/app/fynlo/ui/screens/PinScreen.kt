@@ -216,20 +216,7 @@ fun PinScreen(
                 verticalArrangement = Arrangement.spacedBy(gap),
                 modifier = Modifier.padding(vertical = gap),
             ) {
-                if (!shortSetup) Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
+                if (!shortSetup) app.fynlo.ui.components.FynloBrandMark(size = 56.dp)
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -308,7 +295,7 @@ fun PinScreen(
                                         modifier = Modifier.size(keySize),
                                         shape    = CircleShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                            containerColor = MaterialTheme.colorScheme.surface,
                                             contentColor = MaterialTheme.colorScheme.onSurface,
                                         ),
                                     ) {
@@ -320,7 +307,7 @@ fun PinScreen(
                                         shape    = CircleShape,
                                         contentPadding = PaddingValues(0.dp),
                                         colors   = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                            containerColor = MaterialTheme.colorScheme.surface,
                                             contentColor   = MaterialTheme.colorScheme.onSurface,
                                         )
                                     ) {

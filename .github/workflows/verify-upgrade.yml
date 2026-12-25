@@ -1,0 +1,58 @@
+name: Verify Fynlo 3.3.44
+on:
+  push:
+    branches: [codex/fynlo-3.3.44-upgrade]
+    paths: ['app/**', '.github/workflows/verify-upgrade.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Run ledger and UI regression suite
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+        run: |
+          # Use the Central mirror for the large Robolectric test runtime in this job only.
+          sed -i '/^dependencyResolutionManagement/,$ s|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/"); content { includeModule("org.robolectric", "nativeruntime-dist-compat") } }\n        mavenCentral()|' settings.gradle.kts
+          bash gradlew :app:assembleProdDebug :app:testProdDebugUnitTest --no-daemon --build-cache
+          test -f app/schemas/app.fynlo.data.local.FynloDatabase/35.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Room35
+          path: app/schemas/app.fynlo.data.local.FynloDatabase/35.json
+          retention-days: 2
+      - name: Explain test bootstrap errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          for f in sorted(Path('app/build/test-results/testProdDebugUnitTest').glob('TEST-*.xml')):
+              fail = ET.parse(f).find('.//failure')
+              if fail is not None:
+                  print(f.name, fail.get('message','')[:300])
+                  print([line.strip()[:400] for line in (fail.text or '').splitlines() if 'Caused by:' in line][:3])
+                  break
+          PY
+      - name: Check test totals
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          suites = [ET.parse(p).getroot() for p in Path('app/build/test-results/testProdDebugUnitTest').glob('TEST-*.xml')]
+          totals = {key:sum(int(s.get(key,0)) for s in suites) for key in ('tests','failures','errors','skipped')}
+          print(totals)
+          assert totals['tests'] > 0 and totals['errors']==totals['failures']==0
+          PY

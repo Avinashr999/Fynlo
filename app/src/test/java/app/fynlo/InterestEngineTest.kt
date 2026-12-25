@@ -2,6 +2,8 @@
 
 import app.fynlo.logic.CurrencyFormatter
 import app.fynlo.logic.InterestEngine
+import app.fynlo.ui.components.waiverToApply
+import app.fynlo.ui.components.settlementRounding
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -123,6 +125,42 @@ class InterestEngineTest {
         assertEquals("98", CurrencyFormatter.wholeRupeesInput(98.49))
         assertEquals("10099", CurrencyFormatter.wholeRupeesInput(10098.63))
     }
+    @Test fun `whole rupee suggestions match every paise for loans and debts`() {
+        for (rupees in listOf(0, 59, 98, 12059, 20098)) {
+            for (paise in 0..99) {
+                val exact = (rupees * 100 + paise) / 100.0
+                val expected = rupees + if (paise >= 50) 1 else 0
+                assertEquals(expected.toString(), CurrencyFormatter.wholeRupeesInput(exact))
+            }
+        }
+    }
+
+    @Test fun `rounded settlements show the signed adjustment and exact payments show none`() {
+        val locale = java.util.Locale.forLanguageTag("en-IN")
+        for ((principal, interest, label) in listOf(
+            Triple(2000000L, 9863L, "+₹0.37"),
+            Triple(1200000L, 5917L, "−₹0.17"),
+            Triple(1200000L, 5900L, "")
+        )) {
+            val exact = InterestEngine.paiseToRupees(principal + interest)
+            val paid = CurrencyFormatter.wholeRupeesInput(exact).toLong() * 100L
+            val split = InterestEngine.allocatePaymentPaise(principal, interest, paid)
+            assertTrue(split.closesLoan)
+            assertEquals(paid, split.towardInterest + split.towardPrincipal + split.penaltyPaise + split.roundingPaise)
+            assertEquals(label, settlementRounding(split.roundingPaise, "INR", locale))
+        }
+    }
+
+    @Test fun `waiver review and save cannot exceed exact unpaid interest`() {
+        assertEquals(98.63, waiverToApply(99.0, 98.63)!!, 0.0)
+        assertEquals(59.0, waiverToApply(59.0, 59.17)!!, 0.0)
+        assertEquals(0.01, waiverToApply(0.01, 0.49)!!, 0.0)
+        assertNull(waiverToApply(99.01, 98.63))
+        assertNull(waiverToApply(98.64, 98.63))
+        assertNull(waiverToApply(1.0, 0.0))
+        assertNull(waiverToApply(0.0, 1.0))
+    }
+
     @Test fun `whole rupee display matches prefill`() {
         val inLocale = java.util.Locale.forLanguageTag("en-IN")
         assertEquals("₹99", CurrencyFormatter.detail(98.5, "INR", inLocale))

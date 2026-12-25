@@ -228,7 +228,7 @@ internal class DebtManager(
             ctx.dao.insertTransaction(t)
             val paymentTransactions = mutableListOf(t)
 
-            if (interestPaid > 0.01) {
+            if (interestPaid >= 0.01) {
                 val intTxn = Transaction(
                     id = app.fynlo.logic.Ids.newId(),
                     date = payment.date,

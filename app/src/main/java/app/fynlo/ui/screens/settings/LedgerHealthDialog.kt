@@ -81,19 +81,38 @@ internal fun LedgerHealthDialog(
 ) {
     FormDialog(
         title = "Book check",
-        subtitle = "${report.headline} - Score ${report.score}/100",
+        subtitle = if (report.issues.isEmpty() && report.duplicates.isEmpty()) "" else report.headline,
         onDismiss = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            LedgerHealthSummary(report)
-            LedgerSafeRepairCard(
-                inFlight = repairInFlight,
-                summary = repairSummary,
-                onRunSafeRepair = onRunSafeRepair,
-            )
-            if (showAdvancedTools && !privacy) {
-                RepairCoverageCard(report)
-                ReconciliationGuideCard(report)
+            var tab by remember { mutableIntStateOf(0) }
+            app.fynlo.ui.components.LoanFilterTabs(options = listOf("To review", "Verified"),
+                selectedIndex = tab, onSelected = { tab = it })
+            if (tab == 1) {
+                if (privacy) Text("Show balances to read decisions.")
+                else {
+                    val verified = decisions.filterNot { it.action.contains("later", true) }
+                    if (verified.isEmpty()) Text("No verified decisions yet.", Modifier.padding(vertical = 24.dp))
+                    verified.sortedByDescending { it.timestamp }.forEach { review ->
+                        Surface(color = MaterialTheme.colorScheme.background, shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(review.title, style = MaterialTheme.typography.titleMedium)
+                                Text(review.action, color = MaterialTheme.colorScheme.primary)
+                                if (review.reason.isNotBlank()) Text(review.reason)
+                            }
+                        }
+                    }
+                }
+            } else {
+            if (report.issues.isEmpty() && report.duplicates.isEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(androidx.compose.material.icons.Icons.Default.CheckCircle, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("You’re all caught up", style = MaterialTheme.typography.titleLarge)
+                    Text("No entries need your attention.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton({ tab = 1 }) { Text("Review history") }
+                }
             }
             if (report.issues.isNotEmpty()) {
                 if (privacy) Text("Turn off privacy mode to review individual records.")
@@ -108,6 +127,7 @@ internal fun LedgerHealthDialog(
                             LedgerDialogSectionTitle("${group.label} · ${rows.size}")
                             Text(group.action, style = MaterialTheme.typography.bodySmall)
                             rows.forEach { issue ->
+                            app.fynlo.ui.components.LightGroup {
                                 val id = issue.reviewKey()
                                 val last = history[id]?.maxByOrNull { it.timestamp }
                                 LedgerIssueRow(issue, if (issue.recordId.isBlank()) null else ({ onOpenIssue(issue) }))
@@ -128,15 +148,10 @@ internal fun LedgerHealthDialog(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
-            } else {
-                Text(
-                    "No money record problems found in the current project.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             if (report.duplicates.isNotEmpty()) {
                 LedgerDialogSectionTitle("Possible duplicates")
@@ -156,6 +171,18 @@ internal fun LedgerHealthDialog(
                         { onSeparate(pair.key) }, savedPair = true)
                 }
             }
+            app.fynlo.ui.components.LightDisclosure("Diagnostics and repair", repairInFlight) {
+            LedgerHealthSummary(report)
+            LedgerSafeRepairCard(
+                inFlight = repairInFlight,
+                summary = repairSummary,
+                onRunSafeRepair = onRunSafeRepair,
+            )
+            if (showAdvancedTools && !privacy) {
+                RepairCoverageCard(report)
+                ReconciliationGuideCard(report)
+            }
+            }
             if (!privacy && showAdvancedTools && report.trails.isNotEmpty()) {
                 LedgerDialogSectionTitle("Money paths")
                 report.trails.take(8).forEach { trail ->
@@ -165,6 +192,7 @@ internal fun LedgerHealthDialog(
                         accent = Green,
                     )
                 }
+            }
             }
             Button(
                 onClick = onDismiss,
@@ -406,6 +434,7 @@ internal fun userFacingLedgerIssueTitle(issue: app.fynlo.logic.LedgerIssue): Str
     return when {
         "investment value" in title || ("investment" in title && "value" in title && "missing" in title) -> "Investment value looks missing"
         title.endsWith(" overdue") || title == "scheduled review" || title == "check due date" -> issue.title
+        title == "extra interest already paid" || title == "extra interest already collected" -> "Interest paid ahead"
         "interest payment" in title -> "Interest payment needs review"
         "duplicate" in title -> "Possible duplicate record"
         "amount mismatch" in title -> "Amount needs review"

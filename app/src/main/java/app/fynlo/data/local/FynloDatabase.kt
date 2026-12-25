@@ -31,11 +31,28 @@ import app.fynlo.data.model.FlowTemplate
         ProofAttachment::class,
         SyncConflict::class
     ],
-    version = 34,
+    version = 35,
     exportSchema = true
 )
 abstract class FynloDatabase : RoomDatabase() {
     abstract fun dao(): FynloDao
+}
+
+// Preserve every legacy row, including recovered values and the original evidence.
+val MIGRATION_34_35 = object : Migration(34, 35) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""CREATE TABLE history_per_ledger (
+            date TEXT NOT NULL, netWorth REAL NOT NULL, totalAssets REAL NOT NULL,
+            totalLiabilities REAL NOT NULL, projectId TEXT NOT NULL, createdAt INTEGER NOT NULL,
+            captureSource TEXT NOT NULL DEFAULT 'LEGACY', sourceReference TEXT NOT NULL DEFAULT '',
+            originalSnapshotJson TEXT NOT NULL DEFAULT '', PRIMARY KEY(projectId,date))""")
+        db.execSQL("""INSERT INTO history_per_ledger
+            SELECT date,netWorth,totalAssets,totalLiabilities,
+            CASE WHEN trim(projectId) = '' THEN 'personal' ELSE projectId END,
+            createdAt,captureSource,sourceReference,originalSnapshotJson FROM net_worth_snapshots""")
+        db.execSQL("DROP TABLE net_worth_snapshots")
+        db.execSQL("ALTER TABLE history_per_ledger RENAME TO net_worth_snapshots")
+    }
 }
 
 val MIGRATION_33_34 = object : Migration(33, 34) {

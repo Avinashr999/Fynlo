@@ -58,14 +58,21 @@ class ProjectSyncDelegate(private val ctx: ViewModelContext) {
 
     fun switchProject(projectId: String) { _currentProjectId.value = projectId }
 
-    fun createProject(project: Project) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.insertProject(project) }
+    fun createProject(project: Project, activate: Boolean = false) {
+        val origin = _currentProjectId.value
+        ctx.runMoneyAction {
+            ctx.repository.insertProject(project)
+            // Switch only once the new ledger exists. Never interrupt a newer selection.
+            if (activate && _currentProjectId.value == origin) switchProject(project.id)
+            ctx.onEntry(EntrySaved("Project saved", ledger = _currentProjectId.value.ifBlank { "personal" }))
+        }
     }
 
     fun deleteProject(project: Project) {
-        ctx.scope.launch(Dispatchers.IO) {
+        ctx.runMoneyAction {
             ctx.repository.deleteProject(project)
-            if (_currentProjectId.value == project.id) _currentProjectId.value = "personal"
+            if (_currentProjectId.value == project.id) switchProject("personal")
+            ctx.onEntry(EntrySaved("Project deleted", ledger = _currentProjectId.value))
         }
     }
     

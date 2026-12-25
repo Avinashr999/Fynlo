@@ -54,8 +54,9 @@ internal fun WorthDetails(vm: FinanceViewModel, navigate: (String) -> Unit, clos
         }
     }
     FormDialog("Net worth explained", close, "${project?.name ?: "Personal"} · $today") {
-        Text("Assets ${money(current.totalAssets)} minus liabilities ${money(current.totalDebtPrincipal + current.totalDebtInterest)}")
-        Text(money(current.netWorth), style = MaterialTheme.typography.headlineSmall)
+        DetailAmount(money(current.netWorth))
+        AmountPair("Assets", money(current.totalAssets), "Liabilities", money(current.totalDebtPrincipal + current.totalDebtInterest))
+        HorizontalDivider(Modifier.padding(vertical = 16.dp))
         Text("Tap a total for the records behind it. Only account balances are cash.")
         section("Account balances", accounts.map { WorthRecord(it.name, it.balance, "statement/${android.net.Uri.encode(it.name)}") })
         section("Investments", holdings.filter { it.currentVal != 0.0 }.map {

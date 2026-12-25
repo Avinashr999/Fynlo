@@ -107,6 +107,23 @@ object DateUtils {
      */
     fun formatToDisplay(dateStr: String): String = format(dateStr, Style.Compact)
 
+    // Input values are always canonical (ISO in storage, dd-MM-yyyy in editable state).
+    // A display preference must never silently swap a month with a day when saving.
+    fun entryDay(value: String): LocalDate? = runCatching {
+        if (value.length == 10 && value[4] == '-') LocalDate.parse(value)
+        else LocalDate.parse(value, DateTimeFormatter.ofPattern("dd-MM-uuuu", Locale.ROOT)
+            .withResolverStyle(java.time.format.ResolverStyle.STRICT))
+    }.getOrNull()
+
+    fun entryLabel(value: String, pattern: String): String {
+        val day = entryDay(value) ?: return value
+        val safe = when (pattern) {
+            "MM-dd-yyyy", "yyyy-MM-dd" -> pattern
+            else -> DEFAULT_COMPACT_PATTERN
+        }
+        return day.format(DateTimeFormatter.ofPattern(safe, Locale.ROOT))
+    }
+
     /**
      * Back-compat: parse a user-typed date in any of the common patterns
      * and return the ISO `yyyy-MM-dd` form. Returns today's ISO if none

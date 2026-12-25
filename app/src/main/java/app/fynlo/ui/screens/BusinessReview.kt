@@ -32,13 +32,15 @@ import java.time.YearMonth
     val rows = groups[name] ?: return
     key(rows) {
         val result = businessTotals(rows, debts, paid, entries, today)
-        ReviewTitle("Capital and returns")
-        Figure("Original investment",money(result.invested))
-        Figure("Cost recovered",money(result.recovered))
-        Figure("Realized gain or loss",money(result.realized))
-        Figure("Profit moved to accounts",money(result.moved))
-        Figure("Current investment value",money(result.current))
-        Figure("Lifetime gain including retained profit",money(result.gain))
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Capital and returns")
+            Figure("Original investment",money(result.invested))
+            Figure("Cost recovered",money(result.recovered))
+            Figure("Realized gain or loss",money(result.realized))
+            Figure("Profit moved to accounts",money(result.moved))
+            Figure("Current investment value",money(result.current))
+            Figure("Lifetime gain including retained profit",money(result.gain))
+        }
         Text("Same-name holdings are combined for this report only. Profit moved is historical and is already included in lifetime gain.",
             style = MaterialTheme.typography.bodySmall)
         val profitIds = rows.filter { it.profitMoved > 0 }.map {
@@ -58,9 +60,11 @@ import java.time.YearMonth
             owed += balance.totalPayable
             Figure(loan.name + " · full debt outstanding", if (balance.totalPayable < .005) "Cleared" else money(balance.totalPayable))
         }
-        ReviewTitle("Return after recorded costs")
-        Figure("Allocated paid interest",money(result.paidInterest))
-        Figure("Linked expenses",money(result.expenses))
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Return after recorded costs")
+            Figure("Allocated paid interest",money(result.paidInterest))
+            Figure("Linked expenses",money(result.expenses))
+        }
         if (result.sharedFunding) Text("Shared interest is estimated in proportion to original principal funded.")
         if (result.missingFunding) Text("Check the debt links. Unverified costs are excluded.", color = MaterialTheme.colorScheme.error)
         var other by remember { mutableStateOf("") }
@@ -107,7 +111,7 @@ import java.time.YearMonth
     accounts.forEach { a ->
         key(a.id, month) {
             Text(a.name)
-            ReconcilePanel(a, entries.filter { it.isCashMovementFor(a) },currency, closingDate)
+            ReconcilePanel(vm, a, entries.filter { it.isCashMovementFor(a) },currency, closingDate)
         }
     }
     Figure("Receipts to examine this month",rows.count { it.unidentified() }.toString())

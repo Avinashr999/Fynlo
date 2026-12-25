@@ -6,11 +6,12 @@ import java.time.LocalDate
 
 internal const val HISTORY = "net_worth_snapshots"
 
-// Room has a single row per date. Keep that identity across retries and devices.
+// Preserve existing personal document IDs and scope other ledgers independently.
 internal fun NetWorthSnapshot.historyKey(): String {
     require(LocalDate.parse(date).toString() == date)
     require(listOf(netWorth, totalAssets, totalLiabilities).all { it.isFinite() })
-    return date
+    if (projectId.isBlank() || projectId == "personal") return date
+    return date + "_" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(projectId.toByteArray())
 }
 
 internal fun historyDocument(id: String, fields: Map<String, Any?>): NetWorthSnapshot {
@@ -26,7 +27,7 @@ internal fun historyDocument(id: String, fields: Map<String, Any?>): NetWorthSna
         sourceReference = fields["sourceReference"] as? String ?: "",
         originalSnapshotJson = fields["originalSnapshotJson"] as? String ?: "",
     )
-    require(row.historyKey() == id)
+    require(row.historyKey() == id || row.date == id)
     return row
 }
 

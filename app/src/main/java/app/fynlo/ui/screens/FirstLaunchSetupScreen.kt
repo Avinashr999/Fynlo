@@ -61,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -74,10 +73,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
 import app.fynlo.data.UserPreferences
-import app.fynlo.ui.theme.Emerald400
-import app.fynlo.ui.theme.Emerald500
-import app.fynlo.ui.theme.Emerald700
-import app.fynlo.ui.theme.Emerald900
 import app.fynlo.ui.theme.ThemeController
 
 // 3.2.21 — was 3 steps (theme / notifications / profile). The theme step is
@@ -106,26 +101,7 @@ fun FirstLaunchSetupScreen(onComplete: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { /* result handled — user sees system dialog */ }
 
-    // 3.2.21 — was hardcoded `Brush.verticalGradient(Emerald900, Emerald700)`
-    // — a dark "premium splash" look regardless of system theme. Per user
-    // feedback, the setup pages should respect the phone's light/dark
-    // setting. Now using the same theme-aware gradient as OnboardingScreen:
-    // bg → bg → faint emerald tint. Reads light on light theme, dark on
-    // dark theme. The emerald accent at the bottom keeps brand identity
-    // in both modes (it's a 4% alpha so subtle in both).
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.background,
-                        Emerald700.copy(alpha = 0.04f),
-                    )
-                )
-            )
-    ) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -198,7 +174,7 @@ fun FirstLaunchSetupScreen(onComplete: () -> Unit) {
                                 // 3.2.21 — theme-aware inactive dot colour
                                 // (was Color.White.copy(alpha=0.3f), unreadable
                                 // on a light background).
-                                if (index == currentStep) Emerald500
+                                if (index == currentStep) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.outlineVariant
                             )
                     )
@@ -325,7 +301,7 @@ private fun ThemeStep(selected: Boolean?, onSelect: (Boolean?) -> Unit) {
                     if (selected == value) {
                         Icon(
                             Icons.Default.Check, null,
-                            tint = Emerald400, modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -372,7 +348,7 @@ private fun NotificationStep(enabled: Boolean, onSelect: (Boolean) -> Unit) {
                 if (enabled) {
                     Icon(
                         Icons.Default.Check, null,
-                        tint = Emerald500, modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -406,7 +382,7 @@ private fun NotificationStep(enabled: Boolean, onSelect: (Boolean) -> Unit) {
                 if (!enabled) {
                     Icon(
                         Icons.Default.Check, null,
-                        tint = Emerald500, modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -435,9 +411,9 @@ private fun ProfileStep(name: String, onNameChange: (String) -> Unit) {
             // border/label) stay branded; text and unfocused states migrate
             // to MaterialTheme so they read on both light and dark bg.
             colors = OutlinedTextFieldDefaults.colors(
-                cursorColor = Emerald500,
-                focusedBorderColor = Emerald500,
-                focusedLabelColor = Emerald500,
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
             ),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
@@ -475,10 +451,10 @@ private fun StepLayout(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(Emerald500.copy(alpha = 0.12f)),
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, modifier = Modifier.size(36.dp), tint = Emerald500)
+            Icon(icon, null, modifier = Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -526,16 +502,16 @@ private fun SelectionCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .then(
                 if (selected) Modifier.border(
-                    2.dp, Emerald500, RoundedCornerShape(14.dp)
+                    2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)
                 ) else Modifier.border(
-                    1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(14.dp)
+                    1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), RoundedCornerShape(16.dp)
                 )
             )
             .background(
-                if (selected) Emerald500.copy(alpha = 0.15f)
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                 else MaterialTheme.colorScheme.surfaceVariant
             )
             .clickable(onClick = onClick)

@@ -47,7 +47,9 @@ internal fun Account.pickerName(options: List<Account>): String {
 @Composable
 internal fun AmountInput(value: String, change: (String) -> Unit) {
     OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text("Amount") }, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        colors = app.fynlo.ui.components.lightFieldColors(),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
 }
 
 private data class Draft(
@@ -84,12 +86,14 @@ internal fun FundingDialog(vm: FinanceViewModel, project: String, accounts: List
             Text("Preview " + money(parts.sumOf { if (it.amount.isFinite()) it.amount else 0.0 }))
         }
     }) {
-        OutlinedTextField(name, { name = it }, label = { Text("Investment name") }, singleLine = true)
+        OutlinedTextField(name, { name = it }, label = { Text("Investment name") }, singleLine = true,
+            colors = app.fynlo.ui.components.lightFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
         Pick("Type", listOf("Business", "Real Estate", "Stocks", "Mutual Funds", "Gold", "Fixed Deposit", "Crypto", "Other"),
             type, { it }) { type = it }
         drafts.forEachIndexed { index, row ->
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text("Funding line ${index + 1}", style = MaterialTheme.typography.titleMedium)
+            DetailHeading("Funding line ${index + 1}", Modifier.padding(bottom = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!row.loan && !row.newLoan, { drafts[index] = row.copy(loan = false, newLoan = false, source = "", remainder = "", direct = false) }, { Text("Account") })
                 FilterChip(row.loan, { drafts[index] = row.copy(loan = true, newLoan = false, source = "", remainder = "", direct = false) }, { Text("Loan") })
@@ -98,9 +102,13 @@ internal fun FundingDialog(vm: FinanceViewModel, project: String, accounts: List
             val part = parts[index]
             if (row.newLoan) {
                 Text("New direct loan for exactly this amount on the investment date. For a larger loan, record the deposit in Debts first and select Loan.")
-                OutlinedTextField(row.lender, { drafts[index] = row.copy(lender = it) }, label = { Text("Lender") })
+                OutlinedTextField(row.lender, { drafts[index] = row.copy(lender = it) }, label = { Text("Lender") },
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 OutlinedTextField(row.rate, { drafts[index] = row.copy(rate = it) }, label = { Text("Annual simple interest % (0 if none)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 FilterChip(row.direct, { drafts[index] = row.copy(direct = !row.direct) },
                     { Text("Lender paid directly · no deposit") })
             } else if (!row.loan) {
@@ -120,7 +128,9 @@ internal fun FundingDialog(vm: FinanceViewModel, project: String, accounts: List
                     val left = loan.amount - investments.filter { it.linkedDebtId == loan.id }.sumOf { it.invested } -
                         parts.filter { it.loan?.id == loan.id }.sumOf { it.amount.takeIf(Double::isFinite) ?: 0.0 }
                     if (left > 0.005) OutlinedTextField(row.remainder, { drafts[index] = row.copy(remainder = it) },
-                        label = { Text("Where is the unused ${money(left)}?") }, supportingText = { Text("Note only. No extra deposit.") })
+                        label = { Text("Where is the unused ${money(left)}?") }, supportingText = { Text("Note only. No extra deposit.") },
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     if (left < -0.005) Text("Exceeds available principal", color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -161,7 +171,10 @@ internal fun ReturnDialog(vm: FinanceViewModel, i: Investment, accounts: List<Ac
         }, enabled = account != null && result.isSuccess && asOf.isNotBlank() && (!capital || reference.isNotBlank()),
             modifier = Modifier.fillMaxWidth()) { Text("Preview impact") }
     }) {
-        Text("Value before withdrawal · ${money(i.currentVal)}", style = MaterialTheme.typography.titleMedium)
+        Text("Value before withdrawal", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        DetailAmount(money(i.currentVal))
+        Spacer(Modifier.height(8.dp))
         FilterChip(link, { link = !link }, { Text("Link existing receipt") })
         if (link) {
             Text("Only unlinked Other Income or Investment Returns. Use this if the holding still shows its pre-withdrawal value. Cash stays unchanged.")
@@ -170,7 +183,7 @@ internal fun ReturnDialog(vm: FinanceViewModel, i: Investment, accounts: List<Ac
             }
             if (receipt != null && account == null) Text("Review the receipt account first.")
         } else {
-            AmountInput(raw) { raw = it }
+            app.fynlo.ui.components.LightAmount(raw, code, "Withdrawal amount") { raw = it }
             Pick("Credit to", accounts, account, { it.pickerName(accounts) }) { accountId = it.id }
             DatePickerField(value = date, onValueChange = { date = it }, label = "Withdrawal date")
         }
@@ -178,12 +191,16 @@ internal fun ReturnDialog(vm: FinanceViewModel, i: Investment, accounts: List<Ac
             FilterChip(!capital, { capital = false }, { Text("Proportional") })
             FilterChip(capital, { capital = true }, { Text("Capital only") })
         }
-        if (capital) OutlinedTextField(reference, { reference = it }, label = { Text("Document or payment reference") })
+        if (capital) OutlinedTextField(reference, { reference = it }, label = { Text("Document or payment reference") },
+            colors = app.fynlo.ui.components.lightFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
         result.getOrNull()?.let {
-            Text("Capital returned · ${money(it.cost)}")
-            Text("Gain or loss taken · ${money(it.gain)}")
-            Text("Value left · ${money(it.left)}")
-            Text("Gain or loss still invested · ${money(it.investedGain)}")
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightPair("Capital returned", money(it.cost))
+            app.fynlo.ui.components.LightPair("Gain or loss taken", money(it.gain))
+            app.fynlo.ui.components.LightPair("Value left", money(it.left))
+            app.fynlo.ui.components.LightPair("Gain or loss still invested", money(it.investedGain))
+            }
         } ?: if (amount != null) Text(result.exceptionOrNull()?.message.orEmpty(), color = MaterialTheme.colorScheme.error) else Unit
     }
 }

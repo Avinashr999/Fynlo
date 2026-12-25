@@ -28,9 +28,11 @@ import java.time.YearMonth
     ReviewTitle("Loan and debt reminders")
     val sync by vm.reminderStatus.collectAsState(initial = "")
     if (sync.isNotEmpty()) Text(sync,style = MaterialTheme.typography.bodySmall)
-    Figure("Past due",overdue.size.toString())
-    Figure("No due date · optional review",rows.count { it.noDate }.toString())
-    Figure("Due today or later",rows.count { it.due != null && !it.overdue }.toString())
+    Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+        Figure("Past due",overdue.size.toString())
+        Figure("No due date · optional review",rows.count { it.noDate }.toString())
+        Figure("Due today or later",rows.count { it.due != null && !it.overdue }.toString())
+    }
     val filters = listOf("Review now" to due, "Optional" to undated, "My choices" to managed, "All open" to rows)
     var tab by remember { mutableIntStateOf(0) }
     var selected by remember(tab) { mutableStateOf("") }
@@ -61,8 +63,9 @@ import java.time.YearMonth
                 else -> "No due date recorded"
             }
             Text(status, color = if (row.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            Figure("Principal outstanding",money(row.principal))
-            Figure("Interest due",money(row.interest))
+            Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+                AmountPair("Principal outstanding", money(row.principal), "Interest due", money(row.interest))
+            }
             val loans by vm.borrowers.collectAsState()
             val loan = loans.singleOrNull { row.kind == "loan" && it.id == row.id }
             if (loan != null && loan.interestStopDate.isNotBlank()) {

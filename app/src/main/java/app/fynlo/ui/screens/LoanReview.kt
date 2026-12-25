@@ -83,15 +83,17 @@ import java.time.YearMonth
             pdfFailed = runCatching { shareLoanStatement(context,loan.name,today,currency,statement) }.isFailure
         }) { Text("Share loan statement PDF") }
         if (pdfFailed) Text("Could not prepare the PDF. Check storage and sharing apps.")
-        ReviewTitle("Monthly interest receipts")
-        Text("A receipt date does not prove which month was settled. No receipt does not necessarily mean overdue.", style = MaterialTheme.typography.bodySmall)
-        val months = interestMonths(minOf(loan.date,rows.lastOrNull()?.date ?: loan.date),today)
-        var showAll by remember { mutableStateOf(false) }
-        months.take(if (showAll) months.size else 6).forEach { month ->
-            val received = rows.filter { it.date.startsWith(month) }.map(InterestPolicy::paymentInterestAmount).moneySum()
-            Figure(month, if (received > 0) money(received) else "No interest received")
+        Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+            ReviewTitle("Monthly interest receipts")
+            Text("A receipt date does not prove which month was settled. No receipt does not necessarily mean overdue.", style = MaterialTheme.typography.bodySmall)
+            val months = interestMonths(minOf(loan.date,rows.lastOrNull()?.date ?: loan.date),today)
+            var showAll by remember { mutableStateOf(false) }
+            months.take(if (showAll) months.size else 6).forEach { month ->
+                val received = rows.filter { it.date.startsWith(month) }.map(InterestPolicy::paymentInterestAmount).moneySum()
+                Figure(month, if (received > 0) money(received) else "No interest received")
+            }
+            if (months.size > 6) TextButton({ showAll = !showAll }) { Text(if (showAll) "Show recent months" else "Show up to ten years") }
         }
-        if (months.size > 6) TextButton({ showAll = !showAll }) { Text(if (showAll) "Show recent months" else "Show up to ten years") }
         ReviewTitle("Settlement and renewal history")
         history.forEach {
             Text(java.time.Instant.ofEpochMilli(it.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() +

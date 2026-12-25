@@ -6,15 +6,27 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val FynloFont = FontFamily.SansSerif
+private val FynloFont = FontFamily(
+    androidx.compose.ui.text.font.Font(app.fynlo.R.font.dm_sans, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(app.fynlo.R.font.dm_sans_bold, FontWeight.Bold),
+)
+internal val FigureFont = FontFamily(
+    androidx.compose.ui.text.font.Font(app.fynlo.R.font.manrope_bold, FontWeight.Bold),
+)
 
 val Typography = Typography(
+    displayLarge = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 48.sp, lineHeight = 56.sp),
+    displayMedium = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 48.sp),
+    headlineLarge = TextStyle(fontFamily = FigureFont, fontFeatureSettings = "tnum",
+        fontWeight = FontWeight.Bold, fontSize = 32.sp, lineHeight = 40.sp),
     displaySmall = TextStyle(
-        fontFamily = FynloFont,
+        fontFamily = FigureFont,
         fontFeatureSettings = "tnum",
         fontWeight = FontWeight.SemiBold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
         letterSpacing = 0.sp
     ),
     headlineMedium = TextStyle(

@@ -267,7 +267,8 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
                 .verticalScroll(scrollState)
                 .imePadding()
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                DetailHeading("Loan details", Modifier.weight(1f))
                 TextButton(onClick = resetAll) {
                     Icon(Icons.Default.Refresh, "Reset calculator", Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -277,7 +278,7 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
 
             // ── Input card ────────────────────────────────────────────────
             Column(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                Modifier.fillMaxWidth().detailTile().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
@@ -362,37 +363,7 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
                     }
                 }
 
-                if (result != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = Emerald500.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, Emerald500.copy(alpha = 0.18f)),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(
-                                    "Monthly EMI",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    CurrencyFormatter.detail(result.emi, currencyCode, locale),
-                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            TextButton(onClick = { focusManager.clearFocus() }) {
-                                Text("View details")
-                            }
-                        }
-                    }
-                }
-
+                Spacer(Modifier.height(8.dp))
                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                     OutlinedTextField(
                         value = intType, onValueChange = {}, readOnly = true,
@@ -452,7 +423,7 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
                     if (daysElapsed > 0) {
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(10.dp),
                             Arrangement.SpaceBetween
                         ) {
@@ -470,62 +441,23 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
             // ── Results section ───────────────────────────────────────────
             if (result != null) {
                 // EMI headline — hero number
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "Monthly EMI",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        CurrencyFormatter.detail(result.emi, currencyCode, locale),
-                        style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp)) {
+                    Text("Monthly EMI", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    DetailAmount(CurrencyFormatter.detail(result.emi, currencyCode, locale))
+                    AmountPair("Principal", CurrencyFormatter.detail(principal.toDoubleOrNull() ?: 0.0, currencyCode, locale),
+                        "Total interest", CurrencyFormatter.detail(result.totalInterest, currencyCode, locale))
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    app.fynlo.ui.theme.StatementLine("Total payment", CurrencyFormatter.detail(result.totalPayment, currencyCode, locale))
                 }
 
                 Spacer(Modifier.height(16.dp))
 
-                // 3.2.16 — result cards bumped from bodySmall to titleMedium.
-                // Three side?by-side cards in the same row at narrow widths
-                // cramped tiny numbers; titleMedium with proper card padding
-                // makes the headline-level information actually readable.
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ResultCard(
-                        "Principal",
-                        CurrencyFormatter.detail(principal.toDoubleOrNull() ?: 0.0, currencyCode, locale),
-                        MaterialTheme.colorScheme.primary,
-                        Modifier.weight(1f),
-                    )
-                    ResultCard(
-                        "Total Interest",
-                        CurrencyFormatter.detail(result.totalInterest, currencyCode, locale),
-                        SemanticRed,
-                        Modifier.weight(1f),
-                    )
-                    ResultCard(
-                        "Total Payment",
-                        CurrencyFormatter.detail(result.totalPayment, currencyCode, locale),
-                        Emerald500,
-                        Modifier.weight(1f),
-                    )
-                }
-
                 val pct = if ((principal.toDoubleOrNull() ?: 0.0) > 0)
                     result.totalInterest / (principal.toDoubleOrNull() ?: 1.0) * 100 else 0.0
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                        .padding(12.dp),
-                    Arrangement.SpaceBetween
-                ) {
+                Column(Modifier.fillMaxWidth().detailTile().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Interest is ${String.format(locale, "%.1f", pct)}% of principal",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Method: $intType", style = MaterialTheme.typography.bodySmall,
@@ -678,7 +610,7 @@ fun LoanCalculatorScreen(viewModel: FinanceViewModel?= null) {
 
                     Column(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                            .background(MaterialTheme.colorScheme.surface)
                             .padding(16.dp)
                     ) {
                         if (scheduleGranularity == "Yearly") {
@@ -882,13 +814,13 @@ private fun PrepaymentWhatIfSection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("What if I prepay-",
+                    Text("What if I prepay?",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text("Months saved + interest saved at a faster pace",
                         style = MaterialTheme.typography.labelSmall,
@@ -1010,8 +942,8 @@ private fun AffordabilitySection(
     Surface(
         onClick = { expanded = !expanded },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1104,27 +1036,5 @@ private fun AffordabilitySection(
 
 @Composable
 fun ResultCard(label: String, value: String, color: Color, modifier: Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.08f)).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(4.dp))
-        // 3.2.16 — was `bodySmall.copy(fontWeight = Bold)` which was 14sp.
-        // Three of these in a Row at narrow widths made the numbers crash
-        // into each other. titleMedium (16sp) keeps the cards readable at
-        // typical phone widths while still fitting comfortably in 3-up
-        // layout.
-        Text(
-            value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = color,
-            textAlign = TextAlign.Center,
-        )
-    }
+    CompactFigure(label, value, color, modifier)
 }

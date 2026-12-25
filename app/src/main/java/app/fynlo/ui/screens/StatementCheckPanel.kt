@@ -19,9 +19,9 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 @Composable
-internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency: String, closingDate: String? = null) {
+internal fun ReconcilePanel(vm: app.fynlo.FinanceViewModel, account: Account, rows: List<Transaction>, currency: String, closingDate: String? = null) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf(false) }
     val saved by remember(account.id, account.projectId) { UserPreferences.statementCheck(context, account) }
         .collectAsState(initial = null)
     var open by remember { mutableStateOf(false) }
@@ -29,7 +29,7 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
     val prior = saved
     val comparison = prior?.let { compareStatement(account, rows, it) }
     if (prior != null && comparison != null) {
-        Text("${prior.source} · ${prior.date} · Difference ${money(comparison.difference)} · ${comparison.unmatched.size} unchecked",
+        Text("${prior.source} · ${app.fynlo.ui.components.entryDate(prior.date)} · Difference ${money(comparison.difference)} · ${comparison.unmatched.size} unchecked",
             color = if (kotlin.math.abs(comparison.difference) >= 0.005) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.bodySmall)
     }
@@ -47,18 +47,21 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
     var explanation by remember { mutableStateOf("") }
     val needsExplanation = prior != null && check != null && check.replaces(prior) &&
         comparison != null && kotlin.math.abs(comparison.difference) >= 0.005
-    FormDialog("Reconcile ${account.name}", { open = false }, "Local check · no account changes", footer = {
+    FormDialog("Reconcile ${account.name}", { open = false }, "Local check · no account changes", saving = pending, footer = {
         Button(onClick = {
-            if (check != null) scope.launch {
-                try {
-                    val note = if (needsExplanation && prior != null && comparison != null)
-                        "${prior.date} · ${money(comparison.difference)} · ${explanation.trim()}" else prior?.resolution.orEmpty()
-                    UserPreferences.saveStatementCheck(context, account, check.copy(resolution = note))
-                    open = false
-                } catch (_: java.io.IOException) { error = true }
+            if (check != null && !pending) {
+                pending = true
+                val note = if (needsExplanation && prior != null && comparison != null)
+                    "${prior.date} · ${money(comparison.difference)} · ${explanation.trim()}" else prior?.resolution.orEmpty()
+                vm.reconcile(account, check.copy(resolution = note)) { failure ->
+                    pending = false
+                    error = failure != null
+                    if (!error) open = false
+                }
             }
-        }, enabled = check != null && (!needsExplanation || explanation.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Save check on this device") }
+        }, enabled = !pending && check != null && (!needsExplanation || explanation.isNotBlank()), modifier = Modifier.fillMaxWidth()) { Text("Save check on this device") }
     }) {
+        DetailHeading("Closing balance")
         Text("Opening is inferred from current balance minus money in plus money out. Compare against independent evidence at the end of the selected day.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Cash count", "Bank statement").forEach { label ->
@@ -66,17 +69,21 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
             }
         }
         DatePickerField(date, { date = it }, "Closing date")
-        OutlinedTextField(raw, { raw = it }, label = { Text("Actual closing balance") }, singleLine = true)
+        app.fynlo.ui.components.LightAmount(raw, currency, "Actual closing balance") { raw = it }
         if (prior != null && prior.resolution.isNotBlank()) Text("Previous explanation · ${prior.resolution}")
         if (needsExplanation && comparison != null) {
             Text("Explain the previous difference of ${money(comparison.difference)} before replacing this check.")
-            OutlinedTextField(explanation, { explanation = it }, label = { Text("Reason or resolution") })
+            OutlinedTextField(explanation, { explanation = it }, label = { Text("Reason or resolution") },
+                colors = app.fynlo.ui.components.lightFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
         }
         if (error) Text("Could not save. Try again.", color = MaterialTheme.colorScheme.error)
         if (check != null) {
             val result = compareStatement(account, rows, check)
-            Text("Book balance · ${money(result.book)}")
-            Text("Actual minus book · ${money(result.difference)}", style = MaterialTheme.typography.titleMedium)
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightPair("Book balance", money(result.book))
+                app.fynlo.ui.components.LightPair("Actual minus book", money(result.difference))
+            }
             Text("Check each matching entry. Checking a row never adjusts the difference.")
             FilterChip(onlyOpen, { onlyOpen = !onlyOpen }, { Text("Unchecked only (${result.unmatched.size})") })
             val displayed = if (onlyOpen) result.unmatched else rows.filter { it.date <= day }
@@ -86,7 +93,7 @@ internal fun ReconcilePanel(account: Account, rows: List<Transaction>, currency:
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(key in matched, { matched = if (it) matched + key else matched - key })
                         val credited = row.toAcctId == account.id || (row.toAcctId.isBlank() && row.toAcct == account.name)
-                        Text("${row.date} · ${row.desc.ifBlank { row.category }} · ${money(if (credited) row.amount else -row.amount)} #${row.id.takeLast(6)}",
+                        Text("${app.fynlo.ui.components.entryDate(row.date)} · ${row.desc.ifBlank { row.category }} · ${money(if (credited) row.amount else -row.amount)} #${row.id.takeLast(6)}",
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }

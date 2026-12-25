@@ -70,6 +70,7 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit,
     onNavigateToProfile: () -> Unit = {},
     onNavigateToLedgerIssue: (app.fynlo.logic.LedgerIssue) -> Unit = {},
+    pickStatement: Boolean = false,
     openBookCheck: Boolean = false,
 ) {
     val scope   = rememberCoroutineScope()
@@ -235,6 +236,14 @@ fun SettingsScreen(
             }
         }
     }}}
+
+    var pickedOnce by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pickStatement) {
+        if (pickStatement && !pickedOnce) {
+            pickedOnce = true
+            csvImportLauncher.launch(arrayOf("*/*"))
+        }
+    }
 
     // 3.2.68 smoke fix - same OpenDocument switch as the CSV launcher.
     // GetContent("*/*") opens to recents on many Android versions; users
@@ -507,8 +516,9 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()).imePadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
+        DetailHeading("Getting started", Modifier.padding(bottom = 8.dp))
         SettingsCard {
             SettingsActionRow(
                 icon = Icons.Default.Lightbulb,
@@ -520,6 +530,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(16.dp))
 
         // -- Appearance --------------------------------------------------------
+        DetailHeading("Preferences", Modifier.padding(bottom = 8.dp))
         SettingsExpandableCard(
             title = "Personalization",
             subtitle = "Theme and display name",
@@ -659,7 +670,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Cloud Backup -----------------------------------------------------
         // -- Backup & Export --------------------------------------------------
@@ -845,7 +856,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         SettingsExpandableCard(
             title = "Review & safety",
@@ -897,7 +908,7 @@ fun SettingsScreen(
                         report = ledgerReport,
                         currency = reviewProject?.currency ?: defaultCurrency,
                         privacy = reviewPrivacy,
-                        onSeparate = { viewModel.markSeparate(setOf(it)) },
+                        onSeparate = viewModel::keepBothPurchases,
                         repairInFlight = false,
                         repairSummary = null,
                         showAdvancedTools = showInternalTools,
@@ -992,7 +1003,7 @@ fun SettingsScreen(
                     subtitle = if (openSyncConflicts.isEmpty()) {
                         "No phone/cloud edit conflicts waiting."
                     } else {
-                        "${openSyncConflicts.size} edit${if (openSyncConflicts.size == 1) "" else "s"} changed on this phone and cloud. Review before trusting backup."
+                        "Review open differences · ${openSyncConflicts.size}"
                     }
                 ) { showSyncConflicts = true }
 
@@ -1111,7 +1122,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Notifications ----------------------------------------------------
         // C18 fix #1 (3.2.20) - the single "Loan & Budget Reminders" Switch
@@ -1215,7 +1226,7 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
 
         // -- Formatting ----------------------------------------------------------
         SettingsExpandableCard(
@@ -1459,7 +1470,7 @@ fun SettingsScreen(
         ) {
             Box(Modifier.size(4.dp).clip(CircleShape).background(Red))
             Text(
-                "Danger Zone",
+                "Delete data",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = Red
             )
@@ -1482,7 +1493,7 @@ fun SettingsScreen(
                     Icon(Icons.Default.DeleteForever, null, Modifier.size(22.dp), tint = Red)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("Reset All Data",
+                    Text("Reset all data",
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
                     Text("Permanently erase everything and start fresh",
                         style = MaterialTheme.typography.bodySmall,
@@ -1502,16 +1513,16 @@ fun SettingsScreen(
             ) {
                 Icon(Icons.Default.DeleteForever, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Reset All Data", fontWeight = FontWeight.SemiBold)
+                Text("Reset all data", fontWeight = FontWeight.SemiBold)
             }
         }
 
         // Confirmation warning - shown after the PIN gate (if any).
         if (showResetWarning) {
             FynloConfirmDialog(
-                title = "Reset All Data-",
-                message = "This will permanently delete ALL your data - transactions, loans, debts, investments, accounts, budgets and goals. This cannot be undone.",
-                confirmText = "Yes, Reset Everything",
+                title = "Reset all data?",
+                message = "This permanently deletes all Fynlo records, including transactions, loans, debts, investments, accounts, budgets and goals. It also affects your connected cloud account. This cannot be undone.",
+                confirmText = "Reset all data",
                 destructive = true,
                 onDismiss = { showResetWarning = false },
                 onConfirm = {

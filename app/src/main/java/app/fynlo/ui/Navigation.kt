@@ -5,6 +5,7 @@
     "NAME_SHADOWING"
 )
 package app.fynlo.ui
+import app.fynlo.ui.components.LightGroup
 
 import app.fynlo.ui.screens.settings.CorrectionDialog
 import androidx.compose.animation.*
@@ -75,6 +76,7 @@ import app.fynlo.ui.theme.*
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Home : Screen("home", "Home", Icons.Default.Home)
+    object Accounts : Screen("accounts", "Accounts", Icons.Default.AccountBalance)
     object History : Screen("history", "History", Icons.AutoMirrored.Filled.ReceiptLong)
     object Lending : Screen("lending", "Lending", Icons.Default.Group)
     object Debts : Screen("debts", "Debts", Icons.Default.CreditCard)
@@ -103,13 +105,9 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
     object InterestIncome : Screen("interest_income", "Interest Income", Icons.AutoMirrored.Filled.TrendingUp)
 }
 
-val bottomNavItems = listOf(
-    Screen.Home,
-    Screen.Loans,
-    Screen.Invest,
-    Screen.Reports,
-    Screen.Spend
-)
+internal val homeTabs = listOf(Screen.Home, Screen.Accounts, Screen.Loans, Screen.Reports)
+val bottomNavItems = listOf(Screen.Home, Screen.Spend, Screen.Invest, Screen.Calendar)
+private val primaryDestinations = (homeTabs + bottomNavItems).distinct()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -305,7 +303,36 @@ fun MainNavigation(viewModel: FinanceViewModel) {
 
     val navProject  by viewModel.currentProject.collectAsState()
     val navCurrencyCode = navProject?.currency ?: "INR"
+    val activeLedger by viewModel.currentProjectId.collectAsState()
+    val visibleLedger = activeLedger.ifBlank { "personal" }
+    // Dispose the entire slot on hide/lock/ledger change, including any outgoing text.
+    var currentReceipt by remember(privacy.value, isPinUnlocked) {
+        mutableStateOf<app.fynlo.delegate.EntrySaved?>(null)
+    }
+    if (!privacy.value && isPinUnlocked) {
+        LaunchedEffect(viewModel) {
+            viewModel.entries.collect { event ->
+                if (event.visibleIn(viewModel.currentProjectId.value, privacy.value)) {
+                    currentReceipt = event
+                    kotlinx.coroutines.delay(2350)
+                    currentReceipt = null
+                    kotlinx.coroutines.delay(200)
+                }
+            }
+        }
+    }
 
+    val layers = remember { mutableStateListOf<Any>() }
+    // Keep a new project receipt alive across the change of ledger, while
+    // guarding both the dock and any foreground sheet against stale amounts.
+    val visibleReceipt = currentReceipt?.takeIf { it.visibleIn(visibleLedger, privacy.value) }
+    val receipt = if (layers.isEmpty()) visibleReceipt else null
+    val entryDatePattern by remember(context) { UserPreferences.dateFormat(context) }
+        .collectAsState(initial = "dd-MM-yyyy")
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalEntryDatePattern provides entryDatePattern,
+        LocalReceiptLayer provides ReceiptLayer(layers, visibleReceipt, navCurrencyCode)
+    ) {
     // Dialog Triggering
     if (showExpenseDialog && !privacy.value) {
         val navAccounts by viewModel.accounts.collectAsState()
@@ -318,10 +345,11 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             onDismiss = { showExpenseDialog = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = navAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
-            onConfirm = { txn, approved, repeatMonthly ->
-                viewModel.addReviewedTransaction(txn, approved, repeatMonthly)
-                showExpenseDialog = false
-            },
+            balances = navAccounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
+            onConfirm = viewModel::addReviewedTransaction,
             initialIsIncome = addTxnIsIncome,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
@@ -338,11 +366,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         AddLendingDialog(
             viewModel = viewModel,
             onDismiss = { showLendingDialog = false },
-            onConfirm = { borrower, source ->
-                viewModel.addBorrowerWithSource(borrower, source)
-                viewModel.showFeedback("Loan added")
-                showLendingDialog = false
-            }
+            onConfirm = viewModel::addBorrowerWithSource
         )
     }
     
@@ -350,11 +374,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         AddDebtDialog(
             viewModel = viewModel,
             onDismiss = { showDebtDialog = false },
-            onConfirm = { debt, destination ->
-                viewModel.addDebtWithDestination(debt, destination)
-                viewModel.showFeedback("Debt added")
-                showDebtDialog = false
-            }
+            onConfirm = viewModel::addDebtWithDestination
         )
     }
 
@@ -402,21 +422,42 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             debts     = navDebts,
             currencyCode = navCurrencyCode,
             onDismiss = { showInvestmentDialog = false },
-            onConfirm = { req: InvestmentSaveRequest ->
-                when (req.sourceType) {
-                    "account"       -> viewModel.addInvestmentFundedByAccount(req.investment, req.sourceAccountName, req.sourceAccountId)
-                    "existing_debt" -> req.sourceDebt?.let { viewModel.addInvestmentFundedByExistingDebt(req.investment, it) }
-                    "new_loan"      -> req.newLoan?.let { viewModel.addInvestmentFundedByNewLoan(req.investment, it) }
-                    else            -> viewModel.addInvestmentWithSource(req.investment, req.sourceAccountName)
-                }
-                viewModel.showFeedback("Investment added")
-                showInvestmentDialog = false
-            }
+            onConfirm = { request, completed -> viewModel.saveHolding(request, false, completed) },
         )
     }
 
+    val primary = primaryDestinations.any { it.route == baseRoute }
+    val homeFamily = homeTabs.any { it.route == baseRoute }
+    val projects by viewModel.projects.collectAsState()
+    val report by viewModel.ledgerAccountabilityReport.collectAsState()
+    var condensed by remember(baseRoute) { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val followScroll = remember(baseRoute, density) {
+        val collapseAt = with(density) { 40.dp.toPx() }
+        val expandAt = with(density) { 8.dp.toPx() }
+        object : NestedScrollConnection {
+            var travel = 0f
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y * travel < 0) travel = 0f
+                travel += consumed.y
+                if (travel < -collapseAt) condensed = true
+                if (travel > expandAt || available.y > 0f) condensed = false
+                return Offset.Zero
+            }
+        }
+    }
+    val selectRoot: (Screen) -> Unit = { target ->
+        condensed = false
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (baseRoute != target.route) {
+            navController.navigate(target.route) {
+                popUpTo(Screen.Home.route) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
     val canNavigateBack = baseRoute != Screen.Home.route &&
-        !bottomNavItems.any { it.route == baseRoute }
+        !primaryDestinations.any { it.route == baseRoute }
 
     ModalNavigationDrawer(
         drawerState     = drawerState,
@@ -424,104 +465,35 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         drawerContent   = {
             ModalDrawerSheet(
                 drawerContainerColor = MaterialTheme.colorScheme.background,
-                modifier = Modifier.width(288.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState())
+                    modifier = Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
                 ) {
 
-                    // ── C20 (3.2.44) — Compact header per audit §C20 ──────────────
-                    // Pre-C20 the header was 52dp icon + "Fynlo Ledger" headline + a
-                    // "Personal Finance Manager" tagline = ~120dp tall (~25%
-                    // of drawer vertical). Now it's a single row: 40dp avatar
-                    // + user name + email. Drops the tagline (it's still on
-                    // the About screen) and surfaces the signed-in identity
-                    // (audit: "Avinash's name/email exists per Profile but
-                    // isn't surfaced here").
-                    val authForDrawer = remember { AuthManager() }
-                    val hasSignedInProfile = authForDrawer.userName.isNotBlank() || authForDrawer.userEmail.isNotBlank()
-                    val drawerUserName = authForDrawer.userName.ifBlank {
-                        if (hasSignedInProfile) "Signed in" else "Local mode"
-                    }
-                    val drawerUserEmail = authForDrawer.userEmail.ifBlank {
-                        if (hasSignedInProfile) "Google sync available" else "Sign in from Profile to sync"
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
-                        shape = RoundedCornerShape(0.dp),
-                        color = Color.Transparent,
-                        tonalElevation = 0.dp,
-                        border = null,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            FynloBrandMark(size = 36.dp)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    drawerUserName,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    drawerUserEmail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                ) {
-                                    Text(
-                                        if (hasSignedInProfile) "Google account" else "Local ledger",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FynloBrandMark(size = 36.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(navProject?.name ?: "Fynlo", style = MaterialTheme.typography.titleLarge)
+                            Text(cloudStatusPresentation(syncStatus, hasCloudAccount, delayed).label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        IconButton({ scope.launch { drawerState.close() } }) { Icon(Icons.Default.Close, "Close menu") }
                     }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    // ── C20 (3.2.44) — Items ordered by usage frequency per audit
-                    // §C20 fix #3 ("Order items by usage frequency, not semantic
-                    // group. Top 3-5: most-tapped destinations"). The top group
-                    // gets primary tint via accent=true; secondary items below
-                    // stay grey. Bottom-nav destinations (Home/Loans/Invest/
-                    // Reports/Expenses) are NOT in the drawer — they have
-                    // primary entry points already; the drawer is the
-                    // *secondary* navigation surface.
-                    //
-                    // Removed "Investments" drawer entry — it was a duplicate
-                    // of the bottom-nav "Invest" tab; reduces noise + matches
-                    // the audit's icon-consistency point (drawer ShowChart vs
-                    // bottom-nav TrendingUp).
-                    DrawerItem(Icons.Default.Settings, "Settings",
-                        currentRoute == Screen.Settings.route,
-                        accent = false) {
-                        navController.navigate(Screen.Settings.route)
+                    @Composable fun GroupTitle(value: String) {
+                        Text(value, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    GroupTitle("Money tools")
+                    LightGroup {
+                    DrawerItem(Icons.Default.History, "Transaction history",
+                        baseRoute == Screen.History.route) {
+                        navController.navigate(Screen.History.route)
                         scope.launch { drawerState.close() }
                     }
-                    DrawerItem(Icons.Default.Person, "Profile & Security",
-                        currentRoute == Screen.Profile.route,
-                        accent = false) {
-                        navController.navigate(Screen.Profile.route)
+                    DrawerItem(Icons.Default.Repeat, "Recurring Transactions",
+                        currentRoute == Screen.Recurring.route) {
+                        navController.navigate(Screen.Recurring.route)
                         scope.launch { drawerState.close() }
                     }
                     DrawerItem(Icons.Default.AccountBalanceWallet, "Budgeting",
@@ -542,31 +514,29 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         navController.navigate(Screen.People.route)
                         scope.launch { drawerState.close() }
                     }
-
-                    DrawerDivider()
-
-                    // Secondary destinations (grey tint).
-                    DrawerItem(Icons.Default.History, "Transaction history",
-                        baseRoute == Screen.History.route) {
-                        navController.navigate(Screen.History.route)
+                    DrawerItem(Icons.Default.Calculate, "EMI Calculator",
+                        currentRoute == Screen.LoanCalc.route) {
+                        navController.navigate(Screen.LoanCalc.route)
                         scope.launch { drawerState.close() }
                     }
-                    DrawerItem(Icons.Default.Repeat, "Recurring Transactions",
-                        currentRoute == Screen.Recurring.route) {
-                        navController.navigate(Screen.Recurring.route)
-                        scope.launch { drawerState.close() }
                     }
+                    GroupTitle("Manage")
+                    LightGroup {
                     DrawerItem(Icons.Default.Business, "Manage Projects",
                         currentRoute == Screen.Projects.route) {
                         navController.navigate(Screen.Projects.route)
                         scope.launch { drawerState.close() }
                     }
-                    // 3.2.17 — EMI Calculator was registered as a route since 3.0
-                    // but had ZERO entry points in the UI. Adding here keeps it
-                    // discoverable; also exposed as a tile on the Reports hub.
-                    DrawerItem(Icons.Default.Calculate, "EMI Calculator",
-                        currentRoute == Screen.LoanCalc.route) {
-                        navController.navigate(Screen.LoanCalc.route)
+                    DrawerItem(Icons.Default.Person, "Profile & Security",
+                        currentRoute == Screen.Profile.route,
+                        accent = false) {
+                        navController.navigate(Screen.Profile.route)
+                        scope.launch { drawerState.close() }
+                    }
+                    DrawerItem(Icons.Default.Settings, "Settings",
+                        currentRoute == Screen.Settings.route,
+                        accent = false) {
+                        navController.navigate(Screen.Settings.route)
                         scope.launch { drawerState.close() }
                     }
                     DrawerItem(Icons.Default.Info, "About & Disclaimer",
@@ -574,10 +544,8 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         navController.navigate(Screen.About.route)
                         scope.launch { drawerState.close() }
                     }
-
-                    DrawerDivider()
-
-                    // ── Logout ────────────────────────────────────────────────
+                    }
+                    Spacer(Modifier.height(16.dp))
                     NavigationDrawerItem(
                         icon     = { Icon(Icons.AutoMirrored.Filled.Logout, null,
                             tint = SemanticRed) },
@@ -595,14 +563,35 @@ fun MainNavigation(viewModel: FinanceViewModel) {
         }  // close drawerContent
     ) {
         Scaffold(
-            modifier = if (isFullScreenRoute) Modifier else Modifier.nestedScroll(topBarBehavior.nestedScrollConnection),
+            modifier = when {
+                isFullScreenRoute -> Modifier
+                primary -> Modifier.nestedScroll(followScroll)
+                else -> Modifier.nestedScroll(topBarBehavior.nestedScrollConnection)
+            },
             contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 if (!isFullScreenRoute) {
+                    Column {
+                    if (homeFamily) LightTabs(baseRoute, selectRoot)
                     LedgerAppTopBar(
-                        title = ledgerNavigationTitle(baseRoute),
+                        newProject = { navController.navigate("new_project") },
+                        title = when (baseRoute) {
+                            Screen.Recurring.route -> "Recurring"
+                            Screen.Home.route -> navProject?.name ?: "Personal"
+                            Screen.Loans.route -> "Loans"
+                            Screen.Invest.route -> "Portfolio"
+                            Screen.Spend.route -> "Expenses"
+                            Screen.Calendar.route -> "Collections"
+                            Screen.Accounts.route -> "Accounts"
+                            Screen.Reports.route -> "Reports"
+                            else -> ledgerNavigationTitle(baseRoute)
+                        },
+                        hasTabs = homeFamily,
+                        projects = projects,
+                        switchProject = viewModel::switchProject,
+                        manage = { navController.navigate(Screen.Projects.route) },
                         showBrand = baseRoute == Screen.Home.route,
-                        scrollBehavior = topBarBehavior,
+                        scrollBehavior = if (primary) null else topBarBehavior,
                         canNavigateBack = canNavigateBack,
                         isPrivacy = privacy.value,
                         syncStatus = syncStatus,
@@ -615,14 +604,6 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         onMenu = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             scope.launch { drawerState.open() }
-                        },
-                        onHome = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(Screen.Home.route) { saveState = true; inclusive = false }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
                         },
                         onTogglePrivacy = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -640,8 +621,18 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         },
                     )
                 }
+                }
             },
             snackbarHost = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!primary && !privacy.value) key(visibleLedger) {
+                    AnimatedContent(targetState = receipt, label = "Entry receipt",
+                        transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith fadeOut(tween(170)) },
+                    ) { saved ->
+                        if (saved != null) EntryConfirmation(saved, navCurrencyCode,
+                            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                }
                 SnackbarHost(hostState = snackbarHostState) { data ->
                     Snackbar(
                         snackbarData = data,
@@ -650,28 +641,19 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+                }
             },
             bottomBar = {
-                if (!isFullScreenRoute)
-                LedgerBottomNav(
-                    items = bottomNavItems,
+                key(privacy.value, visibleLedger) { LightDock(
+                    receipt = receipt, currency = navCurrencyCode,
+                    showDock = primary,
                     selectedRoute = baseRoute,
-                    onSelect = { screen ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (baseRoute != screen.route) {
-                                    navController.navigate(screen.route) {
-                                        // A primary tab always opens its root, never a drawer/detail
-                                        // route previously saved beneath that tab.
-                                        popUpTo(Screen.Home.route) {
-                                            inclusive = false
-                                            saveState = false
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = false
-                                    }
-                                }
-                    }
-                )
+                    collapsed = condensed,
+                    onExpand = { selectRoot(Screen.Home) },
+                    count = if (privacy.value) null else report.issueCount,
+                    onReview = { navController.navigate(Screen.BookCheck.route) { launchSingleTop = true } },
+                    onSelect = selectRoot,
+                ) }
             },
             floatingActionButton = {
                 if (showFab && !privacy.value) {
@@ -691,7 +673,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             },
             floatingActionButtonPosition = FabPosition.Center
         ) { innerPadding ->
-            Column(modifier = Modifier.padding(innerPadding)) {
+            Column(modifier = Modifier.padding(innerPadding).then(if (!primary && !isFullScreenRoute) Modifier.navigationBarsPadding() else Modifier)) {
                 // Offline banner
                 AnimatedVisibility(
                     visible = isOffline,
@@ -717,7 +699,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 startDestination = Screen.Home.route,
                 modifier = Modifier.weight(1f),
                 enterTransition = {
-                    val isBottomNav = bottomNavItems.any {
+                    val isBottomNav = primaryDestinations.any {
                         initialState.destination.route == it.route ||
                         targetState.destination.route == it.route
                     }
@@ -732,7 +714,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         ) { (it * 0.25f).toInt() } + fadeIn(androidx.compose.animation.core.tween(TemplateMotionDurationMs))
                 },
                 exitTransition = {
-                    val isBottomNav = bottomNavItems.any {
+                    val isBottomNav = primaryDestinations.any {
                         initialState.destination.route == it.route ||
                         targetState.destination.route == it.route
                     }
@@ -783,6 +765,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         onNavigateToScreen = { route -> navController.navigate(route) }
                     )
                 }
+                ledgerPage(Screen.Accounts.route) {
+                    HomeScreenModern(viewModel, onAdd = { showSheet = true }, accountsOnly = true,
+                        onNavigateToScreen = { navController.navigate(it) })
+                }
                 ledgerPage(Screen.History.route) { TransactionHistoryScreen(viewModel) }
                 ledgerPage(
                     route = "loans_hub?tab={tab}",
@@ -797,6 +783,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                         // the Owed-tab DebtScreen actually navigates instead of
                         // hitting the default no-op lambda.
                         onNavigateToPayoffPlan = { navController.navigate(Screen.DebtPayoff.route) },
+                        onCalculator = { navController.navigate(Screen.LoanCalc.route) },
                         initialTab = backStackEntry.arguments?.getInt("tab") ?: 0,
                     )
                 }
@@ -817,7 +804,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     )
                 }
                 ledgerPage(Screen.Invest.route) { InvestmentScreen(viewModel, onOpenDebt = { id -> navController.navigate("debt/$id") }) }
-                ledgerPage(Screen.Spend.route) { SpendScreen(viewModel) }
+                ledgerPage(Screen.Spend.route) { SpendScreen(viewModel) { navController.navigate(it.route) } }
                 ledgerPage(Screen.Settings.route) {
                     SettingsScreen(
                         viewModel = viewModel,
@@ -878,6 +865,11 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 ledgerPage(Screen.Goals.route) { GoalScreen(viewModel) }
                 ledgerPage(Screen.Profile.route) { ProfileScreen(onLogout = { leaveLedger() }, viewModel = viewModel) }
                 ledgerPage(Screen.Projects.route) { ProjectsScreen(viewModel) }
+                ledgerPage("new_project") { ProjectsScreen(viewModel, startWithForm = true) }
+                ledgerPage("statement_import") {
+                    SettingsScreen(viewModel = viewModel,
+                        onNavigateToAbout = { navController.navigate(Screen.About.route) }, pickStatement = true)
+                }
                 ledgerPage(Screen.Recurring.route)  { RecurringScreen(viewModel) }
                 ledgerPage(Screen.Monthly.route)    { MonthlySummaryScreen(viewModel) }
                 ledgerPage(Screen.ProfitLoss.route) { ProfitLossScreen(viewModel) }
@@ -897,7 +889,9 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     GlobalSearchScreen(
                         viewModel                = viewModel,
                         onNavigateBack           = { navController.popBackStack() },
-                        onNavigateToCustomerDetail = { id -> navController.navigate("customer/$id") }
+                        onBookCheck = { navController.navigate(Screen.BookCheck.route) },
+                        onNavigateToDebt = { id -> navController.navigate("debt/" + android.net.Uri.encode(id)) },
+                        onNavigateToCustomerDetail = { id -> navController.navigate("customer/" + android.net.Uri.encode(id)) }
                     )
                 }
                 ledgerPage(Screen.Reports.route) {
@@ -973,6 +967,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             } // close Column
         }
     }
+    }
 }
 
 // ── Drawer helper composables ────────────────────────────────────────
@@ -982,7 +977,12 @@ fun MainNavigation(viewModel: FinanceViewModel) {
 private fun LedgerAppTopBar(
     title: String,
     showBrand: Boolean,
-    scrollBehavior: TopAppBarScrollBehavior,
+    scrollBehavior: TopAppBarScrollBehavior?,
+    hasTabs: Boolean,
+    projects: List<app.fynlo.data.model.Project>,
+    switchProject: (String) -> Unit,
+    manage: () -> Unit,
+    newProject: () -> Unit,
     canNavigateBack: Boolean,
     isPrivacy: Boolean,
     syncStatus: SyncStatus,
@@ -990,24 +990,48 @@ private fun LedgerAppTopBar(
     hasCloudAccount: Boolean,
     onBack: () -> Unit,
     onMenu: () -> Unit,
-    onHome: () -> Unit,
     onTogglePrivacy: () -> Unit,
     onSearch: () -> Unit,
     onSyncClick: () -> Unit,
 ) {
-    var showTools by remember { mutableStateOf(false) }
+    var showProjects by remember { mutableStateOf(false) }
     TopAppBar(
+        windowInsets = if (hasTabs) WindowInsets(0.dp) else TopAppBarDefaults.windowInsets,
+        expandedHeight = if (showBrand) 52.dp else 60.dp,
         title = {
-            Row(
-                if (showBrand) Modifier.clickable(onClick = onHome) else Modifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showBrand) FynloBrandMark(size = 28.dp)
-                Text(title, style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
+            if (showBrand) {
+                Box {
+                    Row(Modifier.heightIn(min = 48.dp).clickable { showProjects = true },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Icon(Icons.Default.ExpandMore, "Switch ledger", Modifier.size(20.dp))
+                    }
+                    if (showProjects) app.fynlo.ui.components.FormDialog(
+                        title = "Switch ledger", onDismiss = { showProjects = false }, subtitle = "Your ledgers"
+                    ) {
+                        LightGroup {
+                        projects.forEach { project ->
+                            TextButton(onClick = { showProjects = false; switchProject(project.id) },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                                Icon(Icons.Default.AccountBalanceWallet, null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(project.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                Text(project.currency)
+                                if (project.name == title) Icon(Icons.Default.Check, "Current ledger")
+                            }
+                        }
+                        }
+                        Text("Each ledger keeps its own currency and entries.", Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { showProjects = false; newProject() },
+                            modifier = Modifier.fillMaxWidth()) { Text("New project") }
+                        FilledTonalButton(onClick = { showProjects = false; manage() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Manage ledgers") }
+                    }
+                }
+            } else Text(title, style = if (hasTabs) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         },
         navigationIcon = {
             IconButton(onClick = if (canNavigateBack) onBack else onMenu) {
@@ -1024,72 +1048,13 @@ private fun LedgerAppTopBar(
             IconButton(onClick = onSyncClick) {
                 SyncStatusBadge(status = syncStatus, hasCloudAccount = hasCloudAccount, delayed = delayed)
             }
-            Box {
-                IconButton(onClick = { showTools = true }) {
-                    Icon(Icons.Default.MoreVert, "Search and privacy")
-                }
-                DropdownMenu(expanded = showTools, onDismissRequest = { showTools = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Search") },
-                        leadingIcon = { Icon(Icons.Default.Search, null) },
-                        onClick = { showTools = false; onSearch() },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (isPrivacy) "Show balances" else "Hide balances") },
-                        leadingIcon = { Icon(if (isPrivacy) Icons.Default.Visibility else Icons.Default.VisibilityOff, null) },
-                        onClick = { showTools = false; onTogglePrivacy() },
-                    )
-                }
+            IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Search") }
+            IconButton(onClick = onTogglePrivacy) {
+                Icon(if (isPrivacy) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    if (isPrivacy) "Show balances" else "Hide balances")
             }
         },
     )
-}
-
-@Composable
-private fun LedgerBottomNav(
-    items: List<Screen>,
-    selectedRoute: String?,
-    onSelect: (Screen) -> Unit,
-) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            shadowElevation = 2.dp,
-        ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).selectableGroup()) {
-                items.forEach { screen ->
-                    val selected = selectedRoute == screen.route
-                    val tint by animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(TemplateMotionDurationMs),
-                        label = "navigation-color",
-                    )
-                    val indicator by animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                        animationSpec = tween(TemplateMotionDurationMs), label = "navigation-indicator",
-                    )
-                    Column(
-                        Modifier.weight(1f).heightIn(min = 64.dp)
-                            .selectable(selected = selected, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(screen) })
-                            .padding(vertical = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Box(Modifier.size(width = 46.dp, height = 30.dp).background(indicator, CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            Icon(screen.icon, null, Modifier.size(22.dp), tint = tint)
-                        }
-                        Text(if (screen == Screen.Spend && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) "Spend" else screen.label,
-                            modifier = Modifier.padding(horizontal = 3.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 12.sp),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = tint, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1143,7 +1108,7 @@ fun DrawerItem(
         label    = {
             Text(
                 text       = label,
-                style      = MaterialTheme.typography.bodyMedium.copy(
+                style      = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                 ),
                 color      = labelColor
@@ -1159,7 +1124,7 @@ fun DrawerItem(
             selectedContainerColor   = MaterialTheme.colorScheme.primaryContainer,
             unselectedContainerColor = Color.Transparent
         ),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp).heightIn(min = 48.dp)
+        modifier = Modifier.padding(horizontal = 0.dp, vertical = 1.dp).heightIn(min = 48.dp)
     )
 }
 

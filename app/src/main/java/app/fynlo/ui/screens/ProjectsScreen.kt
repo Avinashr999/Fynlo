@@ -30,11 +30,11 @@ import androidx.core.graphics.toColorInt
 
 
 @Composable
-fun ProjectsScreen(viewModel: FinanceViewModel) {
+fun ProjectsScreen(viewModel: FinanceViewModel, startWithForm: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val projects       by viewModel.projects.collectAsState()
     val currentPid     by viewModel.currentProjectId.collectAsState()
-    var showAddDialog  by remember { mutableStateOf(false) }
+    var showAddDialog  by remember { mutableStateOf(startWithForm) }
     var deleteTarget   by remember { mutableStateOf<Project?>(null) }
 
     if (showAddDialog) {
@@ -42,9 +42,8 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
             onDismiss = { showAddDialog = false },
             onConfirm = { project ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.createProject(project)
-                viewModel.switchProject(project.id)
-                viewModel.showFeedback("Project created")
+                viewModel.createProject(project, activate = true)
+
                 showAddDialog = false
             }
         )
@@ -70,7 +69,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
                         updatedAt = 0L,
                     )
                 )
-                viewModel.showFeedback("Project duplicated")
+
                 duplicateTarget = null
             },
         )
@@ -86,7 +85,7 @@ fun ProjectsScreen(viewModel: FinanceViewModel) {
             onConfirm = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.deleteProject(proj)
-                viewModel.showFeedback("Project deleted")
+
                 deleteTarget = null
             },
         )
@@ -149,12 +148,12 @@ private fun ProjectCard(
 ) {
         val haptic = LocalHapticFeedback.current
         val cardColor by animateColorAsState(
-            targetValue = if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else Color.Transparent,
+            targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             label = "projectCardColor",
         )
         Surface(
             modifier = Modifier.fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cardColor,
             tonalElevation = 0.dp,
             border = androidx.compose.foundation.BorderStroke(
@@ -279,7 +278,42 @@ private fun AddProjectDialog(
     app.fynlo.ui.components.FormDialog(
         title = "New Project",
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            onConfirm(
+                                Project(
+                                    id          = app.fynlo.logic.Ids.newId(),
+                                    name        = name.trim(),
+                                    icon        = iconKey,
+                                    color       = selectedColor,
+                                    currency    = currency.trim().ifBlank { "INR" },
+                                    createdAt   = today,
+                                    description = description.trim(),
+                                )
+                            )
+                        }
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Text("Create Project", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (name.isBlank()) "Enter a project name to continue" else null
+                )
+            }
+        },
     ) {
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightPair("Ledger", name.ifBlank { "New project" })
+            app.fynlo.ui.components.LightPair("Currency", currency)
+        }
+        Spacer(Modifier.height(16.dp))
         app.fynlo.ui.components.FormSectionLabel("Project name")
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
@@ -288,21 +322,22 @@ private fun AddProjectDialog(
             placeholder   = { Text("e.g. Personal") },
             singleLine    = true,
             modifier      = Modifier.fillMaxWidth(),
-            shape         = RoundedCornerShape(8.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Description (optional)")
-        Spacer(Modifier.height(6.dp))
+        app.fynlo.ui.components.LightDisclosure("Add a description", description.isNotBlank()) {
         OutlinedTextField(
             value         = description,
             onValueChange = { description = it },
             placeholder   = { Text("e.g. Side-business expenses") },
             singleLine    = true,
             modifier      = Modifier.fillMaxWidth(),
-            shape         = RoundedCornerShape(8.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
-
+        }
         Spacer(Modifier.height(14.dp))
         app.fynlo.ui.components.FormSectionLabel("Icon")
         Spacer(Modifier.height(8.dp))
@@ -339,7 +374,8 @@ private fun AddProjectDialog(
                 readOnly    = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currExpanded) },
                 modifier    = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape       = RoundedCornerShape(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(expanded = currExpanded, onDismissRequest = { currExpanded = false }) {
                 app.fynlo.logic.CurrencyUtils.supported.forEach { c ->
@@ -384,31 +420,5 @@ private fun AddProjectDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                if (name.isNotBlank()) {
-                    onConfirm(
-                        Project(
-                            id          = app.fynlo.logic.Ids.newId(),
-                            name        = name.trim(),
-                            icon        = iconKey,
-                            color       = selectedColor,
-                            currency    = currency.trim().ifBlank { "INR" },
-                            createdAt   = today,
-                            description = description.trim(),
-                        )
-                    )
-                }
-            },
-            enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Create Project", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (name.isBlank()) "Enter a project name to continue" else null
-        )
     }
 }

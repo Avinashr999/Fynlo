@@ -6,59 +6,57 @@ import app.fynlo.data.model.Goal
 import app.fynlo.data.model.RecurringTransaction
 import app.fynlo.data.ProjectScope
 import app.fynlo.logic.RecurringSchedule
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class PlanningDelegate(private val ctx: ViewModelContext) {
 
-    fun addPerson(person: Person) {
-        ctx.scope.launch(Dispatchers.IO) {
+    fun addPerson(person: Person, completed: EntryResult? = null) {
+        ctx.record("Contact saved", completed = completed) {
             ctx.repository.insertPerson(person.copy(projectId = ctx.currentProjectId()))
         }
     }
 
-    fun updatePerson(person: Person) {
-        ctx.scope.launch(Dispatchers.IO) {
+    fun updatePerson(person: Person, completed: EntryResult? = null) {
+        ctx.record("Contact updated", completed = completed) {
             ctx.repository.insertPerson(person.copy(projectId = ctx.currentProjectId(), updatedAt = System.currentTimeMillis()))
         }
     }
 
     fun deletePerson(person: Person) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.deletePerson(person) }
+        ctx.record("Contact deleted") { ctx.repository.deletePerson(person) }
     }
 
-    fun addBudget(budget: Budget) {
-        ctx.scope.launch(Dispatchers.IO) {
+    fun addBudget(budget: Budget, completed: EntryResult? = null) {
+        ctx.record("Budget saved", budget.limitAmount, completed = completed) {
             ctx.repository.insertBudget(budget.copy(projectId = ctx.currentProjectId()))
         }
     }
 
     fun deleteBudget(budget: Budget) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.deleteBudget(budget) }
+        ctx.record("Budget deleted") { ctx.repository.deleteBudget(budget) }
     }
     
-    fun addGoal(goal: Goal) {
-        ctx.scope.launch(Dispatchers.IO) {
+    fun addGoal(goal: Goal, completed: EntryResult? = null) {
+        ctx.record("Goal saved", goal.targetAmount, completed = completed) {
             ctx.repository.insertGoal(goal.copy(projectId = ctx.currentProjectId()))
         }
     }
 
     fun deleteGoal(goal: Goal) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.deleteGoal(goal) }
+        ctx.record("Goal deleted") { ctx.repository.deleteGoal(goal) }
     }
     
-    fun addRecurringTransaction(r: RecurringTransaction) {
+    fun addRecurringTransaction(r: RecurringTransaction, completed: EntryResult? = null) {
         val entry = r.copy(projectId = ctx.currentProjectId())
-        ctx.runMoneyAction {
+        ctx.record("Recurring entry saved", completed = completed) {
             ctx.repository.insertRecurringTransaction(entry)
-            ctx.showFeedback("Recurring entry added")
+
         }
     }
 
     fun deleteRecurringTransaction(r: RecurringTransaction) {
-        ctx.scope.launch(Dispatchers.IO) { ctx.repository.deleteRecurringTransaction(r) }
+        ctx.record("Recurring entry deleted") { ctx.repository.deleteRecurringTransaction(r) }
     }
 
     fun triggerDueRecurring(automatic: Boolean) {
@@ -79,7 +77,8 @@ class PlanningDelegate(private val ctx: ViewModelContext) {
                     skipped++
                 }
             }
-            recurringFeedback(posted, skipped, automatic)?.let { ctx.showFeedback(it) }
+            if (posted > 0) ctx.onEntry(EntrySaved(if (posted == 1) "1 recurring entry posted" else "$posted recurring entries posted", ledger = project))
+            if (posted == 0 || skipped > 0) recurringFeedback(posted, skipped, automatic)?.let(ctx.showFeedback)
         }
     }
 }

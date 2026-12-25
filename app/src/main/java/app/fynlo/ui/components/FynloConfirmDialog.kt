@@ -63,14 +63,15 @@ fun FynloConfirmDialog(
             Surface(
                 modifier = Modifier
                     .widthIn(max = 560.dp).fillMaxWidth(0.92f).heightIn(max = maxHeight * 0.9f),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 0.dp,
             ) {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    app.fynlo.ui.SheetReceipt()
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),

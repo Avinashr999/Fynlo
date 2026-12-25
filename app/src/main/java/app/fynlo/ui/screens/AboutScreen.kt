@@ -43,16 +43,16 @@ fun AboutScreen() {
         // ── App identity card ────────────────────────────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
                 FynloBrandMark(size = 56.dp)
                 Column {
-                    Text("Fynlo Ledger",
+                    Text("Fynlo",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Personal finance ledger",
+                    Text("Personal and business finance",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
@@ -68,7 +68,7 @@ fun AboutScreen() {
         Spacer(Modifier.height(20.dp))
 
         // ── Feature highlights ───────────────────────────────────────────────
-        Text("What Fynlo Ledger Does",
+        Text("Features",
             style    = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(bottom = 10.dp))
 
@@ -78,14 +78,14 @@ fun AboutScreen() {
             Icons.Default.CreditCard        to "Track debts you owe to others",
             Icons.AutoMirrored.Filled.TrendingUp to "Monitor investments and growth",
             Icons.Default.PieChart          to "Set budgets and track spending",
-            Icons.Default.Assessment        to "Reports: Profit & Loss, net worth, cash flow",
-            Icons.Default.CloudDone         to "Auto-backup with Google cloud sync",
+            Icons.Default.Assessment        to "Profit and loss, net worth and cash flow reports",
+            Icons.Default.CloudDone         to "Google sign-in and cloud sync",
             Icons.Default.Lock              to "PIN + biometric app lock"
         )
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -109,7 +109,7 @@ fun AboutScreen() {
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -143,7 +143,7 @@ fun AboutScreen() {
 
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -193,7 +193,7 @@ fun AboutScreen() {
         }
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
         ) {
             AboutLinkRow(
                 icon  = Icons.Default.Shield,
@@ -235,7 +235,7 @@ fun AboutScreen() {
         // ── Footer ───────────────────────────────────────────────────────────
         Column(
             Modifier.fillMaxWidth()
-                .background(Color.Transparent)
+                .detailTile()
                 .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)

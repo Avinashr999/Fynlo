@@ -102,6 +102,8 @@ fun ReportsHubScreen(
     // Pre-computed previews - each tile reads one of these. Memoised on
     // [transactions, fromStr, toStr] so range changes recompute in one pass.
     data class RangeAggregate(
+        val income: Double,
+        val expense: Double,
         val plNet: Double,
         val flowGross: Double,
         val interestIncome: Double,
@@ -129,6 +131,8 @@ fun ReportsHubScreen(
         val mIncome  = mPl.filter { it.type.equals("income",  true) }.sumOf { it.amount }
         val mExpense = mPl.filter { it.type.equals("expense", true) }.sumOf { it.amount }
         RangeAggregate(
+            income = income,
+            expense = expense,
             plNet          = income - expense,
             flowGross      = flow,
             interestIncome = interest,
@@ -143,7 +147,7 @@ fun ReportsHubScreen(
     val green = app.fynlo.ui.theme.LedgerIncome
     val red   = MaterialTheme.colorScheme.error
     val blue  = MaterialTheme.colorScheme.onSurfaceVariant
-    var showPlanning by rememberSaveable { mutableStateOf(false) }
+    var showPlanning by rememberSaveable { mutableStateOf(true) }
 
     Column(
         modifier = Modifier.fillMaxSize()
@@ -152,6 +156,8 @@ fun ReportsHubScreen(
     ) {
         val periodLabel = if (selectedRange == "All Time") "All time"
             else "${fromDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))} - ${toDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy"))}"
+        Spacer(Modifier.height(8.dp))
+        LedgerPanel {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically
@@ -164,7 +170,7 @@ fun ReportsHubScreen(
                 }
                 val context = androidx.compose.ui.platform.LocalContext.current
                 val projectName = currentProject?.name ?: "Personal"
-                FilledTonalIconButton(
+                TextButton(
                     onClick = {
                         // C21 Stage 1 - standardized filename + identity row.
                         val file = app.fynlo.logic.ExportUtility.exportCacheFile(
@@ -194,112 +200,128 @@ fun ReportsHubScreen(
                             }, "Export Report"))
                     },
                 ) {
-                    Icon(Icons.Default.PictureAsPdf, "Export PDF")
+                    Text("Export PDF")
                 }
             }
 
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(
-            periodLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    periodLabel,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
 
-            val plPrev      = (if (agg.plNet >= 0) "+" else "") + preview(agg.plNet)
-            val plPrevColor = if (agg.plNet >= 0) green else red
-            val nwPrev      = preview(summary.netWorth)
-            val mfPrev      = if (agg.flowGross == 0.0) "No activity" else preview(agg.flowGross)
-            val intPrev     = preview(agg.interestIncome)
-            val msPrev      = (if (agg.monthlyNet >= 0) "+" else "") + preview(agg.monthlyNet)
-            val msPrevColor = if (agg.monthlyNet >= 0) green else red
-            val dpPrev      = if (totalDebt > 0) preview(totalDebt) else "Debt free"
-            val dpPrevColor = if (totalDebt > 0) red else green
-
-            FinancialReview(viewModel, currencyCode)
-            ReportGroup(title = "Income and spending", count = "2") {
-                PersonalReportRow(
-                    icon = Icons.AutoMirrored.Filled.List,
-                    title = "Profit & Loss",
-                    subtitle = "Income less expenses",
-                    value = if (hidden) "Hidden" else plPrev,
-                    iconTint = green,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else plPrevColor,
-                    onClick = onNavigateToPL,
-                )
-                PersonalReportRow(
-                    icon = Icons.Default.DateRange,
-                    title = "Monthly Summary",
-                    subtitle = "This month's categories",
-                    value = if (hidden) "Hidden" else msPrev,
-                    iconTint = blue,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else msPrevColor,
-                    onClick = onNavigateToMonthly,
+            Text("Net income", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (hidden) "Hidden" else preview(agg.plNet), style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(20.sp, 36.sp),
+                maxLines = 1, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (!hidden && agg.income + agg.expense > 0.0) {
+                LinearProgressIndicator(
+                    progress = { (agg.income / (agg.income + agg.expense)).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.padding(vertical = 16.dp).fillMaxWidth().height(8.dp),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
             }
-
-            ReportGroup(title = "Wealth", count = "2") {
-                PersonalReportRow(
-                    icon = Icons.AutoMirrored.Filled.TrendingUp,
-                    title = "Net worth history",
-                    subtitle = "Current balance",
-                    value = if (hidden) "Hidden" else nwPrev,
-                    iconTint = blue,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else if (summary.netWorth >= 0) green else red,
-                    onClick = onNavigateToNetWorth,
-                )
-                PersonalReportRow(
-                    icon = Icons.Default.AccountBalance,
-                    title = "Interest Income",
-                    subtitle = "Interest collected",
-                    value = if (hidden) "Hidden" else intPrev,
-                    iconTint = green,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else green,
-                    onClick = onNavigateToInterest,
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Income" to agg.income, "Expenses" to agg.expense).forEach { (label, amount) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = if (label == "Income") Alignment.Start else Alignment.End) {
+                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (hidden) "Hidden" else preview(amount), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 18.sp))
+                    }
+                }
             }
-
-            ReportGroup(title = "Cash movement", count = "1") {
-                PersonalReportRow(
-                    icon = Icons.Default.SwapHoriz,
-                    title = "Money Flow",
-                    subtitle = "Money in, out, and transfers",
-                    value = if (hidden) "Hidden" else mfPrev,
-                    iconTint = Carbon500,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
-                    onClick = onNavigateToMoneyFlow,
-                )
-            }
-
-            TextButton(onClick = { showPlanning = !showPlanning }, modifier = Modifier.fillMaxWidth()) {
-                Text("Planning tools", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
-                Icon(if (showPlanning) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-            }
-            if (showPlanning) ReportGroup(title = "Loans and debt", count = "2") {
-                PersonalReportRow(
-                    icon = Icons.Default.Schedule,
-                    title = "Debt Payoff",
-                    subtitle = "Outstanding debt and payoff planning.",
-                    value = if (hidden) "Hidden" else dpPrev,
-                    iconTint = red,
-                    valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else dpPrevColor,
-                    onClick = onNavigateToDebtPayoff,
-                )
-                PersonalReportRow(
-                    icon = Icons.Default.Calculate,
-                    title = "EMI Calculator",
-                    subtitle = "Estimate EMI, interest, and repayment schedule.",
-                    value = "Calculator",
-                    iconTint = Carbon500,
-                    valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onNavigateToLoanCalc,
-                )
-            }
-
-
-            Spacer(Modifier.height(48.dp))
         }
+        Spacer(Modifier.height(16.dp))
+        val plPrev      = (if (agg.plNet >= 0) "+" else "") + preview(agg.plNet)
+        val plPrevColor = if (agg.plNet >= 0) green else red
+        val nwPrev      = preview(summary.netWorth)
+        val mfPrev      = if (agg.flowGross == 0.0) "No activity" else preview(agg.flowGross)
+        val intPrev     = preview(agg.interestIncome)
+        val msPrev      = (if (agg.monthlyNet >= 0) "+" else "") + preview(agg.monthlyNet)
+        val msPrevColor = if (agg.monthlyNet >= 0) green else red
+        val dpPrev      = if (totalDebt > 0) preview(totalDebt) else "Debt free"
+        val dpPrevColor = if (totalDebt > 0) red else green
+
+        ReportGroup(title = "Reports", count = "5") {
+            PersonalReportRow(
+                icon = Icons.AutoMirrored.Filled.List,
+                title = "Profit & Loss",
+                subtitle = "Income less expenses",
+                value = if (hidden) "Hidden" else plPrev,
+                iconTint = green,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else plPrevColor,
+                onClick = onNavigateToPL,
+            )
+            PersonalReportRow(
+                icon = Icons.Default.DateRange,
+                title = "Monthly Summary",
+                subtitle = "This month's categories",
+                value = if (hidden) "Hidden" else msPrev,
+                iconTint = blue,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else msPrevColor,
+                onClick = onNavigateToMonthly,
+            )
+            PersonalReportRow(
+                icon = Icons.AutoMirrored.Filled.TrendingUp,
+                title = "Net worth history",
+                subtitle = "Current balance",
+                value = if (hidden) "Hidden" else nwPrev,
+                iconTint = blue,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else if (summary.netWorth >= 0) green else red,
+                onClick = onNavigateToNetWorth,
+            )
+            PersonalReportRow(
+                icon = Icons.Default.AccountBalance,
+                title = "Interest Income",
+                subtitle = "Interest collected",
+                value = if (hidden) "Hidden" else intPrev,
+                iconTint = green,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else green,
+                onClick = onNavigateToInterest,
+            )
+            PersonalReportRow(
+                icon = Icons.Default.SwapHoriz,
+                title = "Money Flow",
+                subtitle = "Money in, out, and transfers",
+                value = if (hidden) "Hidden" else mfPrev,
+                iconTint = Carbon500,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
+                onClick = onNavigateToMoneyFlow,
+            )
+        }
+        FinancialReview(viewModel, currencyCode)
+        TextButton(onClick = { showPlanning = !showPlanning }, modifier = Modifier.fillMaxWidth()) {
+            Text("Planning tools", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+            Icon(if (showPlanning) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+        }
+        if (showPlanning) ReportGroup(title = "Loans and debt", count = "2") {
+            PersonalReportRow(
+                icon = Icons.Default.Schedule,
+                title = "Debt Payoff",
+                subtitle = "Outstanding debt and payoff planning.",
+                value = if (hidden) "Hidden" else dpPrev,
+                iconTint = red,
+                valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else dpPrevColor,
+                onClick = onNavigateToDebtPayoff,
+            )
+            PersonalReportRow(
+                icon = Icons.Default.Calculate,
+                title = "EMI Calculator",
+                subtitle = "Estimate EMI, interest, and repayment schedule.",
+                value = "Calculator",
+                iconTint = Carbon500,
+                valueColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onNavigateToLoanCalc,
+            )
+        }
+
+
+        Spacer(Modifier.height(48.dp))
+    }
 }
 
 @Composable
@@ -308,9 +330,11 @@ private fun ReportGroup(
     count: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
-        Column(content = content)
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp), content = content)
+        }
     }
 }
 
@@ -324,18 +348,21 @@ private fun PersonalReportRow(
     valueColor: Color,
     onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val stack = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.12f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 370 || value.length > 14
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (title == "Monthly Summary") Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (stack) Text(value, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, color = valueColor)
         }
-        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        Icon(Icons.Default.ChevronRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!stack) Text(value, style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold, color = valueColor, textAlign = TextAlign.End)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    HorizontalDivider(Modifier.padding(start = 32.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
 }

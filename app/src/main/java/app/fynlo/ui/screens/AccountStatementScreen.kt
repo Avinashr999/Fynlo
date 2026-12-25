@@ -56,6 +56,17 @@ fun AccountStatementScreen(
     }
 
     var showEditDialog by remember { mutableStateOf(false) }
+    var transfer by remember(account?.id) { mutableStateOf(false) }
+    var month by remember(account?.id) { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    val months = remember(accountTransactions) { accountTransactions.map { it.date.take(7) }.distinct().sortedDescending() }
+    fun displayMonth(key: String) = runCatching {
+        java.time.YearMonth.parse(key).format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))
+    }.getOrDefault(key)
+    val visible = accountTransactions.filter { month == null || it.date.take(7) == month }
+    if (transfer && !hidden && account != null) AccountTransferDialog(
+        null, listOf(account) + accounts.filter { it.id != account.id && !it.isClosedAccount() },
+        currencyCode, { transfer = false }, viewModel::transferOnDate)
 
     if (showEditDialog && account != null) {
         QuickBalanceEditDialog(
@@ -78,49 +89,33 @@ fun AccountStatementScreen(
                 subtitle = "Account statement · ${currentProject?.name ?: "Personal"}",
                 onNavigateBack = onNavigateBack,
             ) {
-                IconButton(onClick = { showEditDialog = true }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit Balance")
-                }
+
             }
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             Spacer(Modifier.height(8.dp))
-            // Balance — flat hero
+            // Balance and reconciliation stay together.
             if (account != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Column(Modifier.padding(14.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Current balance",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    app.fynlo.logic.pluralize(accountTransactions.size, "transaction"),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Current balance", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        DetailAmount(money(account.balance), if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurface)
+                        if (!hidden) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!account.isClosedAccount()) FilledTonalButton({ transfer = true }, Modifier.weight(1f)) { Text("Transfer") }
+                            TextButton({ showEditDialog = true }, Modifier.weight(1f)) { Text("Edit balance") }
                         }
-                        Text(money(account.balance), Modifier.padding(vertical = 6.dp),
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
-                            color = if (!hidden && account.balance < 0) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurface)
                         accountTrail?.let { trail ->
                             StatementLine("Inferred opening", money(trail.openingBalance))
-                            StatementLine("Money in", money(trail.moneyIn), app.fynlo.ui.theme.LedgerIncome)
-                            StatementLine("Money out", money(trail.moneyOut), MaterialTheme.colorScheme.error)
+                            AmountPair("Money in", money(trail.moneyIn), "Money out", money(trail.moneyOut),
+                                app.fynlo.ui.theme.LedgerIncome, MaterialTheme.colorScheme.error)
                             if (!hidden) key(account.id) {
-                                ReconcilePanel(account, accountTransactions, currencyCode)
+                                ReconcilePanel(viewModel, account, accountTransactions, currencyCode)
                             }
                         }
                     }
@@ -136,17 +131,23 @@ fun AccountStatementScreen(
                     )
                 }
             } else {
-                Text(
-                    "Money movement",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DetailHeading("Money movement", Modifier.weight(1f))
+                    Box {
+                        TextButton({ choosing = true }) { Text((month?.let { displayMonth(it) } ?: "All dates") + " · " + visible.size) }
+                        DropdownMenu(choosing, { choosing = false }) {
+                            DropdownMenuItem(text = { Text("All dates") }, onClick = { month = null; choosing = false })
+                            months.forEach { item ->
+                                DropdownMenuItem(text = { Text(displayMonth(item)) }, onClick = { month = item; choosing = false })
+                            }
+                        }
+                    }
+                }
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                     contentPadding = PaddingValues(bottom = FabBottomPadding),
                 ) {
-                    items(accountTransactions, key = { it.id }) { txn ->
+                    items(visible, key = { it.id }) { txn ->
                         val focusedImpacts = balanceImpactsByTransaction[txn.id]
                             .orEmpty()
                             .filter { it.accountName == accountName }
@@ -157,11 +158,11 @@ fun AccountStatementScreen(
                             isPrivacy      = hidden,
                             onEdit         = {
                                 viewModel.editTransaction(txn, it)
-                                viewModel.showFeedback("Transaction updated")
+
                             },
                             onDelete       = {
                                 viewModel.deleteTransaction(txn)
-                                viewModel.showFeedback("Transaction deleted")
+
                             },
                             // 3.2.81 — propagate account names so the edit
                             // dialog's new Account picker shows real options.

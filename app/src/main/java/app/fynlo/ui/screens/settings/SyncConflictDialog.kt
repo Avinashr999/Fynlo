@@ -154,6 +154,7 @@ internal fun SyncConflictDialog(
                                 Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                if (!conflict.id.startsWith("preview-review-")) {
                                 OutlinedButton(
                                     onClick = { onResolve(conflict.id, "KeepPhone") },
                                     shape = RoundedCornerShape(12.dp),
@@ -165,6 +166,7 @@ internal fun SyncConflictDialog(
                                     shape = RoundedCornerShape(12.dp),
                                 ) {
                                     Text("Keep cloud")
+                                }
                                 }
                                 TextButton(
                                     onClick = { onResolve(conflict.id, "Reviewed") },
