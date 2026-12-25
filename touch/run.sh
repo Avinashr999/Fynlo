@@ -93,14 +93,14 @@ if [[ "$1" == files* ]]; then
     adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/Download/$f"
   done
 fi
-adb shell am start -W -n app.fynlo.preview.light6/app.fynlo.MainActivity
+adb shell am start -W -n app.fynlo.preview.light6proof/app.fynlo.MainActivity
 sleep 5
 dir=/sdcard/Android/data/qa.fynlo.probe/files
 adb shell mkdir -p "$dir"
 adb push "touch/$1.plan" "$dir/plan.txt"
 adb logcat -c
 timeout 900 adb shell am instrument -w -r qa.fynlo.probe/.Taps |tee "$out/instrument.txt" || :
-adb shell dumpsys activity lastanr |grep -E "ANR in |Reason: Input dispatch|app.fynlo.preview.light6/app.fynlo.MainActivity" > "$out/stall.txt" || :
+adb shell dumpsys activity lastanr |grep -E "ANR in |Reason: Input dispatch|app.fynlo.preview.light6proof/app.fynlo.MainActivity" > "$out/stall.txt" || :
 adb pull "$dir/checks/." "$out/" || :
 grep -E '^(RESULT|BLOCKED|FINISHED)' "$out/trace.txt"
 grep 'FINISHED' "$out/trace.txt"

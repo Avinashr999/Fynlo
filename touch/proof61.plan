@@ -1,0 +1,3 @@
+#slow
+expenseProof;Expense saved;:1700>Expense>:1600>$=49999.99>@below>$=50000>@limit>$=50000.01>@above>$=49999>@removed>$=50000>Select expense type>Food>:900>!Save expense
+incomeProof;Income recorded;fresh>:1350>Add>:700>I earned>:1250>$=49999.99>@below>$=50000>@limit>$=50001>@above>Select income type>Salary>:850>!Save income
