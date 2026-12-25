@@ -170,10 +170,10 @@ fun CollectPaymentDialog(
         if (!usePaise || leanAmountPreset == null) return@LaunchedEffect
         when (leanAmountPreset) {
             "full" -> if (totalOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
+                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
             }
             "interest" -> {
-                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.paymentInput(interestOutstanding) else ""
+                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.wholeRupeesInput(interestOutstanding) else ""
             }
         }
     }
@@ -322,9 +322,9 @@ fun CollectPaymentDialog(
                             if (usePaise) {
                                 leanAmountPreset = "interest"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.INTEREST_ONLY
-                                amountStr = CurrencyFormatter.paymentInput(interestOutstanding)
+                                amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
                             } else {
-                                interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
+                                interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
                                 principalStr = ""
                             }
                         },
@@ -344,10 +344,10 @@ fun CollectPaymentDialog(
                             if (usePaise) {
                                 leanAmountPreset = "full"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.AUTOMATIC
-                                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
+                                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
                             } else {
-                                interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
-                                principalStr = CurrencyFormatter.paymentInput(principalOutstanding)
+                                interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+                                principalStr = CurrencyFormatter.wholeRupeesInput(principalOutstanding)
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -664,10 +664,10 @@ fun PayDebtDialog(
         if (!usePaise || leanAmountPreset == null) return@LaunchedEffect
         when (leanAmountPreset) {
             "full" -> if (totalOutstanding > 0.0) {
-                amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
+                amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
             }
             "interest" -> {
-                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.paymentInput(interestOutstanding) else ""
+                amountStr = if (interestOutstanding > 0.0) CurrencyFormatter.wholeRupeesInput(interestOutstanding) else ""
             }
         }
     }
@@ -814,9 +814,9 @@ fun PayDebtDialog(
                         if (usePaise) {
                                 leanAmountPreset = "interest"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.INTEREST_ONLY
-                            amountStr = CurrencyFormatter.paymentInput(interestOutstanding)
+                            amountStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
                         } else {
-                            interestStr = CurrencyFormatter.paymentInput(interestOutstanding); principalStr = ""
+                            interestStr = CurrencyFormatter.wholeRupeesInput(interestOutstanding); principalStr = ""
                         }
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
                         Icon(Icons.Default.Payments, null, Modifier.size(16.dp))
@@ -831,10 +831,10 @@ fun PayDebtDialog(
                         if (usePaise) {
                                 leanAmountPreset = "full"
                                 paymentPurpose = InterestPolicy.PaymentPurpose.AUTOMATIC
-                            amountStr = CurrencyFormatter.paymentInput(totalOutstanding)
+                            amountStr = CurrencyFormatter.wholeRupeesInput(totalOutstanding)
                         } else {
-                            interestStr  = CurrencyFormatter.paymentInput(interestOutstanding)
-                            principalStr = CurrencyFormatter.paymentInput(principalOutstanding)
+                            interestStr  = CurrencyFormatter.wholeRupeesInput(interestOutstanding)
+                            principalStr = CurrencyFormatter.wholeRupeesInput(principalOutstanding)
                         }
                     }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.filledTonalButtonColors()) {
@@ -1161,6 +1161,16 @@ private fun PeriodCompletionNotice() {
     }
 }
 
+// A whole-rupee waiver may round up, but only the actual unpaid interest can be waived.
+internal fun waiverToApply(amount: Double, outstanding: Double): Double? {
+    if (!amount.isFinite() || !outstanding.isFinite() || amount <= 0.0 || outstanding <= 0.0) return null
+    return when {
+        amount <= outstanding -> amount
+        amount == kotlin.math.ceil(outstanding) -> outstanding
+        else -> null
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WaiveInterestDialog(
@@ -1172,11 +1182,12 @@ fun WaiveInterestDialog(
     currencyCode: String = "INR",
 ) {
     val locale = LocalLocale.current.platformLocale
-    var amountText by remember(maxWaivable) { mutableStateOf(CurrencyFormatter.paymentInput(maxWaivable)) }
+    var amountText by remember(maxWaivable) { mutableStateOf(CurrencyFormatter.wholeRupeesInput(maxWaivable)) }
     var reason by remember { mutableStateOf("Grace period waived") }
     var submitting by remember { mutableStateOf(false) }
     val amount = amountText.toDoubleOrNull() ?: 0.0
-    val isValid = amount > 0.0 && amount <= maxWaivable
+    val waiver = waiverToApply(amount, maxWaivable)
+    val isValid = waiver != null
 
     FormDialog(title = title, subtitle = subtitle, onDismiss = onDismiss,
         footer = {
@@ -1184,14 +1195,14 @@ fun WaiveInterestDialog(
                 FormPrimaryButton(
                     text = "Waive interest", saving = submitting,
                     review = EntryReview("Review waiver",
-                        CurrencyFormatter.exact(amount.coerceAtMost(maxWaivable), currencyCode, locale),
+                        CurrencyFormatter.exact(waiver ?: 0.0, currencyCode, locale),
                         listOf("For" to subtitle, "Reason" to reason,
-                            "Remaining interest" to CurrencyFormatter.exact((maxWaivable - amount).coerceAtLeast(0.0), currencyCode, locale)),
+                            "Remaining interest" to CurrencyFormatter.exact((maxWaivable - (waiver ?: 0.0)).coerceAtLeast(0.0), currencyCode, locale)),
                         "Confirm waiver", "Principal stays the same. No payment is recorded."),
                         onClick = {
-                            if (submitting || !isValid) return@FormPrimaryButton
+                            if (submitting || waiver == null) return@FormPrimaryButton
                             submitting = true
-                            onConfirm(amount.coerceAtMost(maxWaivable), reason)
+                            onConfirm(waiver, reason)
                         },
                         enabled = isValid && !submitting,
                 )
@@ -1199,7 +1210,7 @@ fun WaiveInterestDialog(
                     when {
                         maxWaivable <= 0.0 -> "No unpaid interest to waive"
                         amount <= 0.0 -> "Enter an amount to continue"
-                        amount > maxWaivable -> "Reduce the amount to unpaid interest"
+                        !isValid -> "Reduce the amount to unpaid interest"
                         else -> null
                     }
                 )
@@ -1225,11 +1236,11 @@ fun WaiveInterestDialog(
                 LightAmount(amountText, currencyCode, "Waiver amount") {
                     if (CurrencyFormatter.validPaymentText(it)) amountText = it
                 }
-                if (amount > maxWaivable) {
+                if (waiver != null && waiver < amount) {
                     Text(
-                        "Amount cannot exceed unpaid interest.",
+                        "Only the unpaid interest of ${CurrencyFormatter.exact(waiver, currencyCode, locale)} will be waived.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }

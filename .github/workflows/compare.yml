@@ -14,7 +14,8 @@ jobs:
       matrix:
         include:
           - { label: original, rev: ee929e6abbb8962e849ee90786de21492f6be15f }
-          - { label: preview6, rev: c55017639af2b88276043f3a26a0030694b84d31 }
+          - label: rounded
+            rev: ${{ github.sha }}
           - { label: revised, rev: d51b6eb66b9cb481254145e5d0a2b32ab680588b }
     steps:
       - uses: actions/checkout@v4
