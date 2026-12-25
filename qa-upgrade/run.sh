@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+test "${GITHUB_ACTIONS:-}" = true
 mkdir -p phone-check
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 image="system-images;android-35;google_apis;x86_64"
@@ -22,6 +23,7 @@ INI
 emulator -list-avds | tee phone-check/devices.txt
 grep -qx fynlotest phone-check/devices.txt
 adb start-server
+test -z "$(adb devices | tail -n +2 | tr -d '[:space:]')"
 emulator -avd fynlotest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -no-metrics >phone-check/emulator.log 2>&1 &
 trap 'timeout 5 adb logcat -b crash -d >phone-check/crash.txt || :; timeout 5 adb logcat -d -t 2600 | grep -E "fynlo|AndroidRuntime|Exception" >phone-check/app.log || :; timeout 5 adb emu kill || :' EXIT
 pid=$!
@@ -33,6 +35,8 @@ for i in {1..65}; do
     sleep 2
 done
 sleep 14
+[[ "$(adb get-serialno)" == emulator-* ]]
+test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell input keyevent 82
 adb shell settings put system screen_off_timeout 600000
 # Only a fresh Android emulator on a hosted runner. Keep networking off before installing either APK.
@@ -86,7 +90,33 @@ launch_check before
 run_test captureOriginal
 adb shell am force-stop app.fynlo
 # Never uninstall, clear or allow a version downgrade.
-adb install -r candidate/app/build/outputs/apk/prod/debug/*.apk
+if test -d laptop; then
+  # Exercise the exact laptop utility in a separate, disposable directory with a normal shell.
+  adb unroot
+  adb wait-for-device
+  test "$(adb shell id -u | tr -d '\r')" = 2000
+  cp candidate/qa-upgrade/{FynloUpdate.java,Start.command} laptop/
+  (
+    cd laptop
+    mkdir -p negative/.android
+    keytool -genkeypair -alias androiddebugkey -keystore negative/.android/debug.keystore -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Mismatch"
+    if ANDROID_USER_HOME="$PWD/negative/.android" java -Duser.home="$PWD/negative" FynloUpdate.java > ../phone-check/rejected.txt 2>&1; then exit 1; fi
+    cat ../phone-check/rejected.txt
+    grep -q 'No matching Android debug signing key' ../phone-check/rejected.txt
+    test ! -e Fynlo-3.3.44.apk
+    bash Start.command | tee ../phone-check/kit.txt
+    grep -q 'PASS' ../phone-check/kit.txt
+  )
+  adb root
+  adb wait-for-device
+  adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
+  "$sdk/apksigner" verify --print-certs laptop/Fynlo-3.3.44.apk |grep 'certificate SHA-256' >phone-check/kit.signer.txt
+  cmp phone-check/{original,kit}.signer.txt
+  sha256sum laptop/Fynlo-3.3.44.{unsigned,apk} >>phone-check/hashes.txt
+  adb install -r laptop/Fynlo-3.3.44.apk
+else
+  adb install -r candidate/app/build/outputs/apk/prod/debug/*.apk
+fi
 adb install -t -r candidate/app/build/outputs/apk/androidTest/prod/debug/*.apk
 adb shell pm list packages -U app.fynlo | grep 'app.fynlo ' |tee phone-check/after-uid.txt
 cmp phone-check/{before,after}-uid.txt
