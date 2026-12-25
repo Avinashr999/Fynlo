@@ -1,0 +1,9 @@
+asset;Investment added;Invest>~Add investment>$=TestFund>$#2=1000>@ready>!Save investment
+asset-edit;Investment updated;start>Invest>Actions for TestFund>Edit>$=TestFund2>!Update
+asset-reverse;Investment removed;start>Invest>Actions for TestFund2|Actions for TestFund>Delete mistaken entry>!~Delete + Restore
+asset-existing-debt;Investment added;start>Invest>~Add investment>$=LoanFund>$#2=1200>From account>Existing loan>@debt>~Which loan funded this>~Sample lender>@ready>!Save investment
+funding-edit;Investment updated;start>Invest>Actions for LoanFund>Edit>$=UpdatedFund>!Update
+asset-new-loan;Investment added;start>Invest>~Add investment>$=NewLoan>$#2=900>From account>New loan>@fund>=~Lender / Bank name:BankA>@linked>!Save investment
+asset-loan-delete;Investment and linked loan deleted;start>Invest>Actions for NewLoan>Delete mistaken entry>!Delete Investment + Loan
+asset-delete;Investment deleted;start>Invest>Actions for Sample index fund>Delete mistaken entry>!Delete Record Only
+funding-split;Changes saved and checked;fresh>Invest>Split funding>$=Duo>~Source · Choose>Demo Cash>$#1=100>Account#-1>~Source · Choose>Demo Bank>down>@two>=Amount#-1:200>@ready>~Preview ₹>!Back up and apply

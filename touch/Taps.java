@@ -43,6 +43,9 @@ public class Taps extends Instrumentation {
   String pkg;
   void read(){
     nodes.clear();
+    // A stale Compose accessibility tree can still mention a dismissed sheet.
+    try { UiAutomation.class.getMethod("clearCache").invoke(ui); } catch (ReflectiveOperationException unsupported) { }
+
     AccessibilityNodeInfo root=ui.getRootInActiveWindow();
     pkg=root==null?"":String.valueOf(root.getPackageName());
     visit(root,0);
@@ -96,7 +99,7 @@ public class Taps extends Instrumentation {
         if(k==0 && j==1 && match("Wait")!=null&&pkg.equals("android")){tap(match("Wait"));sleep(800);}
         sleep(130);
       }
-      if(k==tries||(k>=2&&prev.equals(nodes.toString())))break;
+      if(k==tries||(k>=3&&prev.equals(nodes.toString())))break;
       prev=nodes.toString();dump("seek "+q);swipe(false);
     }
     if(tries==0)return null;
@@ -122,7 +125,7 @@ public class Taps extends Instrumentation {
     if(focused.edit && !focused.obj.isFocused() && !focused.click){tap(focused);sleep(430);focused.obj.refresh();}
     Bundle a=new Bundle();a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
     if(!focused.obj.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,a))throw new Exception("text refused "+target);
-    say("input "+value);sleep(260);
+    say("input "+value);sleep(590);
     for(AccessibilityWindowInfo window:ui.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){back();break;}
   }
   void back(){sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);sleep(460);}
@@ -188,6 +191,7 @@ public class Taps extends Instrumentation {
       if(token.equals("down")||token.equals("up")){read();swipe(token.equals("up"));continue;}
       if(token.startsWith(":")){sleep(Integer.parseInt(token.substring(1)));continue;}
       if(token.startsWith("@")){sleep(180);read();dump("VIEW "+token);shot("view"+(++pic)+token.substring(1));continue;}
+      if(token.startsWith("pause")){sleep(900);continue;}
       if(token.startsWith("hold ")){Node v=find(token.substring(5),5);
         long t=uptimeMillis();emit(t,0,v.box.centerX(),v.box.centerY());sleep(740);emit(t,1,v.box.centerX(),v.box.centerY());sleep(610);continue;}
       if(token.startsWith("=")){int p=token.indexOf(':');enter(token.substring(1,p),token.substring(p+1));continue;}

@@ -1,0 +1,11 @@
+statement-check;Statement check saved;Demo Cash>Reconcile account>:700>$#1=4760>:900>@match>!Save check on this device
+adjust-balance;Changes saved and checked;start>Demo Cash>Edit balance>$=4780>Update balance>:1000>down>down>!Back up and apply
+account;Account added;fresh>Add Account>$#2=0>$=Reserve>@form>!Save Account
+account-edit;Account updated;start>hold Reserve>@actions>$=Reserve Cash>!Save Account
+account-close;Account closed;start>hold ~Reserve>Close account>!Close account
+correct;Changes saved and checked;fresh>Demo Cash>Sample lunch>Edit>$=305>Preview changes>:750>down>!Back up and apply
+delete;Entry deleted;start>Demo Cash>Sample lunch>Delete>!Delete
+restore-single;Changes saved and checked;start>Reports>Financial review>Recovery>~Before correction · Choose>~Edit transaction|~2026>:700>@choose>~Missing entry ·>~Food>Preview recovery>!Back up and apply
+reminder;Reminder saved;start>Reports>Financial review>Loans and debts>~All open>Manage reminder>@options>!30 days
+reminder-clear;Reminder cleared;start>Reports>Financial review>Loans and debts>~My choices>Manage reminder>!Reset reminder
+worth;;start>Reports>Financial review>See how this is calculated

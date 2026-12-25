@@ -1,0 +1,12 @@
+business-capital;Investment added;Invest>~Add investment>$=Shop>Asset Type|Stocks>Business>$#2=700>@chosen>!Save investment
+value;Valuation saved;start>Invest>Actions for Shop>Update value>$=900>!Save valuation
+capital-return;Changes saved and checked;start>Invest>Actions for Shop>Withdraw>$=700>~Credit to>Demo Bank>Capital only>=~Document or payment:ABC>@result>Preview impact>!Back up and apply
+business-profit;Changes saved and checked;start>Invest>Actions for Shop>Move to profit account>Preview impact>!Back up and apply
+valuation;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=15600>!Save valuation
+withdraw;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>$=600>~Credit to>Demo Bank>Preview impact>!Back up and apply
+repayment-to-link;Repayment recorded;start>Loans>Owed>Sample lender>Make payment>Select>Principal only>$#1=600>!~Pay ₹
+link-repayment;Changes saved and checked;start>Invest>Actions for Sample index fund>Link repayment>@opts>~Withdrawal ·>~600>~Repayment ·>~600>@link>Preview link>!Back up and apply
+link-income;Income recorded;start>Add>I earned>$=387>Select income type>Other Income|Other>!Save income
+link-return;Changes saved and checked;start>Invest>Actions for Sample index fund>Withdraw>Link existing receipt>@link>~Receipt ·>~387>Preview impact>!Back up and apply
+withdraw-all;Changes saved and checked;fresh>Invest>Actions for Sample index fund>Withdraw>$=15000>~Credit to>Demo Bank>Preview impact>!Back up and apply
+archive;Changes saved and checked;start>Invest>Actions for Sample index fund>Close and archive>!Back up and apply

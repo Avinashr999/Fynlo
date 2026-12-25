@@ -1,0 +1,10 @@
+expense;Expense saved;Expense>$=850>Select expense type>Food>!Save expense
+income;Income recorded;Add>I earned>$=1370>Select income type>Salary>!Save income
+transfer;Transfer recorded;Transfer>$#2=90>!Transfer balance
+person;Contact saved;Menu>Contact Book>Add Contact>$=Ravi>!Save contact
+person-edit;Contact updated;More>Edit>$=Ravi Kumar>!Update contact
+lend;Loan added;start>Add>I lent>$=1500>Borrower#-1>Ravi Kumar>@name>!Add loan
+lend2;Loan added;start>Add>I lent>$=2500>Borrower#-1>Ravi Kumar>!Add loan
+split;;start>Loans>Ravi Kumar>:850>Collect payment
+loanproof;;start>Loans>Sample borrower>down>down
+borrow;Debt added;start>Add>I borrowed>Type lender name manually instead>$#1=Krishna>$=3300>!Add debt
