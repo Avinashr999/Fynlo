@@ -70,6 +70,7 @@ fun SettingsScreen(
     onNavigateToAbout: () -> Unit,
     onNavigateToProfile: () -> Unit = {},
     onNavigateToLedgerIssue: (app.fynlo.logic.LedgerIssue) -> Unit = {},
+    pickStatement: Boolean = false,
     openBookCheck: Boolean = false,
 ) {
     val scope   = rememberCoroutineScope()
@@ -235,6 +236,14 @@ fun SettingsScreen(
             }
         }
     }}}
+
+    var pickedOnce by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(pickStatement) {
+        if (pickStatement && !pickedOnce) {
+            pickedOnce = true
+            csvImportLauncher.launch(arrayOf("*/*"))
+        }
+    }
 
     // 3.2.68 smoke fix - same OpenDocument switch as the CSV launcher.
     // GetContent("*/*") opens to recents on many Android versions; users

@@ -312,6 +312,7 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             investment = invest,
             currencyCode = currencyCode,
             valuations = viewModel.getValuationsForInvestment(invest.id).collectAsState(initial = emptyList()).value,
+            update = if (isPrivacy || invest.archived) null else ({ viewingHistory = null; updatingInvest = invest }),
             onDismiss = { viewingHistory = null }
         )
     }
@@ -1109,11 +1110,15 @@ fun ValuationHistoryDialog(
     investment: Investment,
     currencyCode: String = "INR",
     valuations: List<app.fynlo.data.model.InvestmentValuation>,
+    update: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     FormDialog(
         title = "Valuation history",
-        subtitle = "Track market value changes over time",
+        subtitle = "Market value over time",
+        footer = if (update == null) null else ({
+            app.fynlo.ui.components.FormPrimaryButton("Update value", update)
+        }),
         onDismiss = onDismiss,
     ) {
             Column(Modifier.fillMaxWidth()) {

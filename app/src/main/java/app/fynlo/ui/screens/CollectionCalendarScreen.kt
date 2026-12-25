@@ -83,6 +83,8 @@ fun CollectionCalendarScreen(
 ) {
     val currentProject by viewModel.currentProject.collectAsState()
     val currencyCode = currentProject?.currency ?: "INR"
+    val hidden by viewModel.isPrivacyMode.collectAsState()
+    var remindersOpen by remember { mutableStateOf(false) }
     val today by viewModel.financialAnalyticsDelegate.ledgerDay.collectAsState()
     val locale = LocalLocale.current.platformLocale
     val dbFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -117,6 +119,12 @@ fun CollectionCalendarScreen(
     val upcoming = allEntries.count { it.dueDate > today && it.status != DueStatus.SETTLED }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { filter = null; selectedDate = null }) { Text("All dates") }
+                TextButton(onClick = { fullMonth = !fullMonth }) { Text(if (fullMonth) "Week view" else "Full month") }
+            }
+        }
+        item {
             Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -149,11 +157,6 @@ fun CollectionCalendarScreen(
                                     dues.size, { choose(date) }, Modifier.weight(1f))
                             }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { fullMonth = !fullMonth }) { Text(if (fullMonth) "Week view" else "Full month") }
-                        TextButton(onClick = { filter = null; selectedDate = null }) { Text("All dates") }
                     }
                     if (fullMonth) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -194,7 +197,7 @@ fun CollectionCalendarScreen(
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (kind == DueKind.LENDING) "To collect" else "To pay",
                             Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text(CurrencyFormatter.exact(group.sumOf { it.outstanding }, currencyCode, locale),
+                        Text(if (hidden) "••••" else CurrencyFormatter.exact(group.sumOf { it.outstanding }, currencyCode, locale),
                             style = MaterialTheme.typography.titleMedium)
                     }
                 }
@@ -203,6 +206,14 @@ fun CollectionCalendarScreen(
                         if (kind == DueKind.LENDING) onNavigateToBorrower(entry.id) else onNavigateToDebt(entry.id)
                     }
                 }
+            }
+        }
+        if (!hidden && allEntries.isNotEmpty()) item {
+            TextButton(onClick = { remindersOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Manage reminders")
+            }
+            if (remindersOpen) app.fynlo.ui.components.FormDialog("Manage reminders", { remindersOpen = false }) {
+                ReminderPanel(viewModel, today) { value -> CurrencyFormatter.exact(value, currencyCode, locale) }
             }
         }
         item {

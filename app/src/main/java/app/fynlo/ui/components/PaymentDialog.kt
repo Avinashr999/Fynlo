@@ -179,9 +179,7 @@ fun CollectPaymentDialog(
     var selectedAccount by remember(accountOptions) { mutableStateOf(preferredAccount) }
     val dateError = remember(borrower.date, paymentAsOf) { InterestPolicy.paymentDateError(borrower.date, paymentAsOf) }
     var confirmFutureDate by remember { mutableStateOf(false) }
-    val recordPayment: () -> Unit = recordPayment@{
-        if (submitting) return@recordPayment
-        submitting = true
+    fun paymentDraft(entryId: String): Payment {
         val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
         val split = if (usePaise) {
             InterestPolicy.previewBorrowerPaymentPaise(
@@ -203,8 +201,8 @@ fun CollectPaymentDialog(
                 asOf,
             )
         }
-        val payment = Payment(
-            id        = app.fynlo.logic.Ids.newId(),
+        return Payment(
+            id        = entryId,
             loanId    = borrower.id,
             name      = borrower.name,
             date      = asOf,
@@ -224,6 +222,11 @@ fun CollectPaymentDialog(
             penaltyPaise = split?.penaltyPaise ?: 0L,
             roundingPaise = split?.roundingPaise ?: 0L,
         )
+    }
+    val recordPayment: () -> Unit = recordPayment@{
+        if (submitting) return@recordPayment
+        submitting = true
+        val payment = paymentDraft(app.fynlo.logic.Ids.newId())
         saveError = null
         onConfirm(payment, selectedAccount.name) { error ->
             if (error == null) onDismiss() else {
@@ -231,6 +234,13 @@ fun CollectPaymentDialog(
                 saveError = error
             }
         }
+    }
+    // Project the same dated payment the save callback uses. This also respects
+    // advance, previous-period and extra interest as well as engine rounding.
+    val projected = remember(borrower, payments, paymentAsOf, isValid, dateError, totalAmount, paymentPurpose,
+        interestAllocationType, interestVal, principalVal, notes) {
+        if (!isValid || dateError != null) null else InterestPolicy.borrowerSnapshot(
+            borrower, payments + paymentDraft("preview-only"), paymentAsOf)
     }
     val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
     val reviewInterest = paisePreview?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
@@ -241,9 +251,9 @@ fun CollectPaymentDialog(
         "Borrower" to borrower.name, "Date" to date, "Received into" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
         "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
-        "Principal remaining" to moneyForReview((principalOutstanding - reviewPrincipal).coerceAtLeast(0.0)),
-        "Interest remaining" to moneyForReview((interestOutstanding -
-            if (reviewAllocation == InterestPolicy.CURRENT_PERIOD_INTEREST) reviewInterest else 0.0).coerceAtLeast(0.0))
+        "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
+        "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
+        "Total remaining" to moneyForReview(projected?.totalReceivable ?: totalOutstanding)
     )
     FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss, saving = submitting,
         footer = {
@@ -677,9 +687,7 @@ fun PayDebtDialog(
     var selectedAccount by remember(accountOptions) { mutableStateOf(preferredAccount) }
     val dateError = remember(debt.date, paymentAsOf) { InterestPolicy.paymentDateError(debt.date, paymentAsOf) }
     var confirmFutureDate by remember { mutableStateOf(false) }
-    val recordPayment: () -> Unit = recordPayment@{
-        if (submitting) return@recordPayment
-        submitting = true
+    fun paymentDraft(entryId: String): DebtPayment {
         val asOf = DateUtils.parseInput(date).ifBlank { paymentAsOf }
         val split = if (usePaise) {
             InterestPolicy.previewDebtPaymentPaise(
@@ -701,8 +709,8 @@ fun PayDebtDialog(
                 asOf,
             )
         }
-        val payment = DebtPayment(
-            id        = app.fynlo.logic.Ids.newId(),
+        return DebtPayment(
+            id        = entryId,
             debtId    = debt.id,
             name      = debt.name,
             date      = asOf,
@@ -722,6 +730,11 @@ fun PayDebtDialog(
             penaltyPaise = split?.penaltyPaise ?: 0L,
             roundingPaise = split?.roundingPaise ?: 0L,
         )
+    }
+    val recordPayment: () -> Unit = recordPayment@{
+        if (submitting) return@recordPayment
+        submitting = true
+        val payment = paymentDraft(app.fynlo.logic.Ids.newId())
         saveError = null
         onConfirm(payment, selectedAccount.name) { error ->
             if (error == null) onDismiss() else {
@@ -729,6 +742,13 @@ fun PayDebtDialog(
                 saveError = error
             }
         }
+    }
+    // Project the same dated payment the save callback uses. This also respects
+    // advance, previous-period and extra interest as well as engine rounding.
+    val projected = remember(debt, payments, paymentAsOf, isValid, dateError, totalAmount, paymentPurpose,
+        interestAllocationType, interestVal, principalVal, notes) {
+        if (!isValid || dateError != null) null else InterestPolicy.debtSnapshot(
+            debt, payments + paymentDraft("preview-only"), paymentAsOf)
     }
     val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
     val reviewInterest = paisePreview?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
@@ -739,9 +759,9 @@ fun PayDebtDialog(
         "Lender" to debt.name, "Date" to date, "Paid from" to selectedAccount.name,
         "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
         "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
-        "Principal remaining" to moneyForReview((principalOutstanding - reviewPrincipal).coerceAtLeast(0.0)),
-        "Interest remaining" to moneyForReview((interestOutstanding -
-            if (reviewAllocation == InterestPolicy.CURRENT_PERIOD_INTEREST) reviewInterest else 0.0).coerceAtLeast(0.0))
+        "Principal remaining" to moneyForReview(projected?.principalOutstanding ?: principalOutstanding),
+        "Interest remaining" to moneyForReview(projected?.interestDue ?: interestOutstanding),
+        "Total remaining" to moneyForReview(projected?.totalPayable ?: totalOutstanding)
     )
     FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss, saving = submitting,
         footer = {

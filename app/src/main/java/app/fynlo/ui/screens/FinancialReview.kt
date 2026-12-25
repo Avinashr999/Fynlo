@@ -1,6 +1,7 @@
 package app.fynlo.ui.screens
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -57,7 +58,7 @@ import java.time.YearMonth
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
-                        if (page != ReviewPage.Home) IconButton(back) {
+                        IconButton(back) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack,"Back to financial review")
                         }
                         Column(Modifier.weight(1f)) {
@@ -65,14 +66,16 @@ import java.time.YearMonth
                             Text(ledger?.name ?: "Personal",style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        TextButton(close) { Text("Done") }
+                        if (page == ReviewPage.Home) IconButton({ page = ReviewPage.Trace }) {
+                            Icon(Icons.Default.Search, "Find payment")
+                        } else TextButton(close) { Text("Done") }
                     }
                     HorizontalDivider()
                     app.fynlo.ui.SheetReceipt()
                     key(page) {
                         val scroll = if (page == ReviewPage.Home) overviewScroll else rememberScrollState()
-                        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             when (page) {
                                 ReviewPage.Home -> {
                                     val summary by vm.financialSummary.collectAsState()

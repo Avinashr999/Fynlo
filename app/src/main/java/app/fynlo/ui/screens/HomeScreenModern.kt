@@ -486,6 +486,8 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
         }
         }
         if (accountsOnly && !isPrivacy) {
+            if (activeAccounts.isNotEmpty()) TextButton(onClick = { onNavigateToScreen("statement_import") },
+                modifier = Modifier.fillMaxWidth()) { Text("Import bank statement") }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 NeoAction("Transfer", Icons.Default.SwapHoriz, MaterialTheme.colorScheme.primary, Modifier.weight(1f)) {
@@ -501,9 +503,25 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
         }
         Spacer(Modifier.height(12.dp))
         if (!accountsOnly && !isPrivacy && !isFreshBook) {
+            val homePayments by viewModel.payments.collectAsState()
+            val lentParts = remember(allBorrowersHome, homePayments, summary) {
+                val rows = homePayments.groupBy { it.loanId }
+                allBorrowersHome.filter { it.status !in listOf("Settled", "WrittenOff") }.map { borrower ->
+                    app.fynlo.logic.InterestPolicy.borrowerSnapshot(borrower, rows[borrower.id].orEmpty())
+                }.filter { it.principalOutstanding > 0.01 }
+            }
+            val lentPrincipal = lentParts.sumOf { it.principalOutstanding }
+            val lentInterest = lentParts.sumOf { it.interestDue }
             app.fynlo.ui.components.LightGroup {
-                app.fynlo.ui.components.LightPair("Lent", fmt(summary.totalReceivables))
-                app.fynlo.ui.components.LightPair("Owed", fmt(summary.totalDebtPrincipal + summary.totalDebtInterest))
+                app.fynlo.ui.components.LightDisclosure("Lent   " + fmt(lentPrincipal + lentInterest)) {
+                    app.fynlo.ui.components.LightPair("Principal", fmt(lentPrincipal))
+                    app.fynlo.ui.components.LightPair("Interest due", fmt(lentInterest))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                app.fynlo.ui.components.LightDisclosure("Owed   " + fmt(summary.totalDebtPrincipal + summary.totalDebtInterest)) {
+                    app.fynlo.ui.components.LightPair("Principal", fmt(summary.totalDebtPrincipal))
+                    app.fynlo.ui.components.LightPair("Interest payable", fmt(summary.totalDebtInterest))
+                }
             }
             Spacer(Modifier.height(8.dp))
         }

@@ -55,6 +55,7 @@ fun GlobalSearchScreen(
     viewModel: FinanceViewModel,
     onNavigateBack: () -> Unit = {},
     onNavigateToDebt: (String) -> Unit = {},
+    onBookCheck: () -> Unit = {},
     onNavigateToCustomerDetail: (String) -> Unit = {}
 ) {
     val context      = LocalContext.current
@@ -115,6 +116,8 @@ fun GlobalSearchScreen(
 
     val paymentsByLoan = remember(payments) { payments.groupBy { it.loanId } }
     val paymentsByDebt = remember(debtPayments) { debtPayments.groupBy { it.debtId } }
+    val report by viewModel.ledgerAccountabilityReport.collectAsState()
+    val hidden by viewModel.isPrivacyMode.collectAsState()
     val results = remember(query, typeFilter, borrowers, debts, paymentsByLoan, paymentsByDebt, transactions, investments) {
         if (query.length < 2) return@remember emptyList()
         buildList {
@@ -360,6 +363,12 @@ fun GlobalSearchScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    val related = if (hidden) 0 else report.issues.count { issue ->
+                        issue.recordId.isNotBlank() && results.any { it.id == issue.recordId }
+                    }
+                    if (related > 0) item {
+                        TextButton(onClick = onBookCheck) { Text("Book Check · " + app.fynlo.logic.pluralize(related, "related item")) }
+                    }
                     val grouped = results.groupBy { it.type }.values.flatten()
                     itemsIndexed(grouped, key = { _, it -> it.type + it.id }) { idx, result ->
                         if (idx == 0 || grouped[idx-1].type != result.type) {
@@ -402,7 +411,7 @@ fun GlobalSearchScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(CurrencyFormatter.detail(result.amount, currencyCode, locale),
+                            Text(if (hidden) "••••" else CurrencyFormatter.detail(result.amount, currencyCode, locale),
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                 color = result.color)
                         }

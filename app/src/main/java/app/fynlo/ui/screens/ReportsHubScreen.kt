@@ -241,8 +241,7 @@ fun ReportsHubScreen(
         val dpPrev      = if (totalDebt > 0) preview(totalDebt) else "Debt free"
         val dpPrevColor = if (totalDebt > 0) red else green
 
-        FinancialReview(viewModel, currencyCode)
-        ReportGroup(title = "Income and spending", count = "2") {
+        ReportGroup(title = "Reports", count = "5") {
             PersonalReportRow(
                 icon = Icons.AutoMirrored.Filled.List,
                 title = "Profit & Loss",
@@ -261,9 +260,6 @@ fun ReportsHubScreen(
                 valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else msPrevColor,
                 onClick = onNavigateToMonthly,
             )
-        }
-
-        ReportGroup(title = "Wealth", count = "2") {
             PersonalReportRow(
                 icon = Icons.AutoMirrored.Filled.TrendingUp,
                 title = "Net worth history",
@@ -282,9 +278,6 @@ fun ReportsHubScreen(
                 valueColor = if (hidden) MaterialTheme.colorScheme.onSurface else green,
                 onClick = onNavigateToInterest,
             )
-        }
-
-        ReportGroup(title = "Cash movement", count = "1") {
             PersonalReportRow(
                 icon = Icons.Default.SwapHoriz,
                 title = "Money Flow",
@@ -295,7 +288,7 @@ fun ReportsHubScreen(
                 onClick = onNavigateToMoneyFlow,
             )
         }
-
+        FinancialReview(viewModel, currencyCode)
         TextButton(onClick = { showPlanning = !showPlanning }, modifier = Modifier.fillMaxWidth()) {
             Text("Planning tools", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
             Icon(if (showPlanning) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
@@ -350,12 +343,12 @@ private fun PersonalReportRow(
     valueColor: Color,
     onClick: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (title == "Monthly Summary") Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold, color = valueColor, maxLines = 1,

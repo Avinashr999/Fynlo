@@ -30,11 +30,11 @@ import androidx.core.graphics.toColorInt
 
 
 @Composable
-fun ProjectsScreen(viewModel: FinanceViewModel) {
+fun ProjectsScreen(viewModel: FinanceViewModel, startWithForm: Boolean = false) {
     val haptic = LocalHapticFeedback.current
     val projects       by viewModel.projects.collectAsState()
     val currentPid     by viewModel.currentProjectId.collectAsState()
-    var showAddDialog  by remember { mutableStateOf(false) }
+    var showAddDialog  by remember { mutableStateOf(startWithForm) }
     var deleteTarget   by remember { mutableStateOf<Project?>(null) }
 
     if (showAddDialog) {

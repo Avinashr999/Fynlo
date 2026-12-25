@@ -174,7 +174,7 @@ val transactions by viewModel.transactions.collectAsState()
                         }
                         Text("${selectedMonth.minusMonths(1).format(monthFmt)}: ${amount(previousMonthTotal)}",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(if (isCurrentMonth) "So far: $comparison vs full month" else comparison,
+                        Text(if (isCurrentMonth) "So far, $comparison than last month" else comparison,
                             style = MaterialTheme.typography.bodyMedium)
                     }
                 }
@@ -214,17 +214,7 @@ val transactions by viewModel.transactions.collectAsState()
             }
         }
 
-        item(key = "shortcuts") {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(app.fynlo.ui.Screen.Budgets to "Budgets", app.fynlo.ui.Screen.Recurring to "Recurring").forEach { (page, label) ->
-                    Surface(onClick = { navigate(page) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
-                        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(page.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(label, Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
+        item(key = "recentHeader") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent expenses", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = {
@@ -263,6 +253,18 @@ val transactions by viewModel.transactions.collectAsState()
                     accountIdToName = accountsById,
                 )
                 Spacer(Modifier.height(6.dp))
+            }
+        }
+        item(key = "shortcuts") {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(app.fynlo.ui.Screen.Budgets to "Budgets", app.fynlo.ui.Screen.Recurring to "Recurring").forEach { (page, label) ->
+                    Surface(onClick = { navigate(page) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                        Row(Modifier.heightIn(min = 48.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(page.icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(label, Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
             }
         }
         if (expenses.isEmpty()) item {

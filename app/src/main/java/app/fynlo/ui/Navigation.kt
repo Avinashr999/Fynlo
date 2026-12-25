@@ -571,6 +571,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     Column {
                     if (homeFamily) LightTabs(baseRoute, selectRoot)
                     LedgerAppTopBar(
+                        newProject = { navController.navigate("new_project") },
                         title = when (baseRoute) {
                             Screen.Recurring.route -> "Recurring"
                             Screen.Home.route -> navProject?.name ?: "Personal"
@@ -861,6 +862,11 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                 ledgerPage(Screen.Goals.route) { GoalScreen(viewModel) }
                 ledgerPage(Screen.Profile.route) { ProfileScreen(onLogout = { leaveLedger() }, viewModel = viewModel) }
                 ledgerPage(Screen.Projects.route) { ProjectsScreen(viewModel) }
+                ledgerPage("new_project") { ProjectsScreen(viewModel, startWithForm = true) }
+                ledgerPage("statement_import") {
+                    SettingsScreen(viewModel = viewModel,
+                        onNavigateToAbout = { navController.navigate(Screen.About.route) }, pickStatement = true)
+                }
                 ledgerPage(Screen.Recurring.route)  { RecurringScreen(viewModel) }
                 ledgerPage(Screen.Monthly.route)    { MonthlySummaryScreen(viewModel) }
                 ledgerPage(Screen.ProfitLoss.route) { ProfitLossScreen(viewModel) }
@@ -880,6 +886,7 @@ fun MainNavigation(viewModel: FinanceViewModel) {
                     GlobalSearchScreen(
                         viewModel                = viewModel,
                         onNavigateBack           = { navController.popBackStack() },
+                        onBookCheck = { navController.navigate(Screen.BookCheck.route) },
                         onNavigateToDebt = { id -> navController.navigate("debt/" + android.net.Uri.encode(id)) },
                         onNavigateToCustomerDetail = { id -> navController.navigate("customer/" + android.net.Uri.encode(id)) }
                     )
@@ -972,6 +979,7 @@ private fun LedgerAppTopBar(
     projects: List<app.fynlo.data.model.Project>,
     switchProject: (String) -> Unit,
     manage: () -> Unit,
+    newProject: () -> Unit,
     canNavigateBack: Boolean,
     isPrivacy: Boolean,
     syncStatus: SyncStatus,
@@ -1013,6 +1021,8 @@ private fun LedgerAppTopBar(
                         }
                         Text("Each ledger keeps its own currency and entries.", Modifier.padding(16.dp),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { showProjects = false; newProject() },
+                            modifier = Modifier.fillMaxWidth()) { Text("New project") }
                         FilledTonalButton(onClick = { showProjects = false; manage() },
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Manage ledgers") }
                     }

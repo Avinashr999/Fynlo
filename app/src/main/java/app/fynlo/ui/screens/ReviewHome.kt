@@ -36,8 +36,8 @@ internal enum class ReviewPage(val title: String, val icon: ImageVector, val hin
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(shape = RoundedCornerShape(20.dp), color = colors.surface) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Net worth", style = type.titleSmall)
             Text(money(summary.netWorth), style = type.headlineSmall, fontWeight = FontWeight.Bold,
                 color = colors.primary)
@@ -51,7 +51,7 @@ internal enum class ReviewPage(val title: String, val icon: ImageVector, val hin
         }
     }
     val count = report.issueCount
-    OutlinedCard({ navigate(ReviewPage.Checks) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+    Surface({ navigate(ReviewPage.Checks) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         val issues = report.issues.groupingBy { it.title }.eachCount()
         ReviewLink(ReviewPage.Checks, when (count) {
             0 -> "Book checks"
@@ -81,12 +81,12 @@ internal enum class ReviewPage(val title: String, val icon: ImageVector, val hin
 }
 
 @Composable private fun ReviewLink(page: ReviewPage, title: String, hint: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 13.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp,vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(page.icon,null,tint = MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (page == ReviewPage.Checks) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
