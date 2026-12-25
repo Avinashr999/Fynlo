@@ -57,7 +57,7 @@ if adb shell pm path app.fynlo | grep -q package:; then exit 1; fi
 sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
 for h in original candidate; do
   apk=$(find "$h/app/build/outputs/apk/prod/debug" -name '*.apk' | head -1)
-  "$sdk/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256' > "phone-check/$h.signer.txt"
+  "$sdk/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256' | awk '{print $NF}' > "phone-check/$h.signer.txt"
   "$sdk/aapt" dump badging "$apk" > "/tmp/$h.badge"
   head -1 "/tmp/$h.badge" |tee "phone-check/$h.app.txt"
   grep -q "package: name='app.fynlo'" "/tmp/$h.badge"
@@ -105,13 +105,17 @@ if test -d laptop; then
     cat ../phone-check/rejected.txt
     grep -q 'No matching Android debug signing key' ../phone-check/rejected.txt
     test ! -e Fynlo-3.3.44.apk
-    bash Start.command | tee ../phone-check/kit.txt
+    originalStore="$(cat /tmp/fixture-path)"
+    if [[ -f "$originalStore" && "${originalStore##*/}" == debug.keystore ]]; then
+      export ANDROID_USER_HOME="$(dirname "$originalStore")"
+    fi
+    bash Start.command 2>&1 | tee ../phone-check/kit.txt
     grep -q 'PASS' ../phone-check/kit.txt
   )
   adb root
   adb wait-for-device
   adb shell 'iptables -C OUTPUT ! -o lo -j REJECT && ip6tables -C OUTPUT ! -o lo -j REJECT'
-  "$sdk/apksigner" verify --print-certs laptop/Fynlo-3.3.44.apk |grep 'certificate SHA-256' >phone-check/kit.signer.txt
+  "$sdk/apksigner" verify --print-certs laptop/Fynlo-3.3.44.apk |grep 'certificate SHA-256' | awk '{print $NF}' >phone-check/kit.signer.txt
   cmp phone-check/{original,kit}.signer.txt
   sha256sum laptop/Fynlo-3.3.44.{unsigned,apk} >>phone-check/hashes.txt
   adb install -r laptop/Fynlo-3.3.44.apk

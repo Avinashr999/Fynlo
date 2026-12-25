@@ -46,7 +46,16 @@ jobs:
           done
       - name: Build original app and test companion
         working-directory: original
-        run: bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest --build-cache
+        run: |
+          set -euo pipefail
+          # The isolated runner, like a new development laptop, has its own debug key.
+          mkdir -p "$HOME/.android"
+          if ! test -e "$HOME/.android/debug.keystore"; then
+            keytool -genkeypair -alias androiddebugkey -keystore "$HOME/.android/debug.keystore" -storetype JKS -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Debug Fixture"
+          fi
+          bash gradlew :app:assembleProdDebug :app:assembleProdDebugAndroidTest :app:signingReport --build-cache | tee /tmp/fixture-build.log
+          awk '/^Variant: prodDebug$/ {readpath=1} /^Store: / && readpath {print substr($0,8); exit}' /tmp/fixture-build.log > /tmp/fixture-path
+          cat /tmp/fixture-path
       - name: Build update and test companion with the same local signer
         working-directory: candidate
         run: |

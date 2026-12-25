@@ -103,6 +103,10 @@ public class FynloUpdate {
         String user = System.getenv("ANDROID_USER_HOME");
         if (user!=null && !user.isBlank()) keys.add(Path.of(user,"debug.keystore"));
         keys.add(HOME.resolve(".android/debug.keystore"));
+        String sdkHome = System.getenv("ANDROID_SDK_HOME");
+        if (sdkHome!=null && !sdkHome.isBlank()) keys.add(Path.of(sdkHome,".android","debug.keystore"));
+        keys.add(HOME.resolve(".config/.android/debug.keystore"));
+        keys.add(HOME.resolve(".config/android/debug.keystore"));
         for (Path file : keys) {
             if (!Files.isRegularFile(file)) continue;
             try {
