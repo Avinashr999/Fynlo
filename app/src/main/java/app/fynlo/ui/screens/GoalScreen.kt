@@ -232,18 +232,39 @@ fun AddGoalDialog(
     // other migrated form dialog visually.
     val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     fun save(item: Goal) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
+    val targetNum  = target.toDoubleOrNull() ?: 0.0
+    val disabledReason: String? = when {
+        name.isBlank()  -> "Enter a goal name to continue"
+        saved.isNotBlank() && saved.toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } != true -> "Enter a valid saved amount"
+        !targetNum.isFinite() || targetNum <= 0.0 -> "Enter a positive target amount to continue"
+        else            -> null
+    }
     app.fynlo.ui.components.FormDialog(
         title = if (original == null) "Add Savings Goal" else "Edit savings goal",
         onDismiss = onDismiss,
         saving = submission.saving,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save goal",
+                    saving = submission.saving,
+                    onClick = {
+                        save((original ?: Goal(id = app.fynlo.logic.Ids.newId(), name = "", targetAmount = 0.0)).copy(
+                            name = name.trim(),
+                            targetAmount = targetNum,
+                            savedAmount = saved.toDoubleOrNull() ?: 0.0,
+                            deadline = deadline.trim(),
+                            iconKey = iconKey,
+                            linkedAccount = linkedAccount.trim(),
+                        ))
+                    },
+                    enabled = disabledReason == null,
+                )
+                app.fynlo.ui.components.DisabledButtonHint(disabledReason)
+            }
+        },
     ) {
-        val targetNum  = target.toDoubleOrNull() ?: 0.0
-        val disabledReason: String? = when {
-            name.isBlank()  -> "Enter a goal name to continue"
-            saved.isNotBlank() && saved.toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } != true -> "Enter a valid saved amount"
-            !targetNum.isFinite() || targetNum <= 0.0 -> "Enter a positive target amount to continue"
-            else            -> null
-        }
 
         app.fynlo.ui.components.FormSectionLabel("Goal name")
         Spacer(Modifier.height(6.dp))
@@ -252,7 +273,8 @@ fun AddGoalDialog(
             placeholder = { Text("e.g. New Car") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -266,7 +288,8 @@ fun AddGoalDialog(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
             ),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -280,7 +303,8 @@ fun AddGoalDialog(
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
             ),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -291,7 +315,8 @@ fun AddGoalDialog(
             placeholder = { Text("e.g. 2026-12-31") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         // C22 (3.2.55) — icon picker. 6 curated icons; default "star" matches
@@ -342,7 +367,8 @@ fun AddGoalDialog(
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                         .fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = app.fynlo.ui.components.lightFieldColors()
                 )
                 ExposedDropdownMenu(
                     expanded = acctExpanded,
@@ -363,22 +389,5 @@ fun AddGoalDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        app.fynlo.ui.components.FormPrimaryButton(
-            text = if (submission.saving) "Saving…" else "Save goal",
-            saving = submission.saving,
-            onClick = {
-                save((original ?: Goal(id = app.fynlo.logic.Ids.newId(), name = "", targetAmount = 0.0)).copy(
-                    name = name.trim(),
-                    targetAmount = targetNum,
-                    savedAmount = saved.toDoubleOrNull() ?: 0.0,
-                    deadline = deadline.trim(),
-                    iconKey = iconKey,
-                    linkedAccount = linkedAccount.trim(),
-                ))
-            },
-            enabled = disabledReason == null,
-        )
-        app.fynlo.ui.components.DisabledButtonHint(disabledReason)
     }
 }

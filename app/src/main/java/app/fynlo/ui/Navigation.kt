@@ -341,6 +341,10 @@ fun MainNavigation(viewModel: FinanceViewModel) {
             onDismiss = { showExpenseDialog = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = navAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            balances = navAccounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
             onConfirm = viewModel::addReviewedTransaction,
             initialIsIncome = addTxnIsIncome,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },

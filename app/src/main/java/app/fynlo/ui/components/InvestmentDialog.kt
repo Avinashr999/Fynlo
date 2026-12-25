@@ -142,288 +142,20 @@ fun AddInvestmentDialog(
         title = if (isNew) "Add Investment" else "Edit Investment",
         onDismiss = onDismiss,
         saving = submitting,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-                Text(
-                    if (isNew) "Choose the asset and funding source. The selected account is linked to the investment."
-                    else "Update the tracked details for this investment.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (isNew && onSplit != null) OutlinedButton(onSplit) { Text("Split across funding sources") }
-
-                // Asset name
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Asset Name") },
-                    placeholder = { Text("e.g. HDFC Nifty ETF, SGB 2025…") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Asset type
-                ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
-                    OutlinedTextField(
-                        value = type, onValueChange = {}, readOnly = true,
-                        label = { Text("Asset Type") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                    )
-                    ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                        investTypes.forEach { t ->
-                            DropdownMenuItem(text = { Text(t) }, onClick = { type = t; typeExpanded = false })
-                        }
-                    }
-                }
-
-                // Invested amount
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = { amount = it },
-                    label = { Text("Amount Invested ($currencySymbol)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Date
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Investment Date")
-
-                // Notes
-                OutlinedTextField(
-                    value = notes, onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Funding source stays editable so a mistaken source tap can
-                // be corrected without leaving the ledger route unclear.
-                run {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                    Text(
-                        "Where did this money come from?",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                    )
-
-                    ExposedDropdownMenuBox(
-                        expanded = sourceExpanded,
-                        onExpandedChange = { sourceExpanded = !sourceExpanded },
-                    ) {
-                        OutlinedTextField(
-                            value = sourceLabel(sourceType),
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Funding source") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceExpanded) },
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                                .fillMaxWidth(),
-                        )
-                        ExposedDropdownMenu(
-                            expanded = sourceExpanded,
-                            onDismissRequest = { sourceExpanded = false },
-                        ) {
-                            val sourceOptions = if (isNew) {
-                                listOf(SOURCE_ACCOUNT, SOURCE_EXISTING_DEBT, SOURCE_NEW_LOAN)
-                            } else {
-                                listOf(SOURCE_ACCOUNT, SOURCE_EXISTING_DEBT)
-                            }
-                            sourceOptions.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(sourceLabel(option)) },
-                                    onClick = {
-                                        sourceType = option
-                                        sourceExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    // ── Account picker ────────────────────────────────────────
-                    if (sourceType == SOURCE_ACCOUNT) {
-                        if (activeAccounts.isEmpty()) {
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("No accounts set up yet. Add accounts first for full money tracking.", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        } else {
-                            ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = !accountExpanded }) {
-                                OutlinedTextField(
-                                    value = selectedAccount?.name ?: "",
-                                    onValueChange = {}, readOnly = true,
-                                    label = { Text("Deduct from which account?") },
-                                    supportingText = selectedAccount?.let { acct ->
-                                        { Text("${acct.type}  •  Balance: ${CurrencyFormatter.exact(acct.balance, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
-                                    },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountExpanded) },
-                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                                )
-                                ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
-                                    activeAccounts.forEach { acct ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(
-                                                            when (acct.type.lowercase()) { "cash" -> Icons.Default.Wallet; "upi" -> Icons.Default.MonetizationOn; else -> Icons.Default.AccountBalance },
-                                                            null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary
-                                                        )
-                                                        Spacer(Modifier.width(10.dp))
-                                                        Column {
-                                                            Text(acct.name, fontWeight = FontWeight.Medium)
-                                                            Text(acct.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                        }
-                                                    }
-                                                    Text(
-                                                        CurrencyFormatter.exact(acct.balance, currencyCode),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                        color = if (acct.balance >= 0) Emerald500 else MaterialTheme.colorScheme.error
-                                                    )
-                                                }
-                                            },
-                                            onClick = { selectedAccount = acct; accountExpanded = false }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ── Existing debt picker ──────────────────────────────────
-                    if (sourceType == SOURCE_EXISTING_DEBT) {
-                        if (activeDebts.isEmpty()) {
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("No active loans found. Add a debt first, or choose 'Took a new loan'.", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        } else {
-                            ExposedDropdownMenuBox(expanded = debtExpanded, onExpandedChange = { debtExpanded = !debtExpanded }) {
-                                OutlinedTextField(
-                                    value = selectedDebt?.let { it.name + " #" + it.id.takeLast(6) } ?: "",
-                                    onValueChange = {}, readOnly = true,
-                                    label = { Text("Which loan funded this?") },
-                                    supportingText = selectedDebt?.let { d ->
-                                        { Text("${d.date} | Principal ${CurrencyFormatter.detail(d.amount, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
-                                    },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = debtExpanded) },
-                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                                )
-                                ExposedDropdownMenu(expanded = debtExpanded, onDismissRequest = { debtExpanded = false }) {
-                                    activeDebts.forEach { d ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                    Text("${d.name} #${d.id.takeLast(6)} | ${d.date}", fontWeight = FontWeight.Medium)
-                                                    Text(CurrencyFormatter.detail(d.amount, currencyCode), color = MaterialTheme.colorScheme.error)
-                                                }
-                                            },
-                                            onClick = { selectedDebt = d; debtExpanded = false }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ── New loan fields ───────────────────────────────────────
-                    if (sourceType == SOURCE_NEW_LOAN) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(
-                                    "New loan details — will be auto-added to your Debt section",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                OutlinedTextField(
-                                    value = lenderName, onValueChange = { lenderName = it },
-                                    label = { Text("Lender / Bank name") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = loanAmount, onValueChange = { loanAmount = it; customLoanAmount = true },
-                                    label = { Text("Loan Amount ($currencySymbol)") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
-                                        value = loanRate, onValueChange = { loanRate = it },
-                                        label = { Text("Interest Rate %") },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    ExposedDropdownMenuBox(
-                                        expanded = loanTypeExpanded,
-                                        onExpandedChange = { loanTypeExpanded = !loanTypeExpanded },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        OutlinedTextField(
-                                            value = loanIntType, onValueChange = {}, readOnly = true,
-                                            label = { Text("Type") },
-                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = loanTypeExpanded) },
-                                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth()
-                                        )
-                                        ExposedDropdownMenu(expanded = loanTypeExpanded, onDismissRequest = { loanTypeExpanded = false }) {
-                                            listOf("Simple Interest", "Compound Interest").forEach { t ->
-                                                DropdownMenuItem(text = { Text(t) }, onClick = { loanIntType = t; loanTypeExpanded = false })
-                                            }
-                                        }
-                                    }
-                                }
-                                DatePickerField(value = loanDue, onValueChange = { loanDue = it }, label = "Due Date (optional)")
-                            }
-                        }
-                    }
-
-                    // ── Info note ─────────────────────────────────────────────
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Current market value can be updated anytime via the 'Update Value' button on each investment card.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    InvestmentMoneyMovementPreview(
-                        isNew = isNew,
-                        amount = amountDouble,
-                        currencyCode = currencyCode,
-                        sourceType = sourceType,
-                        selectedAccount = selectedAccount,
-                        selectedDebt = selectedDebt,
-                        lenderName = lenderName,
-                        initialInvestment = initialInvestment,
-                        selectedDate = DateUtils.parseInput(date),
-                    )
-                }
-
+        footer = {
+            Column {
                 submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                // ── Buttons ───────────────────────────────────────────────────
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TemplateSecondaryButton(
-                        text = "Cancel",
-                        onClick = { if (!submission.saving) onDismiss() },
-                        modifier = Modifier.weight(1f),
-                    )
                     FormPrimaryButton(
+                        review = if (!isNew) null else EntryReview("Review investment",
+                            app.fynlo.logic.CurrencyFormatter.exact(amountDouble, currencyCode),
+                            listOf("Asset" to name.trim(), "Type" to type, "Date" to date,
+                                "Funding" to sourceLabel(sourceType), "Source" to when (sourceType) {
+                                    SOURCE_ACCOUNT -> selectedAccount?.name.orEmpty()
+                                    SOURCE_EXISTING_DEBT -> selectedDebt?.name.orEmpty()
+                                    SOURCE_NEW_LOAN -> lenderName
+                                    else -> ""
+                                }), "Confirm investment",
+                            if (sourceType == SOURCE_NEW_LOAN) "This also creates a loan for the invested amount." else ""),
                         saving = submitting,
                         text = if (submitting) "Saving…" else if (isNew) "Save investment" else "Update",
                         onClick = {
@@ -506,10 +238,286 @@ fun AddInvestmentDialog(
                             }
                         },
                         enabled = canSave && !submitting,
-                        modifier = Modifier.weight(1.25f),
+                    )
+                DisabledButtonHint(disabledReason)
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+                FormSectionLabel("Investment")
+                LightGroup {
+
+                // Asset name
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Asset Name") },
+                    placeholder = { Text("e.g. HDFC Nifty ETF, SGB 2025…") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                )
+
+                // Asset type
+                ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
+                    OutlinedTextField(
+                        value = type, onValueChange = {}, readOnly = true,
+                        label = { Text("Asset Type") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                    )
+                    ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                        investTypes.forEach { t ->
+                            DropdownMenuItem(text = { Text(t) }, onClick = { type = t; typeExpanded = false })
+                        }
+                    }
+                }
+
+                }
+                LightGroup {
+                    LightAmount(amount, currencyCode, "Amount invested") {
+                        amount = it.filter { ch -> ch.isDigit() || ch == '.' }
+                    }
+                }
+                DatePickerField(value = date, onValueChange = { date = it }, label = "Investment date")
+                LightDisclosure("Add a note", notes.isNotBlank()) {
+                OutlinedTextField(
+                    value = notes, onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                )
+                }
+                run {
+                    FormSectionLabel("Funding source")
+                if (isNew && onSplit != null) OutlinedButton(onSplit) { Text("Split across funding sources") }
+
+                    ExposedDropdownMenuBox(
+                        expanded = sourceExpanded,
+                        onExpandedChange = { sourceExpanded = !sourceExpanded },
+                    ) {
+                        OutlinedTextField(
+                            value = sourceLabel(sourceType),
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Funding source") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
+                                .fillMaxWidth(),
+                            colors = app.fynlo.ui.components.lightFieldColors(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        )
+                        ExposedDropdownMenu(
+                            expanded = sourceExpanded,
+                            onDismissRequest = { sourceExpanded = false },
+                        ) {
+                            val sourceOptions = if (isNew) {
+                                listOf(SOURCE_ACCOUNT, SOURCE_EXISTING_DEBT, SOURCE_NEW_LOAN)
+                            } else {
+                                listOf(SOURCE_ACCOUNT, SOURCE_EXISTING_DEBT)
+                            }
+                            sourceOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(sourceLabel(option)) },
+                                    onClick = {
+                                        sourceType = option
+                                        sourceExpanded = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // ── Account picker ────────────────────────────────────────
+                    if (sourceType == SOURCE_ACCOUNT) {
+                        if (activeAccounts.isEmpty()) {
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("No accounts set up yet. Add accounts first for full money tracking.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        } else {
+                            ExposedDropdownMenuBox(expanded = accountExpanded, onExpandedChange = { accountExpanded = !accountExpanded }) {
+                                OutlinedTextField(
+                                    value = selectedAccount?.name ?: "",
+                                    onValueChange = {}, readOnly = true,
+                                    label = { Text("Deduct from which account?") },
+                                    supportingText = selectedAccount?.let { acct ->
+                                        { Text("${acct.type}  •  Balance: ${CurrencyFormatter.exact(acct.balance, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
+                                    },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = accountExpanded) },
+                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                )
+                                ExposedDropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
+                                    activeAccounts.forEach { acct ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Icon(
+                                                            when (acct.type.lowercase()) { "cash" -> Icons.Default.Wallet; "upi" -> Icons.Default.MonetizationOn; else -> Icons.Default.AccountBalance },
+                                                            null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Column {
+                                                            Text(acct.name, fontWeight = FontWeight.Medium)
+                                                            Text(acct.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        }
+                                                    }
+                                                    Text(
+                                                        CurrencyFormatter.exact(acct.balance, currencyCode),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = if (acct.balance >= 0) Emerald500 else MaterialTheme.colorScheme.error
+                                                    )
+                                                }
+                                            },
+                                            onClick = { selectedAccount = acct; accountExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── Existing debt picker ──────────────────────────────────
+                    if (sourceType == SOURCE_EXISTING_DEBT) {
+                        if (activeDebts.isEmpty()) {
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Info, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("No active loans found. Add a debt first, or choose 'Took a new loan'.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        } else {
+                            ExposedDropdownMenuBox(expanded = debtExpanded, onExpandedChange = { debtExpanded = !debtExpanded }) {
+                                OutlinedTextField(
+                                    value = selectedDebt?.let { it.name + " #" + it.id.takeLast(6) } ?: "",
+                                    onValueChange = {}, readOnly = true,
+                                    label = { Text("Which loan funded this?") },
+                                    supportingText = selectedDebt?.let { d ->
+                                        { Text("${d.date} | Principal ${CurrencyFormatter.detail(d.amount, currencyCode)}", style = MaterialTheme.typography.labelSmall) }
+                                    },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = debtExpanded) },
+                                    modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                )
+                                ExposedDropdownMenu(expanded = debtExpanded, onDismissRequest = { debtExpanded = false }) {
+                                    activeDebts.forEach { d ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("${d.name} #${d.id.takeLast(6)} | ${d.date}", fontWeight = FontWeight.Medium)
+                                                    Text(CurrencyFormatter.detail(d.amount, currencyCode), color = MaterialTheme.colorScheme.error)
+                                                }
+                                            },
+                                            onClick = { selectedDebt = d; debtExpanded = false }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ── New loan fields ───────────────────────────────────────
+                    if (sourceType == SOURCE_NEW_LOAN) {
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    "New loan details — will be auto-added to your Debt section",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                OutlinedTextField(
+                                    value = lenderName, onValueChange = { lenderName = it },
+                                    label = { Text("Lender / Bank name") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                )
+                                OutlinedTextField(
+                                    value = loanAmount, onValueChange = { loanAmount = it; customLoanAmount = true },
+                                    label = { Text("Loan Amount ($currencySymbol)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = app.fynlo.ui.components.lightFieldColors(),
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = loanRate, onValueChange = { loanRate = it },
+                                        label = { Text("Interest Rate %") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        modifier = Modifier.weight(1f),
+                                        colors = app.fynlo.ui.components.lightFieldColors(),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                    )
+                                    ExposedDropdownMenuBox(
+                                        expanded = loanTypeExpanded,
+                                        onExpandedChange = { loanTypeExpanded = !loanTypeExpanded },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = loanIntType, onValueChange = {}, readOnly = true,
+                                            label = { Text("Type") },
+                                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = loanTypeExpanded) },
+                                            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                            colors = app.fynlo.ui.components.lightFieldColors(),
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                        )
+                                        ExposedDropdownMenu(expanded = loanTypeExpanded, onDismissRequest = { loanTypeExpanded = false }) {
+                                            listOf("Simple Interest", "Compound Interest").forEach { t ->
+                                                DropdownMenuItem(text = { Text(t) }, onClick = { loanIntType = t; loanTypeExpanded = false })
+                                            }
+                                        }
+                                    }
+                                }
+                                DatePickerField(value = loanDue, onValueChange = { loanDue = it }, label = "Due Date (optional)")
+                            }
+                        }
+                    }
+
+                    // ── Info note ─────────────────────────────────────────────
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Info, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Current market value can be updated anytime via the 'Update Value' button on each investment card.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    InvestmentMoneyMovementPreview(
+                        isNew = isNew,
+                        amount = amountDouble,
+                        currencyCode = currencyCode,
+                        sourceType = sourceType,
+                        selectedAccount = selectedAccount,
+                        selectedDebt = selectedDebt,
+                        lenderName = lenderName,
+                        initialInvestment = initialInvestment,
+                        selectedDate = DateUtils.parseInput(date),
                     )
                 }
-                DisabledButtonHint(disabledReason)
+
         }
     }
 }

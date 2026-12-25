@@ -74,7 +74,73 @@ fun AddLendingDialog(
     var saveError by remember { mutableStateOf<String?>(null) }
     var submitting by remember(initialBorrower?.id) { mutableStateOf(false) }
 
-    FormDialog(title = if (isEdit) "Edit loan" else "New loan", onDismiss = onDismiss, saving = submitting) {
+    FormDialog(title = if (isEdit) "Edit loan" else "New loan", onDismiss = onDismiss, saving = submitting,
+        footer = {
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                FormPrimaryButton(
+                    review = if (isEdit) null else EntryReview("Review loan",
+                        CurrencyFormatter.exact(amount.toDoubleOrNull() ?: 0.0, currencyCode),
+                        listOf("Borrower" to selectedPerson?.name.orEmpty(), "Disbursed from" to selectedAccount.name,
+                            "Loan date" to date, "Due date" to due, "Interest" to selectedType,
+                            "Rate" to (rate.ifBlank { "0" } + "%")), "Confirm loan"),
+                    saving = submitting,
+                    text = if (submitting) "Saving…" else if (isEdit) "Save changes" else "Add loan",
+                    onClick = {
+                        if (submitting) return@FormPrimaryButton
+                        submitting = true
+                        val finalSource = selectedAccount.name
+                        val rawId = initialBorrower?.id ?: ""
+                        val now = System.currentTimeMillis()
+                        val finalId = if (rawId.isBlank()) app.fynlo.logic.Ids.newId() else rawId
+                        val borrower = (initialBorrower ?: Borrower(
+                            id = finalId,
+                            name = selectedPerson?.name ?: "Unknown",
+                            amount = 0.0,
+                            rate = 0.0,
+                            date = DateUtils.parseInput(date),
+                        )).copy(
+                            id = finalId,
+                            sourceAccount = selectedAccount.name,
+                            stopInterestAfterDue = stopInterestAfterDue,
+                            name = selectedPerson?.name ?: initialBorrower?.name ?: "Unknown",
+                            phone = selectedPerson?.phone ?: initialBorrower?.phone ?: "",
+                            amount = amount.toDoubleOrNull() ?: 0.0,
+                            rate = rate.toDoubleOrNull() ?: 0.0,
+                            date = if (initialBorrower != null && (!correctDate || date == DateUtils.formatToDisplay(initialBorrower.date)))
+                                initialBorrower.date else DateUtils.parseInput(date),
+                            due = if (due.isNotEmpty()) DateUtils.parseInput(due) else "",
+                            intType = selectedType,
+                            compoundFrequency = if (selectedType == "Compound Interest") compoundFrequency
+                                else app.fynlo.logic.InterestEngine.normalizeCompoundFrequency(initialBorrower?.compoundFrequency),
+                            status = initialBorrower?.status ?: "Active",
+                            notes = notes,
+                            updatedAt = now,
+                            createdAt = initialBorrower?.createdAt ?: now,
+                        )
+                        saveError = null
+                        onConfirm(borrower, finalSource) { error ->
+                            if (error == null) onDismiss() else {
+                                saveError = error
+                                submitting = false
+                            }
+                        }
+                    },
+                    enabled = (selectedPerson != null || isEdit) && (amount.toDoubleOrNull() ?: 0.0) > 0.0 && !submitting,
+                )
+                // C17 (3.2.42) - surface which field is blocking the Add.
+                run {
+                    val amt = amount.toDoubleOrNull() ?: 0.0
+                    val reason: String?= when {
+                        !isEdit && selectedPerson == null -> "Pick a borrower to continue"
+                        amt <= 0.0                        -> "Enter the loan amount to continue"
+                        else                              -> null
+                    }
+                    DisabledButtonHint(reason)
+                }
+            }
+        },
+    ) {
                 // -- Amount hero -----------------------------------------------
                 AmountHero(amount, currencyCode, amountAllowsPaise) { amount = it }
                 Spacer(Modifier.height(24.dp))
@@ -103,6 +169,7 @@ fun AddLendingDialog(
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                                 .fillMaxWidth(),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                            colors = app.fynlo.ui.components.lightFieldColors()
                         )
                         ExposedDropdownMenu(
                             expanded = borrowerExpanded,
@@ -145,6 +212,7 @@ fun AddLendingDialog(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                             .fillMaxWidth(),
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                        colors = app.fynlo.ui.components.lightFieldColors()
                     )
                     ExposedDropdownMenu(
                         expanded = accountExpanded,
@@ -207,6 +275,7 @@ fun AddLendingDialog(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                             .fillMaxWidth(),
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                        colors = app.fynlo.ui.components.lightFieldColors()
                     )
                     ExposedDropdownMenu(expanded = interestExpanded, onDismissRequest = { interestExpanded = false }) {
                         interestOptions.forEach { type ->
@@ -253,7 +322,7 @@ fun AddLendingDialog(
                 } else Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -275,62 +344,6 @@ fun AddLendingDialog(
 
                 Spacer(Modifier.height(24.dp))
 
-                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                FormPrimaryButton(
-                    saving = submitting,
-                    text = if (submitting) "Saving…" else if (isEdit) "Save changes" else "Add loan",
-                    onClick = {
-                        if (submitting) return@FormPrimaryButton
-                        submitting = true
-                        val finalSource = selectedAccount.name
-                        val rawId = initialBorrower?.id ?: ""
-                        val now = System.currentTimeMillis()
-                        val finalId = if (rawId.isBlank()) app.fynlo.logic.Ids.newId() else rawId
-                        val borrower = (initialBorrower ?: Borrower(
-                            id = finalId,
-                            name = selectedPerson?.name ?: "Unknown",
-                            amount = 0.0,
-                            rate = 0.0,
-                            date = DateUtils.parseInput(date),
-                        )).copy(
-                            id = finalId,
-                            sourceAccount = selectedAccount.name,
-                            stopInterestAfterDue = stopInterestAfterDue,
-                            name = selectedPerson?.name ?: initialBorrower?.name ?: "Unknown",
-                            phone = selectedPerson?.phone ?: initialBorrower?.phone ?: "",
-                            amount = amount.toDoubleOrNull() ?: 0.0,
-                            rate = rate.toDoubleOrNull() ?: 0.0,
-                            date = if (initialBorrower != null && (!correctDate || date == DateUtils.formatToDisplay(initialBorrower.date)))
-                                initialBorrower.date else DateUtils.parseInput(date),
-                            due = if (due.isNotEmpty()) DateUtils.parseInput(due) else "",
-                            intType = selectedType,
-                            compoundFrequency = if (selectedType == "Compound Interest") compoundFrequency
-                                else app.fynlo.logic.InterestEngine.normalizeCompoundFrequency(initialBorrower?.compoundFrequency),
-                            status = initialBorrower?.status ?: "Active",
-                            notes = notes,
-                            updatedAt = now,
-                            createdAt = initialBorrower?.createdAt ?: now,
-                        )
-                        saveError = null
-                        onConfirm(borrower, finalSource) { error ->
-                            if (error == null) onDismiss() else {
-                                saveError = error
-                                submitting = false
-                            }
-                        }
-                    },
-                    enabled = (selectedPerson != null || isEdit) && (amount.toDoubleOrNull() ?: 0.0) > 0.0 && !submitting,
-                )
-                // C17 (3.2.42) - surface which field is blocking the Add.
-                run {
-                    val amt = amount.toDoubleOrNull() ?: 0.0
-                    val reason: String?= when {
-                        !isEdit && selectedPerson == null -> "Pick a borrower to continue"
-                        amt <= 0.0                        -> "Enter the loan amount to continue"
-                        else                              -> null
-                    }
-                    DisabledButtonHint(reason)
-                }
     }
 }
 
@@ -345,8 +358,8 @@ internal fun LendSoftField(value: String, label: String, keyboard: KeyboardType,
         modifier = Modifier.fillMaxWidth(),
         shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = Color.Transparent,
             focusedLabelColor = MaterialTheme.colorScheme.primary,
@@ -365,26 +378,8 @@ internal fun decimalOnly(raw: String): String {
 /** Big centred amount entry shared by the new-loan and new-debt forms. */
 @Composable
 internal fun AmountHero(amount: String, currencyCode: String, allowPaise: Boolean, onChange: (String) -> Unit) {
-    Box(Modifier.fillMaxWidth(), Alignment.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(CurrencyUtils.symbolFor(currencyCode), fontSize = 32.sp, fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            androidx.compose.foundation.text.BasicTextField(
-                value = amount,
-                onValueChange = { onChange(if (allowPaise) decimalOnly(it) else it.filter { c -> c.isDigit() }) },
-                textStyle = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Start),
-                keyboardOptions = KeyboardOptions(keyboardType = if (allowPaise) KeyboardType.Decimal else KeyboardType.Number),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                singleLine = true,
-                decorationBox = { inner ->
-                    if (amount.isBlank()) Text("0", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-                    inner()
-                }
-            )
-        }
+    LightAmount(amount, currencyCode, "Principal") {
+        onChange(if (allowPaise) decimalOnly(it) else it.filter { c -> c.isDigit() })
     }
 }
 

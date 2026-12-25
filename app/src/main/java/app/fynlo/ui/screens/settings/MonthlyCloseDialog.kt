@@ -87,21 +87,19 @@ internal fun MonthlyCloseDialog(
     val transfers = remember(transactions) { transactions.count { it.type.equals("Transfer", ignoreCase = true) } }
     var reason by remember(month, isClosed) { mutableStateOf("") }
     var missing by remember(month, isClosed) { mutableStateOf(false) }
-    FynloConfirmDialog(
-        title = if (isClosed) "Reopen $month?" else "Close $month?",
-        message = if (isClosed) {
-            "This unlocks the month so corrections can be made. Close it again after checking Book check."
-        } else {
-            "This locks the month. Money actions dated in this month will be blocked until you reopen it."
-        },
-        confirmText = if (isClosed) "Reopen Month" else "Close Month",
-        onDismiss = onDismiss,
-        onConfirm = {
+    app.fynlo.ui.components.FormDialog(
+        title = if (isClosed) "Reopen month" else "Close month",
+        subtitle = month, onDismiss = onDismiss,
+        footer = {
+            app.fynlo.ui.components.FormPrimaryButton(
+                text = if (isClosed) "Reopen Month" else "Close Month",
+                onClick = {
             if (!isClosed) onClose(transactions.periodSummary())
             else if (reason.isBlank()) missing = true
             else onReopen(reason.trim() + " · " + transactions.periodSummary())
-        },
-        supportingContent = {
+                })
+        }
+    ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = previous) { Text("Earlier month") }
@@ -110,10 +108,12 @@ internal fun MonthlyCloseDialog(
                 lastClose?.let { Text("Last close · $it", style = MaterialTheme.typography.bodySmall) }
                 if (isClosed) OutlinedTextField(reason, { reason = it.take(240) },
                     label = { Text("Reason for reopening") }, isError = missing && reason.isBlank(),
-                    supportingText = { Text("Required for the audit history") })
+                    supportingText = { Text("Required for the audit history") },
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Month review", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
@@ -123,9 +123,11 @@ internal fun MonthlyCloseDialog(
                         CloseMetricRow("Transfers", transfers.toString())
                     }
                 }
+                Text(if (isClosed) "Reopen this month to make corrections. Close it again after reviewing Book Check."
+                    else "Closing locks entries dated in this month. Reopen the month to make changes.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-    )
+    }
 }
 
 @Composable

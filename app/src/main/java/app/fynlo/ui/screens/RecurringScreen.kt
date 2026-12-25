@@ -275,6 +275,38 @@ private fun AddRecurringDialog(
         title = if (original == null) "Add recurring entry" else "Edit recurring entry",
         onDismiss = onDismiss,
         saving = submission.saving,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save recurring entry",
+                    saving = submission.saving,
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            val finalCategory =
+                                if (selectedCategory == "Custom") customCategory else selectedCategory
+                            save((original ?: RecurringTransaction()).copy(
+                                fromAcctId = if (type == "Expense" && original?.fromAcct == fromAcct) original.fromAcctId else "",
+                                toAcctId = if (type == "Income" && original?.toAcct == fromAcct) original.toAcctId else "",
+                                name       = name,
+                                type       = type,
+                                amount     = amount.toDoubleOrNull() ?: 0.0,
+                                category   = finalCategory,
+                                fromAcct   = if (type == "Expense") fromAcct else "",
+                                toAcct     = if (type == "Income") fromAcct else "",
+                                frequency  = frequency,
+                                dayOfMonth = dayOfMonth.toIntOrNull()?.coerceIn(1, 31) ?: 1
+                            ))
+                        }
+                    },
+                    enabled = name.isNotBlank() && (amount.isBlank() ||
+                        (amount.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true && fromAcct in accountNames)),
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (name.isBlank()) "Enter a name to continue" else null
+                )
+            }
+        },
     ) {
         app.fynlo.ui.components.FormSectionLabel("Name")
         Spacer(Modifier.height(6.dp))
@@ -282,7 +314,8 @@ private fun AddRecurringDialog(
             value = name, onValueChange = { name = it },
             placeholder = { Text("e.g. Monthly Rent") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -303,7 +336,8 @@ private fun AddRecurringDialog(
             placeholder = { Text("Leave blank to enter each time") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -321,7 +355,8 @@ private fun AddRecurringDialog(
             OutlinedTextField(
                 value = customCategory, onValueChange = { customCategory = it },
                 placeholder = { Text("Custom category name") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)
+                modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -376,8 +411,9 @@ private fun AddRecurringDialog(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 enabled = !isLastDay,
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -400,33 +436,5 @@ private fun AddRecurringDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        app.fynlo.ui.components.FormPrimaryButton(
-            text = if (submission.saving) "Saving…" else "Save recurring entry",
-            saving = submission.saving,
-            onClick = {
-                if (name.isNotBlank()) {
-                    val finalCategory =
-                        if (selectedCategory == "Custom") customCategory else selectedCategory
-                    save((original ?: RecurringTransaction()).copy(
-                        fromAcctId = if (type == "Expense" && original?.fromAcct == fromAcct) original.fromAcctId else "",
-                        toAcctId = if (type == "Income" && original?.toAcct == fromAcct) original.toAcctId else "",
-                        name       = name,
-                        type       = type,
-                        amount     = amount.toDoubleOrNull() ?: 0.0,
-                        category   = finalCategory,
-                        fromAcct   = if (type == "Expense") fromAcct else "",
-                        toAcct     = if (type == "Income") fromAcct else "",
-                        frequency  = frequency,
-                        dayOfMonth = dayOfMonth.toIntOrNull()?.coerceIn(1, 31) ?: 1
-                    ))
-                }
-            },
-            enabled = name.isNotBlank() && (amount.isBlank() ||
-                (amount.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true && fromAcct in accountNames)),
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (name.isBlank()) "Enter a name to continue" else null
-        )
     }
 }

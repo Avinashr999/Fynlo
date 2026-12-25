@@ -278,6 +278,36 @@ private fun AddProjectDialog(
     app.fynlo.ui.components.FormDialog(
         title = "New Project",
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                Button(
+                    onClick = {
+                        if (name.isNotBlank()) {
+                            onConfirm(
+                                Project(
+                                    id          = app.fynlo.logic.Ids.newId(),
+                                    name        = name.trim(),
+                                    icon        = iconKey,
+                                    color       = selectedColor,
+                                    currency    = currency.trim().ifBlank { "INR" },
+                                    createdAt   = today,
+                                    description = description.trim(),
+                                )
+                            )
+                        }
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(),
+                ) {
+                    Text("Create Project", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                }
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (name.isBlank()) "Enter a project name to continue" else null
+                )
+            }
+        },
     ) {
         app.fynlo.ui.components.FormSectionLabel("Project name")
         Spacer(Modifier.height(6.dp))
@@ -287,7 +317,8 @@ private fun AddProjectDialog(
             placeholder   = { Text("e.g. Personal") },
             singleLine    = true,
             modifier      = Modifier.fillMaxWidth(),
-            shape         = RoundedCornerShape(8.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -299,7 +330,8 @@ private fun AddProjectDialog(
             placeholder   = { Text("e.g. Side-business expenses") },
             singleLine    = true,
             modifier      = Modifier.fillMaxWidth(),
-            shape         = RoundedCornerShape(8.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         Spacer(Modifier.height(14.dp))
@@ -338,7 +370,8 @@ private fun AddProjectDialog(
                 readOnly    = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(currExpanded) },
                 modifier    = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape       = RoundedCornerShape(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(expanded = currExpanded, onDismissRequest = { currExpanded = false }) {
                 app.fynlo.logic.CurrencyUtils.supported.forEach { c ->
@@ -383,31 +416,5 @@ private fun AddProjectDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        Button(
-            onClick = {
-                if (name.isNotBlank()) {
-                    onConfirm(
-                        Project(
-                            id          = app.fynlo.logic.Ids.newId(),
-                            name        = name.trim(),
-                            icon        = iconKey,
-                            color       = selectedColor,
-                            currency    = currency.trim().ifBlank { "INR" },
-                            createdAt   = today,
-                            description = description.trim(),
-                        )
-                    )
-                }
-            },
-            enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(),
-        ) {
-            Text("Create Project", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-        }
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (name.isBlank()) "Enter a project name to continue" else null
-        )
     }
 }

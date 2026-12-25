@@ -67,6 +67,10 @@ fun HomeScreen(viewModel: FinanceViewModel, onNavigateToScreen: (String) -> Unit
             onDismiss = { showAddTxn = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            balances = accounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
             onConfirm = viewModel::addReviewedTransaction,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },

@@ -232,14 +232,27 @@ fun CollectPaymentDialog(
             }
         }
     }
+    val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
+    val reviewInterest = paisePreview?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
+    val reviewAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
+        InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
+    fun moneyForReview(v: Double) = CurrencyFormatter.exact(v, currencyCode, locale)
+    val reviewRows = listOf(
+        "Borrower" to borrower.name, "Date" to date, "Received into" to selectedAccount.name,
+        "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
+        "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
+        "Principal remaining" to moneyForReview((principalOutstanding - reviewPrincipal).coerceAtLeast(0.0)),
+        "Interest remaining" to moneyForReview((interestOutstanding -
+            if (reviewAllocation == InterestPolicy.CURRENT_PERIOD_INTEREST) reviewInterest else 0.0).coerceAtLeast(0.0))
+    )
     FormDialog(title = "Collect payment", subtitle = "From ${borrower.name} #${borrower.id.takeLast(6)} | ${borrower.date}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                    TextButton(onClick = onDismiss, enabled = !submitting) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
                     FormPrimaryButton(
+                        review = EntryReview("Review collection", moneyForReview(totalAmount),
+                            reviewRows, "Confirm collection", warning ?: ""),
                         text = if (submitting) "Saving…" else "$action ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}",
                         saving = submitting,
                         modifier = Modifier.weight(1f),
@@ -263,11 +276,14 @@ fun CollectPaymentDialog(
                 }
             }
         }
+        LightDisclosure("Outstanding · " + moneyForReview(totalOutstanding)) {
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
             borrower.interestWaived, borrower.rate > 0, payable = false, currencyCode, locale,
         )
-                Spacer(Modifier.height(16.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        LightDisclosure("Quick amounts") {
 
                 // -- Auto-suggest buttons -------------------------------------
                 // Interest Only: show when interest is outstanding
@@ -314,7 +330,7 @@ fun CollectPaymentDialog(
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-
+                }
                 // -- Amount entry ---------------------------------------------
                 Text(
                     if (usePaise) "Payment amount" else "Payment Breakdown",
@@ -334,21 +350,12 @@ fun CollectPaymentDialog(
                         },
                     )
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = amountStr,
-                        onValueChange = {
-                            leanAmountPreset = null
-                            amountStr = it.filter { c -> c.isDigit() } // whole rupees only
-                        },
-                        label = { Text("Amount") },
-                        placeholder = { Text("0") },
-                        prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        supportingText = {
-                            Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding))
-                        },
-                    )
+                    LightAmount(amountStr, currencyCode, "Amount") {
+                        leanAmountPreset = null
+                        amountStr = it.filter { ch -> ch.isDigit() }
+                    }
+                    Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -362,7 +369,8 @@ fun CollectPaymentDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                                 focusedLabelColor  = MaterialTheme.colorScheme.primary
-                            )
+                            ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                         )
                         OutlinedTextField(
                             value = interestStr,
@@ -375,7 +383,8 @@ fun CollectPaymentDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
                                 focusedLabelColor  = MaterialTheme.colorScheme.primary
-                            )
+                            ),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                         )
                     }
                 }
@@ -500,7 +509,9 @@ fun CollectPaymentDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         modifier = Modifier
                             .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         accountOptions.forEach { acct ->
@@ -553,7 +564,9 @@ fun CollectPaymentDialog(
                 OutlinedTextField(
                     value = notes, onValueChange = { notes = it },
                     label = { Text("Notes") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 )
                 if (confirmFutureDate) {
                     FynloConfirmDialog(
@@ -717,14 +730,27 @@ fun PayDebtDialog(
             }
         }
     }
+    val reviewPrincipal = paisePreview?.let { InterestEngine.paiseToRupees(it.towardPrincipal) } ?: principalVal
+    val reviewInterest = paisePreview?.let { InterestEngine.paiseToRupees(it.towardInterest) } ?: interestVal
+    val reviewAllocation = if (usePaise && paymentPurpose != InterestPolicy.PaymentPurpose.INTEREST_ONLY)
+        InterestPolicy.CURRENT_PERIOD_INTEREST else interestAllocationType
+    fun moneyForReview(v: Double) = CurrencyFormatter.exact(v, currencyCode, locale)
+    val reviewRows = listOf(
+        "Lender" to debt.name, "Date" to date, "Paid from" to selectedAccount.name,
+        "Principal" to moneyForReview(reviewPrincipal), "Interest" to moneyForReview(reviewInterest),
+        "Interest period" to if (reviewInterest > 0) reviewAllocation.replace("_", " ").lowercase() else "",
+        "Principal remaining" to moneyForReview((principalOutstanding - reviewPrincipal).coerceAtLeast(0.0)),
+        "Interest remaining" to moneyForReview((interestOutstanding -
+            if (reviewAllocation == InterestPolicy.CURRENT_PERIOD_INTEREST) reviewInterest else 0.0).coerceAtLeast(0.0))
+    )
     FormDialog(title = "Pay debt", subtitle = "To ${debt.name} #${debt.id.takeLast(6)} | ${debt.date}", onDismiss = onDismiss, saving = submitting,
         footer = {
             Column {
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.fillMaxWidth(), Arrangement.End) {
-                    TextButton(onClick = onDismiss, enabled = !submitting) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
                     FormPrimaryButton(
+                        review = EntryReview("Review repayment", moneyForReview(totalAmount),
+                            reviewRows, "Confirm repayment", warning ?: ""),
                         text = if (submitting) "Saving…" else "Pay ${CurrencyFormatter.exact(totalAmount, currencyCode, locale)}",
                         saving = submitting,
                         modifier = Modifier.weight(1f),
@@ -748,11 +774,14 @@ fun PayDebtDialog(
                 }
             }
         }
+        LightDisclosure("Outstanding · " + moneyForReview(totalOutstanding)) {
         PaymentSummary(
             principalOutstanding, interestOutstanding, totalOutstanding, interestBreakdown,
             debt.interestWaived, debt.rate > 0, payable = true, currencyCode, locale,
         )
-                Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        LightDisclosure("Quick amounts") {
 
                 // Auto-suggest buttons
                 if (debt.rate > 0 && interestOutstanding > 0) {
@@ -791,7 +820,7 @@ fun PayDebtDialog(
                     Spacer(Modifier.height(4.dp))
                 }
 
-                Spacer(Modifier.height(4.dp))
+                }
                 Text(
                     if (usePaise) "Payment amount" else "Payment Breakdown",
                     style = MaterialTheme.typography.labelMedium,
@@ -810,34 +839,28 @@ fun PayDebtDialog(
                         },
                     )
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = amountStr,
-                        onValueChange = {
-                            leanAmountPreset = null
-                            amountStr = it.filter { c -> c.isDigit() } // whole rupees only
-                        },
-                        label = { Text("Amount") },
-                        placeholder = { Text("0") },
-                        prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        supportingText = {
-                            Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding))
-                        },
-                    )
+                    LightAmount(amountStr, currencyCode, "Amount") {
+                        leanAmountPreset = null
+                        amountStr = it.filter { ch -> ch.isDigit() }
+                    }
+                    Text(paymentPurposeHelp(paymentPurpose, totalAmount, principalOutstanding),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = principalStr, onValueChange = { principalStr = it },
                             label = { Text("Principal") }, placeholder = { Text("0") }, prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f))
+                            modifier = Modifier.weight(1f),
+                            colors = app.fynlo.ui.components.lightFieldColors(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                         OutlinedTextField(value = interestStr, onValueChange = { interestStr = it },
                             label = { Text("Interest") }, placeholder = { Text("0") }, prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = MaterialTheme.colorScheme.error,
-                                focusedLabelColor  = MaterialTheme.colorScheme.error))
+                                focusedLabelColor  = MaterialTheme.colorScheme.error),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     }
                 }
 
@@ -952,7 +975,9 @@ fun PayDebtDialog(
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         modifier = Modifier
                             .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
-                            .fillMaxWidth())
+                            .fillMaxWidth(),
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         accountOptions.forEach { acct ->
                             DropdownMenuItem(
@@ -1001,7 +1026,9 @@ fun PayDebtDialog(
                 Spacer(Modifier.height(12.dp))
 
                 OutlinedTextField(value = notes, onValueChange = { notes = it },
-                    label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                    label = { Text("Notes") }, modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                 if (confirmFutureDate) {
                     FynloConfirmDialog(
                         title = "Future payment date?",
@@ -1070,7 +1097,7 @@ private fun InterestImpactPreview(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -1139,7 +1166,34 @@ fun WaiveInterestDialog(
     // Whole-rupee entry: allow up to the rounded-up rupee; confirm clamps to the exact max.
     val isValid = amount > 0.0 && amount <= kotlin.math.ceil(maxWaivable)
 
-    FormDialog(title = title, subtitle = subtitle, onDismiss = onDismiss) {
+    FormDialog(title = title, subtitle = subtitle, onDismiss = onDismiss,
+        footer = {
+            Column {
+                FormPrimaryButton(
+                    text = "Waive interest", saving = submitting,
+                    review = EntryReview("Review waiver",
+                        CurrencyFormatter.exact(amount.coerceAtMost(maxWaivable), currencyCode, locale),
+                        listOf("For" to subtitle, "Reason" to reason,
+                            "Remaining interest" to CurrencyFormatter.exact((maxWaivable - amount).coerceAtLeast(0.0), currencyCode, locale)),
+                        "Confirm waiver", "Principal stays the same. No payment is recorded."),
+                        onClick = {
+                            if (submitting || !isValid) return@FormPrimaryButton
+                            submitting = true
+                            onConfirm(amount.coerceAtMost(maxWaivable), reason)
+                        },
+                        enabled = isValid && !submitting,
+                )
+                DisabledButtonHint(
+                    when {
+                        maxWaivable <= 0.0 -> "No unpaid interest to waive"
+                        amount <= 0.0 -> "Enter an amount to continue"
+                        amount > maxWaivable -> "Reduce the amount to unpaid interest"
+                        else -> null
+                    }
+                )
+            }
+        },
+    ) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1156,15 +1210,9 @@ fun WaiveInterestDialog(
                 }
                 Spacer(Modifier.height(14.dp))
 
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Waiver amount") },
-                    prefix = { Text(CurrencyUtils.symbolFor(currencyCode)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    isError = amount > maxWaivable,
-                )
+                LightAmount(amountText, currencyCode, "Waiver amount") {
+                    amountText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                }
                 if (amount > maxWaivable) {
                     Text(
                         "Amount cannot exceed unpaid interest.",
@@ -1179,31 +1227,10 @@ fun WaiveInterestDialog(
                     onValueChange = { reason = it },
                     label = { Text("Reason") },
                     modifier = Modifier.fillMaxWidth(),
+                    colors = app.fynlo.ui.components.lightFieldColors(),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
                 )
                 Spacer(Modifier.height(22.dp))
 
-                Row(Modifier.fillMaxWidth(), Arrangement.End, Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (submitting || !isValid) return@Button
-                            submitting = true
-                            onConfirm(amount.coerceAtMost(maxWaivable), reason)
-                        },
-                        enabled = isValid && !submitting,
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text("Waive Interest")
-                    }
-                }
-                DisabledButtonHint(
-                    when {
-                        maxWaivable <= 0.0 -> "No unpaid interest to waive"
-                        amount <= 0.0 -> "Enter an amount to continue"
-                        amount > maxWaivable -> "Reduce the amount to unpaid interest"
-                        else -> null
-                    }
-                )
     }
 }

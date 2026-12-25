@@ -109,6 +109,10 @@ val transactions by viewModel.transactions.collectAsState()
             onDismiss = { showDialog = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = allAccounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            balances = allAccounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
             onConfirm = viewModel::addReviewedTransaction,
             initialIsIncome = false,
             allowTypeSwitch = false,

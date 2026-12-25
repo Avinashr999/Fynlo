@@ -428,17 +428,29 @@ fun AddBudgetDialog(
     // C22 dialog universalization (3.2.54) — migrated to canonical FormDialog.
     val submission = remember { app.fynlo.ui.components.EntrySubmission() }
     fun save(item: Budget) = submission.submit(onDismiss) { done -> onConfirm(item, done) }
+    val limitNum = limit.toDoubleOrNull() ?: 0.0
+    val disabledReason: String? = when {
+        finalCategory.isBlank() -> "Pick a category to continue"
+        limitNum <= 0.0         -> "Enter a positive monthly limit to continue"
+        else                    -> null
+    }
     app.fynlo.ui.components.FormDialog(
         title = "Set Category Limit",
         onDismiss = onDismiss,
         saving = submission.saving,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save budget",
+                    saving = submission.saving,
+                    onClick = { save(Budget(finalCategory, limitNum, alertThresholdPct = thresholdPct)) },
+                    enabled = disabledReason == null,
+                )
+                app.fynlo.ui.components.DisabledButtonHint(disabledReason)
+            }
+        },
     ) {
-        val limitNum = limit.toDoubleOrNull() ?: 0.0
-        val disabledReason: String? = when {
-            finalCategory.isBlank() -> "Pick a category to continue"
-            limitNum <= 0.0         -> "Enter a positive monthly limit to continue"
-            else                    -> null
-        }
 
         app.fynlo.ui.components.FormSectionLabel("Category")
         Spacer(Modifier.height(8.dp))
@@ -457,7 +469,8 @@ fun AddBudgetDialog(
                 placeholder = { Text("Custom category name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
         }
 
@@ -471,7 +484,8 @@ fun AddBudgetDialog(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
 
         // C22 (3.2.57) — discrete warning-threshold slider (50..95 in 5%
@@ -498,13 +512,5 @@ fun AddBudgetDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        app.fynlo.ui.components.FormPrimaryButton(
-            text = if (submission.saving) "Saving…" else "Save budget",
-            saving = submission.saving,
-            onClick = { save(Budget(finalCategory, limitNum, alertThresholdPct = thresholdPct)) },
-            enabled = disabledReason == null,
-        )
-        app.fynlo.ui.components.DisabledButtonHint(disabledReason)
     }
 }

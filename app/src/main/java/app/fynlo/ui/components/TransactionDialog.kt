@@ -39,6 +39,8 @@ fun AddTransactionDialog(
     onConfirm: (Transaction, Set<String>, Boolean, (String?) -> Unit) -> Unit,
     accountIds: Map<String, String>,
     projectId: String,
+    balances: Map<String, Double> = emptyMap(),
+    attach: ((String, String, String, String) -> Unit)? = null,
     initialIsIncome: Boolean = false,
     allowTypeSwitch: Boolean = true,
     // C04: optional recency hooks. Default no-ops keep the dialog
@@ -139,14 +141,83 @@ fun AddTransactionDialog(
         cashAccounts.distinct().ifEmpty { listOf("Personal Cash") }
     }
 
-    val accent = if (isIncome) Emerald500 else SemanticRed
-    val dialogTitle = when {
-        allowTypeSwitch -> "Add Transaction"
-        isIncome -> "Add Income"
-        else -> "Add Expense"
+    val accent = MaterialTheme.colorScheme.primary
+    val dialogTitle = if (isIncome) "Add income" else "Add expense"
+    var proof by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    val previewAmount = amount.toDoubleOrNull() ?: 0.0
+    val previewAccount = when (selectedSrc) {
+        "Cash" -> sourceDetailName.ifBlank { resolvedCashAccounts.first() }
+        "Custom" -> sourceDetailName
+        else -> sourceDetailName.ifEmpty { selectedSrc }
     }
+    val previewCategory =
+        if (selectedCategory == "Custom") customCategory.trim() else selectedCategory.trim()
+    val parsedPreviewDate = remember(date) {
+        runCatching { DateUtils.parseInput(date) }.getOrDefault(date)
+    }
+    val draftId = remember(projectId) { app.fynlo.logic.Ids.newId() }
+    val draft = Transaction(
+        id = draftId, projectId = projectId, date = parsedPreviewDate,
+        type = if (isIncome) "Income" else "Expense",
+        amount = previewAmount, category = previewCategory, desc = desc, notes = notes,
+        tags = tags.trim(), fromAcct = if (isIncome) "" else previewAccount,
+        toAcct = if (isIncome) previewAccount else "",
+        fromAcctId = if (isIncome) "" else accountIds[previewAccount].orEmpty(),
+        toAcctId = if (isIncome) accountIds[previewAccount].orEmpty() else "",
+    )
+    val review = remember(existingTransactions) { app.fynlo.logic.DuplicateReview(existingTransactions) }
+    val matches = remember(draft, review) { review.matches(draft) }
+    var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
 
-    FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting) {
+    FormDialog(title = dialogTitle, onDismiss = onDismiss, saving = submitting,
+        footer = {
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                FormPrimaryButton(
+                    saving = submitting,
+                    text = when {
+                        submitting -> "Saving…"
+                        saveError != null -> "Retry"
+                        isIncome -> "Save income"
+                        else -> "Save expense"
+                    },
+                    onClick = {
+                        if (submitting) return@FormPrimaryButton
+                        submitting = true
+                        saveError = null
+                        onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly) { error ->
+                            if (error == null) {
+                                onRecordCategory(isIncome, previewCategory)
+                                proof?.let { (label, type, uri) -> attach?.invoke(draft.id, label, type, uri) }
+                                onDismiss()
+                            } else {
+                                saveError = error
+                                submitting = false
+                            }
+                        }
+                    },
+                    enabled = run {
+                        val amt = amount.toDoubleOrNull() ?: 0.0
+                        amt > 0.0 && !needsDedicatedForm(previewCategory) && selectedCategory.isNotBlank() &&
+                            (selectedCategory != "Custom" || customCategory.isNotBlank()) &&
+                            matches.all { it.key in accepted } && !submitting
+                    },
+                )
+                run {
+                    val amt = amount.toDoubleOrNull() ?: 0.0
+                    val reason: String?= when {
+                        amt <= 0.0                                            -> "Enter an amount to continue"
+                        selectedCategory.isBlank()                            -> "Pick a category to continue"
+                        selectedCategory == "Custom" && customCategory.isBlank() -> "Type a custom category to continue"
+                        needsDedicatedForm(previewCategory) -> "Use Add on Home to choose the loan, investment or transfer."
+                        matches.any { it.key !in accepted } -> "Review possible duplicates before saving."
+                        else                                                  -> null
+                    }
+                    DisabledButtonHint(reason)
+                }
+            }
+        },
+    ) {
                 // -- Expense / Income toggle -----------------------------------
                 if (allowTypeSwitch) {
                     TemplateSegmentedSelector(
@@ -154,22 +225,14 @@ fun AddTransactionDialog(
                         selectedIndex = if (isIncome) 1 else 0,
                         onSelected = { index -> isIncome = index == 1 },
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(8.dp))
                 }
 
                 // -- Big amount input (hero) -----------------------------------
-                Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                    BasicAmountField(amount, accent, CurrencyUtils.symbolFor(currencyCode)) {
-                        amount = it.filter { c -> c.isDigit() || c == '.' }
-                    }
+                LightAmount(amount, currencyCode, if (isIncome) "Amount received" else "Amount spent") {
+                    amount = it.filter { ch -> ch.isDigit() || ch == '.' }
                 }
-
-                Spacer(Modifier.height(24.dp))
-
-                // -- Category chips --------------------------------------------
-                Text("Category", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
+                LightGroup {
                 FynloChoiceDropdown(
                     label = "Choose category",
                     options = categories,
@@ -182,12 +245,7 @@ fun AddTransactionDialog(
                     SoftField(customCategory, "Custom category name") { customCategory = it }
                 }
 
-                Spacer(Modifier.height(20.dp))
-
-                // -- Account chips ---------------------------------------------
-                Text(if (isIncome) "Deposit to" else "Pay from",
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(4.dp))
                 FynloChoiceDropdown(
                     label = if (isIncome) "Deposit to" else "Pay from",
                     options = sources,
@@ -232,10 +290,10 @@ fun AddTransactionDialog(
                         SoftField(sourceDetailName, sourceLabel) { sourceDetailName = it }
                     }
                 }
-
-                Spacer(Modifier.height(20.dp))
-
-                // -- Date pill -------------------------------------------------
+                Spacer(Modifier.height(4.dp))
+                DatePickerField(value = date, onValueChange = { date = it }, label = "Date")
+                }
+                Spacer(Modifier.height(16.dp))
                 SoftField(desc, "Description (optional)") { next ->
                     desc = next
                     val suggestion = suggestTransactionCategory(next, existingTransactions, isIncome)
@@ -245,9 +303,11 @@ fun AddTransactionDialog(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Date")
-
-                Spacer(Modifier.height(12.dp))
+                if (attach != null) {
+                    ProofPicker(proof?.first, onSelected = { proof = it }, remove = { proof = null })
+                    Spacer(Modifier.height(8.dp))
+                }
+                LightDisclosure("More options") {
                 SoftField(notes, "Notes (optional)") { notes = it }
 
                 // C13 #7 (3.2.81) - Tags field. Comma-separated, free-text
@@ -291,39 +351,13 @@ fun AddTransactionDialog(
                     )
                 }
 
-                val previewAmount = amount.toDoubleOrNull() ?: 0.0
-                val previewAccount = when (selectedSrc) {
-                    "Cash" -> sourceDetailName.ifBlank { resolvedCashAccounts.first() }
-                    "Custom" -> sourceDetailName
-                    else -> sourceDetailName.ifEmpty { selectedSrc }
                 }
-                val previewCategory =
-                    if (selectedCategory == "Custom") customCategory.trim() else selectedCategory.trim()
-                val parsedPreviewDate = remember(date) {
-                    runCatching { DateUtils.parseInput(date) }.getOrDefault(date)
-                }
-                val draftId = remember(projectId) { app.fynlo.logic.Ids.newId() }
-                val draft = Transaction(
-                    id = draftId, projectId = projectId, date = parsedPreviewDate,
-                    type = if (isIncome) "Income" else "Expense",
-                    amount = previewAmount, category = previewCategory, desc = desc, notes = notes,
-                    tags = tags.trim(), fromAcct = if (isIncome) "" else previewAccount,
-                    toAcct = if (isIncome) previewAccount else "",
-                    fromAcctId = if (isIncome) "" else accountIds[previewAccount].orEmpty(),
-                    toAcctId = if (isIncome) accountIds[previewAccount].orEmpty() else "",
-                )
-                val review = remember(existingTransactions) { app.fynlo.logic.DuplicateReview(existingTransactions) }
-                val matches = remember(draft, review) { review.matches(draft) }
-                var accepted by remember(matches) { mutableStateOf(emptySet<String>()) }
                 if (previewAmount > 0.0 && previewAccount.isNotBlank()) {
                     Spacer(Modifier.height(14.dp))
-                    AccountImpactPreview(
-                        lines = if (isIncome) {
-                            listOf("$previewAccount +${CurrencyFormatter.detail(previewAmount, currencyCode)}")
-                        } else {
-                            listOf("$previewAccount -${CurrencyFormatter.detail(previewAmount, currencyCode)}")
-                        },
-                    )
+                    val balance = balances[previewAccount]
+                    val delta = if (isIncome) previewAmount else -previewAmount
+                    LightPair(if (balance == null) "Change · $previewAccount" else "Balance after entry",
+                        CurrencyFormatter.exact((balance ?: 0.0) + delta, currencyCode))
                 }
                 matches.forEach { pair ->
                     Spacer(Modifier.height(10.dp))
@@ -331,82 +365,10 @@ fun AddTransactionDialog(
                         accepted = if (pair.key in accepted) accepted - pair.key else accepted + pair.key
                     }, candidatePending = true)
                 }
-                if (previewAmount >= 50_000.0) {
-                    Spacer(Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp),
-                        color = Emerald500.copy(alpha = 0.10f),
-                    ) {
-                        Text(
-                            "Large entry: after saving, attach proof from the related loan, debt, investment, or account history when available.",
-                            modifier = Modifier.padding(12.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = Emerald500,
-                        )
-                    }
-                }
 
                 Spacer(Modifier.height(24.dp))
 
                 // -- Save ------------------------------------------------------
-                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                FormPrimaryButton(
-                    saving = submitting,
-                    text = when {
-                        submitting -> "Saving…"
-                        saveError != null -> "Retry"
-                        isIncome -> "Save income"
-                        else -> "Save expense"
-                    },
-                    onClick = {
-                        if (submitting) return@FormPrimaryButton
-                        submitting = true
-                        saveError = null
-                        onConfirm(draft.copy(date = DateUtils.parseInput(date)), accepted, repeatMonthly) { error ->
-                            if (error == null) {
-                                onRecordCategory(isIncome, previewCategory)
-                                onDismiss()
-                            } else {
-                                saveError = error
-                                submitting = false
-                            }
-                        }
-                    },
-                    enabled = run {
-                        val amt = amount.toDoubleOrNull() ?: 0.0
-                        amt > 0.0 && !needsDedicatedForm(previewCategory) && selectedCategory.isNotBlank() &&
-                            (selectedCategory != "Custom" || customCategory.isNotBlank()) &&
-                            matches.all { it.key in accepted } && !submitting
-                    },
-                )
-                run {
-                    val amt = amount.toDoubleOrNull() ?: 0.0
-                    val reason: String?= when {
-                        amt <= 0.0                                            -> "Enter an amount to continue"
-                        selectedCategory.isBlank()                            -> "Pick a category to continue"
-                        selectedCategory == "Custom" && customCategory.isBlank() -> "Type a custom category to continue"
-                        needsDedicatedForm(previewCategory) -> "Use Add on Home to choose the loan, investment or transfer."
-                        matches.any { it.key !in accepted } -> "Review possible duplicates before saving."
-                        else                                                  -> null
-                    }
-                    DisabledButtonHint(reason)
-                }
-    }
-}
-
-@Composable
-private fun BasicAmountField(
-    value: String,
-    accent: androidx.compose.ui.graphics.Color,
-    currencySymbol: String,
-    onChange: (String) -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(currencySymbol, fontSize = 32.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(6.dp))
-        BasicTextFieldAmount(value, accent, onChange)
     }
 }
 
@@ -493,42 +455,6 @@ private fun suggestTransactionCategory(
 }
 
 @Composable
-private fun BasicTextFieldAmount(value: String, accent: androidx.compose.ui.graphics.Color, onChange: (String) -> Unit) {
-    androidx.compose.foundation.text.BasicTextField(
-        value = value,
-        onValueChange = onChange,
-        textStyle = androidx.compose.ui.text.TextStyle(
-            fontSize = 40.sp, fontWeight = FontWeight.ExtraBold,
-            color = if (value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    else MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Start
-        ),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
-        singleLine = true,
-        decorationBox = { inner ->
-            if (value.isBlank()) Text("0", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
-            inner()
-        }
-    )
-}
-
-/**
- * 3.2.59 - orphan-account fix. Replaces the free-text bank / investment /
- * debt input with a dropdown of existing entities so the typed name
- * can't drift away from the canonical account.name and silently break
- * the balance-update WHERE clause.
- *
- * - When the user has at least one matching entity, the dropdown lists
- *   them with the first option pre-selected on open.
- * - A trailing "+ Create new..." sentinel reveals a free-text input so
- *   genuinely-new entities can still be created inline.
- * - Custom is intentionally not routed here - Custom is the affordance
- *   for arbitrary names (e.g. "Friend Vikas") so free-text is correct.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun SourceDropdown(
     label: String,
     options: List<String>,
@@ -570,13 +496,13 @@ private fun SourceDropdown(
                 label         = { Text(label) },
                 trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 singleLine    = true,
-                shape         = RoundedCornerShape(8.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                 modifier      = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true)
                     .fillMaxWidth(),
                 colors        = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor   = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    focusedContainerColor   = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                     focusedBorderColor      = MaterialTheme.colorScheme.primary,
                     unfocusedBorderColor    = androidx.compose.ui.graphics.Color.Transparent,
                     focusedLabelColor       = MaterialTheme.colorScheme.primary,
@@ -611,10 +537,10 @@ private fun SoftField(value: String, label: String, onChange: (String) -> Unit) 
         label = { Text(label) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             focusedBorderColor = MaterialTheme.colorScheme.primary,
             unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             focusedLabelColor = MaterialTheme.colorScheme.primary,

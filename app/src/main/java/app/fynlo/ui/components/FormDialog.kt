@@ -45,7 +45,9 @@ fun FormDialog(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true,
             confirmValueChange = { value -> !pending || value != androidx.compose.material3.SheetValue.Hidden }),
         sheetMaxWidth = 640.dp,
-        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxHeight(),
+        dragHandle = null,
+        containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         val scroll = rememberScrollState()
@@ -57,14 +59,16 @@ fun FormDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp),
+                .padding(horizontal = 8.dp).heightIn(min = 64.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.width(48.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (subtitle.isNotBlank()) {
@@ -81,12 +85,10 @@ fun FormDialog(
             }
         }
         app.fynlo.ui.SheetReceipt()
-        Spacer(Modifier.height(12.dp))
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f, fill = true)
                 .fillMaxWidth()
                 .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, bottom = if (footer == null) 24.dp else 8.dp),
@@ -142,7 +144,7 @@ fun FormActionRow(
             onClick = onPrimary,
             enabled = primaryEnabled,
             modifier = Modifier.heightIn(min = 48.dp),
-            shape = RoundedCornerShape(15.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = formButtonColors(destructive),
         ) {
             Text(
@@ -161,14 +163,22 @@ fun FormPrimaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     saving: Boolean = false,
+    review: EntryReview? = null,
 ) {
+    var showing by androidx.compose.runtime.remember(review) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    if (showing && review != null && !saving && enabled) {
+        ReviewPage(review, cancel = { showing = false }, accept = {
+            if (showing && enabled && !saving) { showing = false; onClick() }
+        })
+    }
     Button(
-        onClick = onClick,
+        onClick = { focus.clearFocus(); if (review == null) onClick() else showing = true },
         enabled = enabled && !saving,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp),
-        shape = RoundedCornerShape(15.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = if (!saving) formButtonColors(destructive) else ButtonDefaults.buttonColors(
             disabledContainerColor = MaterialTheme.colorScheme.primary,
             disabledContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -180,7 +190,7 @@ fun FormPrimaryButton(
             androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
         }
         Text(
-            text,
+            if (saving) text else review?.title ?: text,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         )
     }

@@ -127,12 +127,12 @@ fun DatePickerField(
         modifier      = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp),
-        shape         = RoundedCornerShape(18.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
         colors        = OutlinedTextFieldDefaults.colors(
             focusedContainerColor   = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             focusedBorderColor      = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor    = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
             focusedLabelColor       = MaterialTheme.colorScheme.primary,
             unfocusedLabelColor     = MaterialTheme.colorScheme.onSurfaceVariant,
             cursorColor             = MaterialTheme.colorScheme.primary

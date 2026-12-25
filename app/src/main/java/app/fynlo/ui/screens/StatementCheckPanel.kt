@@ -69,17 +69,21 @@ internal fun ReconcilePanel(vm: app.fynlo.FinanceViewModel, account: Account, ro
             }
         }
         DatePickerField(date, { date = it }, "Closing date")
-        OutlinedTextField(raw, { raw = it }, label = { Text("Actual closing balance") }, singleLine = true)
+        app.fynlo.ui.components.LightAmount(raw, currency, "Actual closing balance") { raw = it }
         if (prior != null && prior.resolution.isNotBlank()) Text("Previous explanation · ${prior.resolution}")
         if (needsExplanation && comparison != null) {
             Text("Explain the previous difference of ${money(comparison.difference)} before replacing this check.")
-            OutlinedTextField(explanation, { explanation = it }, label = { Text("Reason or resolution") })
+            OutlinedTextField(explanation, { explanation = it }, label = { Text("Reason or resolution") },
+                colors = app.fynlo.ui.components.lightFieldColors(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
         }
         if (error) Text("Could not save. Try again.", color = MaterialTheme.colorScheme.error)
         if (check != null) {
             val result = compareStatement(account, rows, check)
-            Text("Book balance · ${money(result.book)}")
-            Text("Actual minus book · ${money(result.difference)}", style = MaterialTheme.typography.titleMedium)
+            app.fynlo.ui.components.LightGroup {
+                app.fynlo.ui.components.LightPair("Book balance", money(result.book))
+                app.fynlo.ui.components.LightPair("Actual minus book", money(result.difference))
+            }
             Text("Check each matching entry. Checking a row never adjusts the difference.")
             FilterChip(onlyOpen, { onlyOpen = !onlyOpen }, { Text("Unchecked only (${result.unmatched.size})") })
             val displayed = if (onlyOpen) result.unmatched else rows.filter { it.date <= day }

@@ -99,7 +99,9 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
                     if (!isPrivacy) Text(CurrencyFormatter.exact(lines.sumOf { it.currentVal }, currencyCode),
                         style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(label, { label = it.take(100) }, label = { Text("New account name") },
-                        singleLine = true, isError = !available)
+                        singleLine = true, isError = !available,
+                        colors = app.fynlo.ui.components.lightFieldColors(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
                     if (!available) Text("Choose a new account name.")
                     Text("Funding and withdrawals stay in the investment archive. Record only future gains as income.")
                 }
@@ -142,7 +144,9 @@ fun InvestmentScreen(viewModel: FinanceViewModel, onOpenDebt: (String) -> Unit) 
             TextButton({ funding = true }) { Text("Split funding") }
         }
         if (archive && !isPrivacy) OutlinedTextField(query, { query = it }, label = { Text("Search holdings or return receipts") },
-            singleLine = true, modifier = Modifier.fillMaxWidth())
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            colors = app.fynlo.ui.components.lightFieldColors(),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
     }
     val localDataReady by viewModel.localDataReady.collectAsState()
     val isInitialLoading = !localDataReady &&
@@ -971,34 +975,33 @@ fun UpdateInvestmentValueDialog(
         title = "Update value",
         saving = submission.saving,
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    text = if (submission.saving) "Saving…" else "Save valuation",
+                    saving = submission.saving,
+                    enabled = parsed != null,
+                    onClick = { parsed?.let { value ->
+                        submission.submit(onDismiss) { done -> onConfirm(value, date, notes, done) }
+                    } },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    if (parsed == null) "Enter a valid market value to continue" else null
+                )
+            }
+        },
     ) {
         Text(investment.name, style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("New market value ($currencySymbol)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = newValue, onValueChange = { newValue = it },
-            placeholder = { Text("0") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
-        )
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Valuation date")
-        Spacer(Modifier.height(6.dp))
-        app.fynlo.ui.components.DatePickerField(value = date, onValueChange = { date = it }, label = "")
-
-        Spacer(Modifier.height(14.dp))
-        app.fynlo.ui.components.FormSectionLabel("Notes (optional)")
-        Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
-            value = notes, onValueChange = { notes = it },
-            placeholder = { Text("Why did the value change?") },
-            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)
-        )
+        app.fynlo.ui.components.LightGroup {
+            app.fynlo.ui.components.LightAmount(newValue, currencyCode, "New market value") {
+                newValue = it.filter { ch -> ch.isDigit() || ch == '.' }
+            }
+            app.fynlo.ui.components.LightPair("Previous value", CurrencyFormatter.exact(investment.currentVal, currencyCode))
+        }
 
         if (growth != null) {
             // C14 #7 (3.2.82) — celebration line: delta vs the PREVIOUS
@@ -1052,17 +1055,18 @@ fun UpdateInvestmentValueDialog(
         }
 
         Spacer(Modifier.height(20.dp))
-        submission.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        app.fynlo.ui.components.FormPrimaryButton(
-            text = if (submission.saving) "Saving…" else "Save valuation",
-            saving = submission.saving,
-            enabled = parsed != null,
-            onClick = { parsed?.let { value ->
-                submission.submit(onDismiss) { done -> onConfirm(value, date, notes, done) }
-            } },
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            if (parsed == null) "Enter a valid market value to continue" else null
+        app.fynlo.ui.components.FormSectionLabel("Valuation date")
+        Spacer(Modifier.height(6.dp))
+        app.fynlo.ui.components.DatePickerField(value = date, onValueChange = { date = it }, label = "")
+
+        Spacer(Modifier.height(14.dp))
+        app.fynlo.ui.components.FormSectionLabel("Notes (optional)")
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = notes, onValueChange = { notes = it },
+            placeholder = { Text("Why did the value change?") },
+            modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
     }
 }

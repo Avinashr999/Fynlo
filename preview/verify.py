@@ -5,7 +5,7 @@ def read(f):
     return (checks/f).read_text()
 root=ET.fromstring(read("manifest.xml"))
 a='{http://schemas.android.com/apk/res/android}'
-package='app.fynlo.preview.light3'
+package='app.fynlo.preview.light4'
 app=root.find("application")
 assert root.get('package') == package
 assert root.get(a+'sharedUserId') is None
@@ -17,6 +17,6 @@ for suffix in ('INTERNET','READ_CONTACTS','READ_EXTERNAL_STORAGE','WRITE_EXTERNA
 providers=[n.get(a+'authorities') for n in app.findall('provider')]
 assert package+'.provider' in providers
 assert all(p.startswith(package+'.') for group in providers for p in group.split(';')), providers
-assert "application-label:'Fynlo Preview 3'" in read("badging.txt")
+assert "application-label:'Fynlo Preview 4'" in read("badging.txt")
 assert any('Verified using v2 scheme' in l and l.endswith('true') for l in read('signature.txt').splitlines())
 print('Separate application, no shared UID, no backup, offline, signed.',providers)

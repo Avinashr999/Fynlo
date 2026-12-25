@@ -155,6 +155,10 @@ fun HomeScreenModern(viewModel: FinanceViewModel, onAdd: () -> Unit, accountsOnl
             onDismiss = { showAddTxn = false },
             projectId = viewModel.currentProjectId.collectAsState().value.ifBlank { "personal" },
             accountIds = accounts.groupBy { it.name }.mapValues { it.value.singleOrNull()?.id.orEmpty() },
+            balances = accounts.groupBy { it.name }.mapNotNull { (name, rows) ->
+                rows.singleOrNull()?.let { name to it.balance }
+            }.toMap(),
+            attach = { id, name, mime, uri -> viewModel.addProofAttachment("transaction", id, name, mime, uri) },
             onConfirm = viewModel::addReviewedTransaction,
             rememberLastCategory = { isIncome -> viewModel.rememberLastTransactionCategory(isIncome) },
             onRecordCategory = { isIncome, cat -> viewModel.recordTransactionCategory(isIncome, cat) },
@@ -1472,6 +1476,31 @@ private fun AccountManageDialog(
     app.fynlo.ui.components.FormDialog(
         title = if (initial == null) "Add Account" else "Edit Account",
         onDismiss = onDismiss,
+        footer = {
+            Column {
+                TemplatePrimaryButton(
+                    text = "Save Account",
+                    enabled = isValid,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val account = buildAccount()
+                        if (balanceChanged) {
+                            pendingSave = account
+                            showBalanceConfirm = true
+                        } else {
+                            onConfirm(account)
+                        }
+                    },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    when {
+                        name.isBlank() -> "Enter an account name to continue"
+                        amount == null -> "Enter a valid balance to continue"
+                        else -> null
+                    }
+                )
+            }
+        },
     ) {
         app.fynlo.ui.components.FormSectionLabel("Account details")
         Spacer(Modifier.height(8.dp))
@@ -1481,7 +1510,8 @@ private fun AccountManageDialog(
             placeholder = { Text("Account name") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
         Spacer(Modifier.height(12.dp))
         ExposedDropdownMenuBox(
@@ -1495,7 +1525,8 @@ private fun AccountManageDialog(
                 label = { Text("Type") },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(
                 expanded = expanded,
@@ -1519,7 +1550,8 @@ private fun AccountManageDialog(
             placeholder = { Text("Balance (${app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)})") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = app.fynlo.ui.components.lightFieldColors()
         )
         Text(
             if (type == app.fynlo.data.BUSINESS_PROFIT && initial == null)
@@ -1590,27 +1622,6 @@ private fun AccountManageDialog(
             )
         }
         Spacer(Modifier.height(18.dp))
-        TemplatePrimaryButton(
-            text = "Save Account",
-            enabled = isValid,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val account = buildAccount()
-                if (balanceChanged) {
-                    pendingSave = account
-                    showBalanceConfirm = true
-                } else {
-                    onConfirm(account)
-                }
-            },
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            when {
-                name.isBlank() -> "Enter an account name to continue"
-                amount == null -> "Enter a valid balance to continue"
-                else -> null
-            }
-        )
     }
 }
 
@@ -1647,11 +1658,57 @@ internal fun AccountTransferDialog(
     }
 
     app.fynlo.ui.components.FormDialog(
-        title = if (from == null) "Transfer between accounts" else "Transfer balance",
+        title = "Transfer",
         onDismiss = onDismiss, saving = submitting,
+        footer = {
+            Column {
+                saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                app.fynlo.ui.components.FormPrimaryButton(
+                    saving = submitting,
+                    review = app.fynlo.ui.components.EntryReview("Review transfer",
+                        CurrencyFormatter.exact(amount ?: 0.0, currencyCode),
+                        listOf("From" to source?.name.orEmpty(), "To" to target?.name.orEmpty(),
+                            "Transfer date" to dateText,
+                            "From balance after" to CurrencyFormatter.exact((source?.balance ?: 0.0) - (amount ?: 0.0), currencyCode),
+                            "To balance after" to CurrencyFormatter.exact((target?.balance ?: 0.0) + (amount ?: 0.0), currencyCode)),
+                        "Confirm transfer", "Your net worth stays the same. Transfers stay out of income and expenses."),
+                    text = if (submitting) "Saving…" else "Transfer balance",
+                    enabled = isValid && !submitting,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (!submitting) {
+                            submitting = true
+                            val selectedSource = source
+                            val selectedTarget = target
+                            if (selectedSource != null && selectedTarget != null) {
+                                saveError = null
+                                onConfirm(selectedSource, selectedTarget, amount ?: 0.0, requireNotNull(date).toString()) { error ->
+                                    if (error == null) onDismiss() else {
+                                        submitting = false
+                                        saveError = error
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+                app.fynlo.ui.components.DisabledButtonHint(
+                    when {
+                        source == null -> "Choose the account to transfer from"
+                        target == null -> "Choose an account to receive the balance"
+                        source?.id == target?.id -> "Choose two different accounts"
+                        amount == null || amount <= 0.0 -> "Enter a positive amount to continue"
+                        else -> null
+                    }
+                )
+            }
+        },
     ) {
-        app.fynlo.ui.components.FormSectionLabel("From account")
-        Spacer(Modifier.height(8.dp))
+        app.fynlo.ui.components.LightAmount(amountText, currencyCode, "Amount") {
+            amountText = it.filter { ch -> ch.isDigit() || ch == '.' }
+        }
+        app.fynlo.ui.components.LightGroup {
+        if (from != null) app.fynlo.ui.components.FormSectionLabel("From")
         if (from != null) {
             Text(
                 from.name,
@@ -1670,11 +1727,13 @@ internal fun AccountTransferDialog(
             ) {
                 OutlinedTextField(
                     value = source?.name ?: "",
+                    label = { Text("From") },
                     onValueChange = {},
                     readOnly = true,
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(sourceExpanded) },
                     modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    colors = app.fynlo.ui.components.lightFieldColors()
                 )
                 ExposedDropdownMenu(
                     expanded = sourceExpanded,
@@ -1692,20 +1751,20 @@ internal fun AccountTransferDialog(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        app.fynlo.ui.components.FormSectionLabel("To account")
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
         ExposedDropdownMenuBox(
             expanded = targetExpanded,
             onExpandedChange = { targetExpanded = !targetExpanded },
         ) {
             OutlinedTextField(
                 value = target?.name ?: "",
+                label = { Text("To") },
                 onValueChange = {},
                 readOnly = true,
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
                 modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                colors = app.fynlo.ui.components.lightFieldColors()
             )
             ExposedDropdownMenu(
                 expanded = targetExpanded,
@@ -1722,18 +1781,10 @@ internal fun AccountTransferDialog(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = amountText,
-            onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' } },
-            placeholder = { Text("Amount (${app.fynlo.logic.CurrencyUtils.symbolFor(currencyCode)})") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-        )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         app.fynlo.ui.components.DatePickerField(dateText, { dateText = it }, "Transfer date", Modifier.fillMaxWidth())
         if (date == null) Text("Choose a valid date", color = MaterialTheme.colorScheme.error)
+        }
         if (isValid) {
             Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().detailTile().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1748,38 +1799,6 @@ internal fun AccountTransferDialog(
             }
         }
         Spacer(Modifier.height(18.dp))
-        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        app.fynlo.ui.components.FormPrimaryButton(
-            saving = submitting,
-            text = if (submitting) "Saving…" else "Transfer balance",
-            enabled = isValid && !submitting,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                if (!submitting) {
-                    submitting = true
-                    val selectedSource = source
-                    val selectedTarget = target
-                    if (selectedSource != null && selectedTarget != null) {
-                        saveError = null
-                        onConfirm(selectedSource, selectedTarget, amount ?: 0.0, requireNotNull(date).toString()) { error ->
-                            if (error == null) onDismiss() else {
-                                submitting = false
-                                saveError = error
-                            }
-                        }
-                    }
-                }
-            },
-        )
-        app.fynlo.ui.components.DisabledButtonHint(
-            when {
-                source == null -> "Choose the account to transfer from"
-                target == null -> "Choose an account to receive the balance"
-                source?.id == target?.id -> "Choose two different accounts"
-                amount == null || amount <= 0.0 -> "Enter a positive amount to continue"
-                else -> null
-            }
-        )
     }
 }
 
