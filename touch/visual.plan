@@ -1,0 +1,11 @@
+scroll;;start>down>@folded>down
+ledger;;start>Switch ledger
+empty;;start>Invest>~Archived (
+details;;start>Invest>Actions for Sample index fund>Details & proof
+loss;Valuation saved;start>Invest>Actions for Sample index fund>Update value>$=14300>!Save valuation
+lower;;start>Invest>Details for Sample index fund
+empty-book;;start>Book Check
+payment;;start>Sample borrower>Collect payment>Select>Principal only>$#1=1600
+#slow
+month-close;Month closed;start>Menu>Settings>Review & safety>:700>down>:800>Monthly close>@dialog>Earlier month>!Close Month
+month-reopen;Month reopened;start>Menu>Settings>Review & safety>:700>down>:800>Monthly close>Earlier month>$=Fixing a date>!Reopen Month

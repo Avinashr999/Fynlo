@@ -149,7 +149,7 @@ public class Taps extends Instrumentation {
     if(reset)shell("pm clear "+APP);
     shell("am start -S -W -n "+ACT);
     sleep(750);
-    for(int i=0;i<38;i++){read();if(match("Expense")!=null&&pkg.equals(APP)){sleep(350);return;}
+    for(int i=0;i<38;i++){read();if((match("Expense")!=null||match("Show balances")!=null)&&pkg.equals(APP)){sleep(350);return;}
       if(match("Wait")!=null&&"android".equals(pkg))tap(match("Wait"));sleep(300);}
     throw new Exception("launch failed");
   }
