@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        plan: [filesD, compare]
+        plan: [filesFinal]
     steps:
       - uses: actions/checkout@v4
         with:
